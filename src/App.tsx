@@ -62,8 +62,9 @@ import { ProcessingMoneyPage } from '@/pages/ProcessingMoneyPage'
 import { BankAccountsPage } from '@/pages/BankAccountsPage'
 import { ExpensesPage } from '@/pages/ExpensesPage'
 import { LabourPage } from '@/pages/LabourPage'
+import { AttendancePage } from '@/pages/AttendancePage'
 import { OperatorWorkPage } from '@/pages/OperatorWorkPage'
-import { PayrollPage } from '@/pages/PayrollPage'
+import { PayrollPage, PayrollRunPage } from '@/pages/PayrollPage'
 import { OverheadPage } from '@/pages/OverheadPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AlertsPage } from '@/pages/AlertsPage'
@@ -180,11 +181,13 @@ function App() {
                 <Route path="/processing-money/:userId" element={<ProcessingMoneyPage />} />
                 <Route path="/processing-money" element={<ProcessingMoneyPage />} />
                 <Route path="/bank-accounts" element={<BankAccountsPage />} />
+                <Route path="/attendance" element={<AttendancePage />} />
                 <Route path="/staff" element={<LabourPage directory="staff" />} />
                 <Route path="/operators/:id" element={<OperatorWorkPage />} />
                 <Route path="/operators" element={<LabourPage directory="operators" />} />
                 <Route path="/labour" element={<Navigate to="/staff" replace />} />
                 <Route path="/payroll" element={<PayrollPage />} />
+                <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
                 <Route path="/costs/overhead" element={<OverheadPage />} />
                 <Route path="/costs" element={<CostIntelligencePage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />

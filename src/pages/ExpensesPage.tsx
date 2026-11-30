@@ -23,6 +23,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import CustomTable1 from '@/components/CustomTable1'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { hasPermission } from '@/lib/auth'
 import { formatBusinessDate } from '@/lib/dates'
 import { useAuthStore } from '@/stores/auth-store'
@@ -331,18 +332,18 @@ export function ExpensesPage() {
 
   return (
     <PageLayout
-      title="Factory Expenses"
+      title="Expenses"
       description={
         canSeeAll
-          ? 'Wallet spends post immediately · non-wallet items still need approval'
-          : 'Pay from your wallet — recorded straight into costs'
+          ? 'Wallet posts now · non-wallet needs approval'
+          : 'Pay from your wallet into factory costs'
       }
       actions={
         <div className="flex items-center gap-1.5">
           <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs font-semibold" asChild>
             <Link to="/wallet">
               <Wallet className="size-3.5" />
-              Wallet
+              <span className="hidden sm:inline">Wallet</span>
             </Link>
           </Button>
           {canCreate ? (
@@ -358,56 +359,41 @@ export function ExpensesPage() {
         </div>
       }
     >
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <div className="rounded-xl border border-zinc-900 bg-zinc-900 text-white px-3 py-2.5 col-span-2 lg:col-span-1">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Wallet left
-              </span>
-              <Wallet className="size-3.5 text-zinc-400" />
-            </div>
-            <p className="mt-0.5 text-base font-black tabular-nums">
-              {hasWallet ? money(remaining) : '—'}
-            </p>
-            <p className="text-[10px] text-zinc-400 truncate">
-              {hasWallet ? 'Used when you log an expense' : 'Ask finance to fund your wallet'}
-            </p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Pending approval
-            </p>
-            <p className="mt-0.5 text-base font-black tabular-nums text-amber-700">
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 text-[11px] text-zinc-600">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-900">
+            <Wallet className="size-3.5 text-zinc-500" />
+            {hasWallet ? money(remaining) : 'No wallet'}
+            <span className="font-normal text-zinc-400">left</span>
+          </span>
+          <span className="text-zinc-300">·</span>
+          <span>
+            Pending{' '}
+            <span className="font-semibold text-amber-700 tabular-nums">
               {money(s?.pendingTotal || 0)}
-            </p>
-            <p className="text-[10px] text-zinc-400">
-              {s?.pendingCount || 0} non-wallet
-            </p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Approved · {s?.periodLabel || 'period'}
-            </p>
-            <p className="mt-0.5 text-base font-black tabular-nums text-teal-700">
+            </span>
+            <span className="text-zinc-400"> ({s?.pendingCount || 0})</span>
+          </span>
+          <span className="text-zinc-300">·</span>
+          <span>
+            Approved{' '}
+            <span className="font-semibold text-teal-700 tabular-nums">
               {money(s?.approvedTotal || 0)}
-            </p>
-            <p className="text-[10px] text-zinc-400">In costs</p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5 hidden lg:block">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Overhead pool
-            </p>
-            <p className="mt-0.5 text-base font-black tabular-nums text-zinc-900">
+            </span>
+            <span className="text-zinc-400"> · {s?.periodLabel || 'period'}</span>
+          </span>
+          <span className="text-zinc-300 hidden sm:inline">·</span>
+          <span className="hidden sm:inline">
+            Pool{' '}
+            <span className="font-semibold text-zinc-900 tabular-nums">
               {money(s?.factoryPoolTotal || 0)}
-            </p>
-            <p className="text-[10px] text-zinc-400">Factory-wide</p>
-          </div>
+            </span>
+          </span>
         </div>
 
         {s?.periodAllocated ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <span className="font-semibold">{s.periodLabel} is closed.</span> Overhead allocated as{' '}
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+            <span className="font-semibold">{s.periodLabel} closed.</span> Allocated as{' '}
             <Link to="/costs/overhead" className="font-mono font-semibold underline">
               {s.allocationNumber}
             </Link>
@@ -415,28 +401,30 @@ export function ExpensesPage() {
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-8 w-[9.5rem] text-xs font-semibold">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All</SelectItem>
-              <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="APPROVED">Approved</SelectItem>
-              <SelectItem value="REJECTED">Rejected</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="relative flex-1 min-w-[10rem] max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
-            <Input
-              className="pl-8 h-8 text-xs"
-              placeholder="Search…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+        <div className="bg-white px-2.5 py-2">
+          <div className="flex  items-center gap-2">
+            <Select value={statusFilter} onValueChange={setStatusFilter} className="shrink-0 w-[7.25rem]" >
+              <SelectTrigger className="h-8 w-[7.25rem] shrink-0 text-xs font-semibold">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All</SelectItem>
+                <SelectItem value="PENDING">Pending</SelectItem>
+                <SelectItem value="APPROVED">Approved</SelectItem>
+                <SelectItem value="REJECTED">Rejected</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
+              <Input
+                className="h-8 w-full pl-8 text-xs"
+                placeholder="Search expense, batch, vendor…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+         
           </div>
-          <span className="text-[11px] text-zinc-500 ml-auto">{filtered.length} records</span>
         </div>
 
         <CustomTable1 columns={columns} data={filtered} loading={expenses.isLoading} card />
@@ -446,7 +434,7 @@ export function ExpensesPage() {
             <DialogHeader>
               <DialogTitle>Log expense</DialogTitle>
               <DialogDescription>
-                Pays from your wallet and posts to cost now — no admin approval.
+                Pays from your wallet and posts to cost now.
               </DialogDescription>
             </DialogHeader>
             <ExpenseModalForm
@@ -593,6 +581,22 @@ function ExpenseModalForm({
     },
   })
 
+  const batchOptions = useQuery({
+    queryKey: ['expense-batch-options'],
+    queryFn: async () => {
+      const { data } = await api.get('/expenses/batch-options', { params: { limit: 80 } })
+      return data.data as Array<{
+        batchNumber: string
+        stage: string
+        name: string | null
+        totalCost: number
+        label: string
+        sublabel: string
+      }>
+    },
+    enabled: allocationScope === 'BATCH',
+  })
+
   const grouped = useMemo(() => {
     const map = new Map<string, Category[]>()
     for (const cat of categories.data?.categories ?? []) {
@@ -601,6 +605,28 @@ function ExpenseModalForm({
     }
     return Array.from(map.entries())
   }, [categories.data])
+
+  const batchSelectOptions = useMemo(() => {
+    const rows = batchOptions.data ?? []
+    const opts = rows.map((b) => ({
+      value: b.batchNumber,
+      label: b.batchNumber,
+      sublabel: b.sublabel || `Total ${money(b.totalCost)}`,
+      badge: b.stage || undefined,
+    }))
+    if (batchNumber && !opts.some((o) => o.value === batchNumber)) {
+      opts.unshift({
+        value: batchNumber,
+        label: batchNumber,
+        sublabel:
+          expense?.batchTotalCost != null
+            ? `Total ${money(expense.batchTotalCost)}`
+            : 'Current selection',
+        badge: undefined,
+      })
+    }
+    return opts
+  }, [batchOptions.data, batchNumber, expense?.batchTotalCost])
 
   const amountNum = Number(amount) || 0
   const priorAmount = isEdit ? Number(expense?.amount || 0) : 0
@@ -662,91 +688,90 @@ function ExpenseModalForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 mt-1">
+    <form onSubmit={submit} className="space-y-2.5 mt-1">
       <div
         className={cn(
-          'rounded-lg border px-3 py-2 text-xs',
+          'rounded-md border px-2.5 py-1.5 text-[11px]',
           hasWallet ? 'border-zinc-200 bg-zinc-50' : 'border-amber-200 bg-amber-50 text-amber-900',
         )}
       >
         {editingOwn && hasWallet ? (
           <p>
-            Wallet remaining <span className="font-bold tabular-nums">{money(walletRemaining)}</span>
+            Wallet <span className="font-bold tabular-nums">{money(walletRemaining)}</span>
             {isEdit ? (
-              <span className="text-zinc-500">
-                {' '}
-                · already charged {money(priorAmount)}
-              </span>
+              <span className="text-zinc-500"> · charged {money(priorAmount)}</span>
             ) : null}
           </p>
         ) : editingOwn ? (
-          <p>Open a wallet first — expenses pay from your processing money.</p>
+          <p>Open a wallet first — expenses pay from processing money.</p>
         ) : (
           <p>
-            Editing {expense?.recordedBy || 'member'}’s expense
-            {isEdit ? ` · currently ${money(priorAmount)}` : ''}. Wallet adjusts on their account.
+            Editing {expense?.recordedBy || 'member'}
+            {isEdit ? ` · ${money(priorAmount)}` : ''}. Wallet adjusts on their account.
           </p>
         )}
       </div>
 
-      <div className="space-y-1">
-        <Label className="text-xs font-semibold">What was spent</Label>
-        <Input
-          className="h-8 text-xs"
-          required
-          placeholder="Diesel, grease, packaging…"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="space-y-1 sm:col-span-2">
+          <Label className="text-[11px] font-semibold">What was spent</Label>
+          <Input
+            className="h-8 text-xs"
+            required
+            placeholder="Diesel, grease, packaging…"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-[11px] font-semibold">Category</Label>
+          <Select value={costCategoryId} onValueChange={setCostCategoryId}>
+            <SelectTrigger className="h-8 w-full text-xs">
+              <SelectValue placeholder="Category…" />
+            </SelectTrigger>
+            <SelectContent>
+              {grouped.map(([group, list]) =>
+                list.map((cat) => (
+                  <SelectItem key={cat.id} value={String(cat.id)}>
+                    {group} · {cat.name}
+                  </SelectItem>
+                )),
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-[11px] font-semibold">Amount (₦)</Label>
+          <Input
+            type="number"
+            inputMode="decimal"
+            className={cn('h-8 w-full text-xs font-semibold', overBalance && 'border-red-400')}
+            required
+            min={0}
+            step="any"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </div>
+
+        <div className="space-y-1 sm:col-span-2">
+          <Label className="text-[11px] font-semibold">Vendor (optional)</Label>
+          <Input
+            className="h-8 text-xs"
+            placeholder="Supplier name"
+            value={vendorName}
+            onChange={(e) => setVendorName(e.target.value)}
+          />
+        </div>
       </div>
 
-      <div className="space-y-1">
-        <Label className="text-xs font-semibold">Category</Label>
-        <Select value={costCategoryId} onValueChange={setCostCategoryId}>
-          <SelectTrigger className="h-8 w-full text-xs">
-            <SelectValue placeholder="Choose category…" />
-          </SelectTrigger>
-          <SelectContent>
-            {grouped.map(([group, list]) =>
-              list.map((cat) => (
-                <SelectItem key={cat.id} value={String(cat.id)}>
-                  {group} · {cat.name}
-                </SelectItem>
-              )),
-            )}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="space-y-1">
-        <Label className="text-xs font-semibold">Amount (₦)</Label>
-        <Input
-          type="number"
-          inputMode="decimal"
-          className={cn('h-8 w-full text-xs font-semibold', overBalance && 'border-red-400')}
-          required
-          min={0}
-          step="any"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <Label className="text-xs font-semibold">Vendor (optional)</Label>
-        <Input
-          className="h-8 text-xs"
-          placeholder="Supplier name"
-          value={vendorName}
-          onChange={(e) => setVendorName(e.target.value)}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-1.5">
         <button
           type="button"
           className={cn(
-            'rounded-lg border px-2.5 py-2 text-left text-xs',
+            'rounded-md border px-2 py-1.5 text-left text-[11px]',
             allocationScope === 'FACTORY'
               ? 'border-zinc-900 bg-zinc-50 font-semibold'
               : 'border-zinc-200',
@@ -758,7 +783,7 @@ function ExpenseModalForm({
         <button
           type="button"
           className={cn(
-            'rounded-lg border px-2.5 py-2 text-left text-xs',
+            'rounded-md border px-2 py-1.5 text-left text-[11px]',
             allocationScope === 'BATCH'
               ? 'border-zinc-900 bg-zinc-50 font-semibold'
               : 'border-zinc-200',
@@ -771,19 +796,45 @@ function ExpenseModalForm({
 
       {allocationScope === 'BATCH' ? (
         <div className="space-y-1">
-          <Label className="text-xs font-semibold">Batch number</Label>
-          <Input
-            className="h-8 text-xs font-mono"
-            required
-            placeholder="e.g. PROD-…"
+          <Label className="text-[11px] font-semibold">Batch</Label>
+          <SearchableSelect
             value={batchNumber}
-            onChange={(e) => setBatchNumber(e.target.value)}
+            onChange={setBatchNumber}
+            options={batchSelectOptions}
+            placeholder={
+              batchOptions.isLoading ? 'Loading batches…' : 'Search batch number…'
+            }
+            searchPlaceholder="Type batch number…"
+            emptyMessage="No matching batches"
+            size="sm"
+            portal
+            allowClear
           />
+          {batchNumber ? (
+            <p className="text-[10px] text-zinc-500">
+              Charging to{' '}
+              <Link
+                to={`/batches/${batchNumber}`}
+                className="font-mono font-semibold text-teal-700 hover:underline"
+              >
+                {batchNumber}
+              </Link>
+              {(() => {
+                const picked = batchOptions.data?.find((b) => b.batchNumber === batchNumber)
+                if (!picked) return null
+                return ` · ${picked.stage}${picked.totalCost != null ? ` · total ${money(picked.totalCost)}` : ''}`
+              })()}
+            </p>
+          ) : (
+            <p className="text-[10px] text-zinc-400">
+              Search by batch number — stage and total shown for each.
+            </p>
+          )}
         </div>
       ) : null}
 
       <div className="space-y-1">
-        <Label className="text-xs font-semibold">Notes (optional)</Label>
+        <Label className="text-[11px] font-semibold">Notes (optional)</Label>
         <Input
           className="h-8 text-xs"
           value={notes}
@@ -803,6 +854,7 @@ function ExpenseModalForm({
             !description ||
             !costCategoryId ||
             !(amountNum > 0) ||
+            (allocationScope === 'BATCH' && !batchNumber) ||
             (!isEdit && !hasWallet) ||
             overBalance
           }
@@ -813,7 +865,7 @@ function ExpenseModalForm({
               : 'Paying…'
             : isEdit
               ? 'Save changes'
-              : `Pay ${amountNum > 0 ? money(amountNum) : ''} · post to cost`}
+              : `Pay ${amountNum > 0 ? money(amountNum) : ''} · post`}
         </Button>
       </div>
     </form>

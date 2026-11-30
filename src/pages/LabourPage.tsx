@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Save, UserPlus, Search, Pencil, Trash2, Eye } from 'lucide-react'
+import { UserPlus, Search, Pencil, Trash2, Eye, Banknote } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
-import { StatPill } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,43 +34,6 @@ import {
   type MenuAccessItem,
 } from '@/lib/menuAccess'
 import { kindLabel } from '@/pages/DistributorsPage'
-
-type SheetRow = {
-  employeeId: number
-  employeeCode: string
-  name: string
-  department: string | null
-  payType: string
-  payRate: number
-  recorded: boolean
-  status: string | null
-  hoursWorked: number
-  overtimeHours: number
-  piecesProduced: number
-  shiftId: number | null
-}
-
-type Shift = { id: number; code: string; name: string }
-
-type Sheet = {
-  businessDate: string
-  shiftId: number | null
-  shift: Shift | null
-  rows: SheetRow[]
-  shifts: Shift[]
-  statuses: string[]
-  totals: {
-    workforce: number
-    recorded: number
-    notRecorded: number
-    present: number
-    halfDay: number
-    absent: number
-    onLeave: number
-    totalHours: number
-    totalOvertime: number
-  }
-}
 
 type EmployeeAccess = {
   userId: number
@@ -121,6 +83,7 @@ type Employee = {
   payType: string
   payRate: number
   overtimeRate: number
+  advanceBalance?: number
   defaultShiftId?: number | null
   defaultShiftName?: string | null
   shiftIds?: number[]
@@ -136,36 +99,6 @@ function isFloorOperator(row: { roleType?: string | null; designation?: string |
   return role === 'OPERATOR' || title === 'OPERATOR'
 }
 
-type LabourSummary = {
-  periodLabel: string
-  workforce: number
-  daysRecorded: number
-  manDays: number
-  absentDays: number
-  attendanceRatePercent: number
-  totalHours: number
-  totalOvertimeHours: number
-  byPayType: Record<string, number>
-  byDepartment: { label: string; manDays: number; hours: number; overtime: number }[]
-  wageBill: number | null
-  costPerManDay: number | null
-  payrollRun: { runNumber: string; status: string } | null
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  PRESENT: 'Present',
-  HALF_DAY: 'Half day',
-  ABSENT: 'Absent',
-  LEAVE: 'Leave',
-}
-
-const STATUS_STYLE: Record<string, string> = {
-  PRESENT: 'bg-teal-600 text-white shadow-xs',
-  HALF_DAY: 'bg-amber-500 text-white shadow-xs',
-  ABSENT: 'bg-red-600 text-white shadow-xs',
-  LEAVE: 'bg-slate-600 text-white shadow-xs',
-}
-
 const PAY_TYPE_LABEL: Record<string, string> = {
   MONTHLY: 'Monthly salary',
   DAILY: 'Daily wage',
@@ -177,33 +110,24 @@ function money(n: number) {
   return `₦${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 }
 
-function fmt(n: number) {
-  return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })
-}
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10)
-}
-
 export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'operators' }) {
   const user = useAuthStore((s) => s.user)
   const canManage = hasPermission(user, 'labour.manage')
   const canAccess =
     hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage')
   const isOperators = directory === 'operators'
-  const [tab, setTab] = useState<'people' | 'sheet'>('people')
   const [addingStaff, setAddingStaff] = useState(false)
 
   return (
     <PageLayout
-      title={isOperators ? 'Operators' : 'Staff & Workforce'}
+      title={isOperators ? 'Operators' : 'Staff'}
       description={
         isOperators
-          ? 'Floor operators for crushing, re-crushing and production. They do not have login access.'
-          : 'Workforce directory, shift rosters, attendance, and login access'
+          ? 'Floor operators — set wage rates and shifts. Mark attendance on Attendance; wages calculate on Payroll.'
+          : 'Workforce directory, wage rates, shifts, advances, and login access. Attendance is a separate page.'
       }
       actions={
-        tab === 'people' && canManage ? (
+        canManage ? (
           <Button
             size="sm"
             className="h-8 px-3 text-xs font-semibold gap-1.5"
@@ -215,368 +139,14 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
         ) : null
       }
     >
-      <div className="space-y-4">
-        {!isOperators && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="w-full sm:w-60">
-            <Select value={tab} onValueChange={(val) => setTab(val as 'people' | 'sheet')}>
-              <SelectTrigger className="w-full h-8 text-xs font-semibold">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="people">Staff Directory</SelectItem>
-                <SelectItem value="sheet">Daily Attendance</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        )}
-
-        {tab === 'sheet' && !isOperators ? (
-          <AttendanceSheet canManage={canManage} />
-        ) : (
-          <Workforce
-            directory={directory}
-            canManage={canManage}
-            canAccess={canAccess && !isOperators}
-            adding={addingStaff}
-            setAdding={setAddingStaff}
-          />
-        )}
-      </div>
+      <Workforce
+        directory={directory}
+        canManage={canManage}
+        canAccess={canAccess && !isOperators}
+        adding={addingStaff}
+        setAdding={setAddingStaff}
+      />
     </PageLayout>
-  )
-}
-
-function AttendanceSheet({ canManage }: { canManage: boolean }) {
-  const queryClient = useQueryClient()
-  const [date, setDate] = useState(todayIso)
-  const [shiftId, setShiftId] = useState<number | null>(null)
-  const [draft, setDraft] = useState<Record<number, Partial<SheetRow>>>({})
-  const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  const sheet = useQuery({
-    queryKey: ['attendance', date, shiftId],
-    queryFn: async () => {
-      const { data } = await api.get('/labour/attendance', {
-        params: {
-          date,
-          shiftId: shiftId ?? undefined,
-        },
-      })
-      return data.data as Sheet
-    },
-  })
-
-  const shifts = sheet.data?.shifts ?? []
-
-  useEffect(() => {
-    if (shiftId != null) return
-    if (!shifts.length) return
-    const morning = shifts.find((s) => s.code === 'MORNING') || shifts[0]
-    setShiftId(morning.id)
-  }, [shiftId, shifts.length, shifts[0]?.id])
-
-  const summary = useQuery({
-    queryKey: ['labour-summary'],
-    queryFn: async () => {
-      const { data } = await api.get('/labour/summary')
-      return data.data as LabourSummary
-    },
-  })
-
-  const effective = (row: SheetRow) => {
-    const edit = draft[row.employeeId]
-    return {
-      status: edit?.status ?? row.status,
-      hoursWorked: edit?.hoursWorked ?? row.hoursWorked,
-      overtimeHours: edit?.overtimeHours ?? row.overtimeHours,
-      piecesProduced: edit?.piecesProduced ?? row.piecesProduced,
-      shiftId: shiftId ?? edit?.shiftId ?? row.shiftId,
-    }
-  }
-
-  const pickDate = (value: string) => {
-    setDate(value)
-    setDraft({})
-    setMessage(null)
-    setError(null)
-  }
-
-  const pickShift = (id: number) => {
-    setShiftId(id)
-    setDraft({})
-    setMessage(null)
-    setError(null)
-  }
-
-  const patch = (row: SheetRow, changes: Partial<SheetRow>) => {
-    setDraft((prev) => ({
-      ...prev,
-      [row.employeeId]: { ...effective(row), ...prev[row.employeeId], ...changes },
-    }))
-  }
-
-  const setStatus = (row: SheetRow, status: string) => {
-    const current = effective(row)
-    const working = status === 'PRESENT' || status === 'HALF_DAY'
-    patch(row, {
-      status,
-      hoursWorked: working
-        ? Number(current.hoursWorked) > 0
-          ? current.hoursWorked
-          : status === 'HALF_DAY'
-            ? 4
-            : 8
-        : 0,
-      overtimeHours: working ? current.overtimeHours ?? 0 : 0,
-      piecesProduced: working ? current.piecesProduced ?? 0 : 0,
-    })
-  }
-
-  const markAll = (status: string) => {
-    if (!sheet.data) return
-    for (const row of sheet.data.rows) setStatus(row, status)
-  }
-
-  const save = async () => {
-    if (!sheet.data || !shiftId) return
-    setError(null)
-    setMessage(null)
-    setSaving(true)
-    try {
-      const entries = sheet.data.rows
-        .map((row) => ({ row, entry: effective(row) }))
-        .filter(({ entry }) => entry.status)
-        .map(({ row, entry }) => ({
-          employeeId: row.employeeId,
-          status: entry.status,
-          hoursWorked: Number(entry.hoursWorked ?? 0),
-          overtimeHours: Number(entry.overtimeHours ?? 0),
-          piecesProduced: Number(entry.piecesProduced ?? 0),
-        }))
-
-      const { data } = await api.post('/labour/attendance', {
-        date,
-        shiftId,
-        entries,
-      })
-      setDraft({})
-      setMessage(data.message)
-      queryClient.invalidateQueries({ queryKey: ['attendance'] })
-      queryClient.invalidateQueries({ queryKey: ['labour-summary'] })
-    } catch (err: unknown) {
-      const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
-      if (body && body.errors) {
-        setError(Object.values(body.errors as Record<string, string>).join(' · '))
-      } else {
-        setError(String((body && body.err) || 'Could not save attendance'))
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const s = summary.data
-  const shiftName = shifts.find((s) => s.id === shiftId)?.name
-
-  const markedCount = Object.keys(draft).length
-    ? Object.values(draft).filter((e) => e?.status).length
-    : (sheet.data?.totals.recorded ?? 0)
-
-  return (
-    <div className="space-y-4">
-      {s && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatPill label="Staff" value={String(s.workforce)} hint={`${s.daysRecorded} days on record`} />
-          <StatPill label={`Man-days · ${s.periodLabel}`} value={fmt(s.manDays)} tone="accent" />
-          <StatPill
-            label="Attendance rate"
-            value={`${fmt(s.attendanceRatePercent)}%`}
-            tone={s.attendanceRatePercent >= 90 ? 'success' : s.attendanceRatePercent >= 75 ? 'accent' : 'danger'}
-          />
-          <StatPill
-            label="Wage bill this month"
-            value={s.wageBill != null ? money(s.wageBill) : '—'}
-            hint={s.payrollRun ? `${s.payrollRun.runNumber} (${s.payrollRun.status.toLowerCase()})` : 'Payroll not run yet'}
-          />
-        </div>
-      )}
-
-      {/* Control bar */}
-      <div className="p-4 rounded-xl border border-zinc-200/80 bg-white shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="w-full sm:w-48">
-              <Label className="text-xs mb-1 block">Date</Label>
-              <Input
-                type="date"
-                className="h-8 text-xs"
-                value={date}
-                onChange={(e) => pickDate(e.target.value)}
-              />
-            </div>
-
-            <div className="w-full sm:w-56">
-              <Label className="text-xs mb-1 block">Shift</Label>
-              <Select
-                value={shiftId ? String(shiftId) : ''}
-                onValueChange={(val) => pickShift(Number(val))}
-              >
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue placeholder="Select shift" />
-                </SelectTrigger>
-                <SelectContent>
-                  {shifts.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {canManage && sheet.data && shiftId && (
-            <div className="flex items-center gap-2 self-end sm:self-auto">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => markAll('PRESENT')}
-              >
-                Everyone present
-              </Button>
-              <Button
-                size="sm"
-                className="h-8 text-xs font-semibold gap-1.5"
-                disabled={saving}
-                onClick={save}
-              >
-                <Save className="size-3.5" />
-                {saving ? 'Saving…' : `Save ${markedCount} · ${shiftName || 'shift'}`}
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {sheet.data && shiftId && (
-          <p className="text-xs text-zinc-500 pt-1 border-t border-zinc-100">
-            {shiftName} · {sheet.data.totals.recorded} of {sheet.data.totals.workforce} recorded ·{' '}
-            {sheet.data.totals.present} present, {sheet.data.totals.halfDay} half day,{' '}
-            {sheet.data.totals.absent} absent, {sheet.data.totals.onLeave} on leave
-          </p>
-        )}
-
-        {message && (
-          <p className="rounded-md bg-emerald-50 p-2.5 text-xs text-emerald-800 border border-emerald-200">
-            {message}
-          </p>
-        )}
-        {error && (
-          <p className="rounded-md bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
-            {error}
-          </p>
-        )}
-      </div>
-
-      {shiftId && (
-        <div className="space-y-2.5">
-          {(sheet.data?.rows ?? []).map((row) => {
-            const entry = effective(row)
-            const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
-            return (
-              <div
-                key={row.employeeId}
-                className="rounded-xl border border-zinc-200/80 bg-white p-3.5 shadow-xs transition hover:border-zinc-300"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-xs text-zinc-900">{row.name}</p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      {row.department ? row.department : 'Staff'} ·{' '}
-                      {PAY_TYPE_LABEL[row.payType] ?? row.payType}
-                      {Number(row.payRate) > 0 ? ` ${money(row.payRate)}` : ''}
-                    </p>
-                  </div>
-                  {row.recorded && (
-                    <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600">
-                      Already saved
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {(sheet.data?.statuses ?? []).map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      disabled={!canManage}
-                      onClick={() => setStatus(row, status)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                        entry.status === status
-                          ? STATUS_STYLE[status]
-                          : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                      }`}
-                    >
-                      {STATUS_LABEL[status] ?? status}
-                    </button>
-                  ))}
-                </div>
-
-                {working && (
-                  <div className="mt-2.5 grid gap-2 sm:grid-cols-3 pt-2 border-t border-zinc-100">
-                    <div>
-                      <Label className="text-[10px] text-zinc-500 mb-0.5 block">Hours worked</Label>
-                      <Input
-                        type="number"
-                        className="h-7 text-xs"
-                        inputMode="decimal"
-                        disabled={!canManage}
-                        value={String(entry.hoursWorked ?? '')}
-                        onChange={(e) => patch(row, { hoursWorked: Number(e.target.value) })}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-[10px] text-zinc-500 mb-0.5 block">Overtime hours</Label>
-                      <Input
-                        type="number"
-                        className="h-7 text-xs"
-                        inputMode="decimal"
-                        disabled={!canManage}
-                        value={String(entry.overtimeHours ?? '')}
-                        onChange={(e) => patch(row, { overtimeHours: Number(e.target.value) })}
-                      />
-                    </div>
-                    {row.payType === 'PIECE_RATE' && (
-                      <div>
-                        <Label className="text-[10px] text-zinc-500 mb-0.5 block">Pieces made</Label>
-                        <Input
-                          type="number"
-                          className="h-7 text-xs"
-                          inputMode="decimal"
-                          disabled={!canManage}
-                          value={String(entry.piecesProduced ?? '')}
-                          onChange={(e) => patch(row, { piecesProduced: Number(e.target.value) })}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-
-          {!sheet.isLoading && sheet.data?.rows.length === 0 && (
-            <div className="p-8 text-center rounded-xl border border-dashed border-zinc-200 text-xs text-zinc-500 bg-white">
-              No staff assigned to {shiftName || 'this shift'}. Assign shifts on the Staff directory first.
-            </div>
-          )}
-        </div>
-      )}
-    </div>
   )
 }
 
@@ -598,6 +168,7 @@ function Workforce({
   const queryClient = useQueryClient()
   const [accessFor, setAccessFor] = useState<Employee | null>(null)
   const [shiftFor, setShiftFor] = useState<Employee | null>(null)
+  const [advanceFor, setAdvanceFor] = useState<Employee | null>(null)
   const [editStaff, setEditStaff] = useState<Employee | null>(null)
   const [deletingStaff, setDeletingStaff] = useState<Employee | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -739,6 +310,11 @@ function Workforce({
                 <span className="text-zinc-400 font-normal">Not set</span>
               )}
             </p>
+            {Number(row.original.advanceBalance) > 0 && (
+              <p className="text-[11px] font-medium text-amber-700 mt-0.5">
+                Advance {money(row.original.advanceBalance || 0)}
+              </p>
+            )}
           </div>
         ),
       },
@@ -816,6 +392,17 @@ function Workforce({
                 Edit
               </Button>
             )}
+            {canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-xs font-semibold"
+                onClick={() => setAdvanceFor(row.original)}
+              >
+                <Banknote className="size-3 mr-1" />
+                Advance
+              </Button>
+            )}
             {canAccess && !isOperators && (
               <Button
                 variant="outline"
@@ -845,7 +432,7 @@ function Workforce({
       },
     ]
     if (!isOperators) return all
-    return all.filter((col) => !['access', 'shift', 'pay', 'department'].includes(String(col.id)))
+    return all.filter((col) => !['access', 'department'].includes(String(col.id)))
   },
     [canManage, canAccess, isOperators, navigate]
   )
@@ -879,13 +466,13 @@ function Workforce({
 
       {/* Add Staff Dialog */}
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className={`${isOperators ? 'max-w-md' : 'max-w-2xl'} max-h-[90vh] overflow-y-auto`}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isOperators ? 'Add operator' : 'Add staff member'}</DialogTitle>
             <DialogDescription>
               {isOperators
-                ? 'Enter the operator’s name. Role is Operator. They cannot log in.'
-                : 'Register a staff member, then give them login access so they can use the app.'}
+                ? 'Set name, wage rate, and shifts. Operators cannot log in. Wages calculate on Payroll from attendance.'
+                : 'Register a staff member, set wages/shifts, then give them login access.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -965,18 +552,41 @@ function Workforce({
         </Dialog>
       )}
 
+      {advanceFor && (
+        <Dialog open={Boolean(advanceFor)} onOpenChange={(open) => !open && setAdvanceFor(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Wage advance · {advanceFor.name}</DialogTitle>
+              <DialogDescription>
+                Record cash collected against future wages. Payroll deducts the outstanding balance automatically.
+                {Number(advanceFor.advanceBalance) > 0
+                  ? ` Outstanding now: ${money(advanceFor.advanceBalance || 0)}.`
+                  : ' No outstanding advance.'}
+              </DialogDescription>
+            </DialogHeader>
+            <AdvanceForm
+              employee={advanceFor}
+              onClose={() => setAdvanceFor(null)}
+              onSaved={() => {
+                setAdvanceFor(null)
+                queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
+                queryClient.invalidateQueries({ queryKey: ['payroll-preview'] })
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+
       {/* Edit Staff Dialog */}
       {editStaff && (
         <Dialog open={Boolean(editStaff)} onOpenChange={(open) => !open && setEditStaff(null)}>
-          <DialogContent className={`${isOperators ? 'max-w-md' : 'max-w-2xl'} max-h-[90vh] overflow-y-auto`}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
                 {isOperators ? 'Edit operator' : 'Edit staff member'} · {editStaff.name}
               </DialogTitle>
               <DialogDescription>
-                {isOperators
-                  ? 'Update the operator’s first name and surname.'
-                  : 'Update employee personal details, department, pay type, salary rate, and assigned shifts.'}
+                Update name, wage rate, and shifts. Wages are calculated on Payroll from attendance.
               </DialogDescription>
             </DialogHeader>
 
@@ -1438,29 +1048,19 @@ function NewEmployeeForm({
       .filter((key) => selectedShifts[Number(key)])
       .map(Number)
     try {
-      const { data } = await api.post('/labour/employees', isOperators
-        ? {
-            firstname: form.firstname.trim(),
-            lastname: form.lastname.trim(),
-            designation: 'Operator',
-            roleType: 'OPERATOR',
-            department: 'Production',
-            employmentType: 'PERMANENT',
-            payType: 'DAILY',
-            payRate: 0,
-            overtimeRate: 0,
-          }
-        : {
-            ...form,
-            firstname: form.firstname.trim(),
-            lastname: form.lastname.trim(),
-            phone: form.phone.trim() || null,
-            designation: form.designation,
-            roleType: 'STAFF',
-            payRate: form.payRate ? Number(form.payRate) : 0,
-            overtimeRate: form.overtimeRate ? Number(form.overtimeRate) : 0,
-            shiftIds,
-          })
+      const { data } = await api.post('/labour/employees', {
+        firstname: form.firstname.trim(),
+        lastname: form.lastname.trim(),
+        phone: form.phone.trim() || null,
+        department: isOperators ? 'Production' : form.department,
+        designation: isOperators ? 'Operator' : form.designation,
+        roleType: isOperators ? 'OPERATOR' : 'STAFF',
+        employmentType: form.employmentType,
+        payType: form.payType,
+        payRate: form.payRate ? Number(form.payRate) : 0,
+        overtimeRate: form.overtimeRate ? Number(form.overtimeRate) : 0,
+        shiftIds,
+      })
       await onSaved(data?.data)
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -1476,7 +1076,7 @@ function NewEmployeeForm({
 
   return (
     <form onSubmit={submit} className="space-y-4 mt-2">
-      <div className={`grid gap-3 ${isOperators ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label className="text-xs mb-1 block">First name</Label>
           <Input className="h-8 text-xs" required value={form.firstname} onChange={set('firstname')} />
@@ -1485,48 +1085,50 @@ function NewEmployeeForm({
           <Label className="text-xs mb-1 block">Surname</Label>
           <Input className="h-8 text-xs" required value={form.lastname} onChange={set('lastname')} />
         </div>
-        {!isOperators && (
-          <>
         <div>
           <Label className="text-xs mb-1 block">Phone</Label>
           <Input className="h-8 text-xs" value={form.phone} onChange={set('phone')} />
         </div>
-        <div>
-          <Label className="text-xs mb-1 block">Department</Label>
-          <Select
-            value={form.department}
-            onValueChange={(val) => setForm((prev) => ({ ...prev, department: val }))}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="Select department" />
-            </SelectTrigger>
-            <SelectContent>
-              {DEPARTMENT_OPTIONS.map((d) => (
-                <SelectItem key={d} value={d}>
-                  {d}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="text-xs mb-1 block">Role / Designation</Label>
-          <Select
-            value={form.designation}
-            onValueChange={(val) => setForm((prev) => ({ ...prev, designation: val }))}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="Select role" />
-            </SelectTrigger>
-            <SelectContent>
-              {ROLE_OPTIONS.map((r) => (
-                <SelectItem key={r.code} value={r.label}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {!isOperators && (
+          <>
+            <div>
+              <Label className="text-xs mb-1 block">Department</Label>
+              <Select
+                value={form.department}
+                onValueChange={(val) => setForm((prev) => ({ ...prev, department: val }))}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select department" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DEPARTMENT_OPTIONS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Role / Designation</Label>
+              <Select
+                value={form.designation}
+                onValueChange={(val) => setForm((prev) => ({ ...prev, designation: val }))}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLE_OPTIONS.map((r) => (
+                    <SelectItem key={r.code} value={r.label}>
+                      {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
         <div>
           <Label className="text-xs mb-1 block">Employment type</Label>
           <Select
@@ -1565,7 +1167,7 @@ function NewEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {form.payType === 'MONTHLY' ? 'Salary (₦) (optional)' : 'Rate (₦) (optional)'}
+            {form.payType === 'MONTHLY' ? 'Salary (₦)' : 'Rate (₦)'}
           </Label>
           <Input
             className="h-8 text-xs"
@@ -1573,7 +1175,7 @@ function NewEmployeeForm({
             inputMode="decimal"
             value={form.payRate}
             onChange={set('payRate')}
-            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000 (optional)' : 'e.g. 3500 (optional)'}
+            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000' : 'e.g. 3500'}
           />
         </div>
         <div>
@@ -1586,15 +1188,12 @@ function NewEmployeeForm({
             onChange={set('overtimeRate')}
           />
         </div>
-          </>
-        )}
       </div>
 
-      {!isOperators && (
       <div className="pt-2 border-t border-zinc-100">
         <p className="text-xs font-semibold text-zinc-900 mb-1">Assigned shifts</p>
         <p className="text-[11px] text-zinc-500 mb-2">
-          Select one or more shifts (Morning, Evening, Night).
+          Needed so they appear on the Attendance sheet for that shift.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {shifts.map((s) => (
@@ -1615,7 +1214,6 @@ function NewEmployeeForm({
           ))}
         </div>
       </div>
-      )}
 
       {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
 
@@ -1624,13 +1222,106 @@ function NewEmployeeForm({
           type="submit"
           size="sm"
           className="h-8 text-xs font-semibold"
-          disabled={
-            saving ||
-            !form.firstname ||
-            !form.lastname
-          }
+          disabled={saving || !form.firstname || !form.lastname}
         >
           {saving ? 'Saving…' : isOperators ? 'Save operator' : 'Save staff member'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function AdvanceForm({
+  employee,
+  onClose,
+  onSaved,
+}: {
+  employee: Employee
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [amount, setAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('CASH')
+  const [notes, setNotes] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setSaving(true)
+    try {
+      await api.post('/labour/advances', {
+        employeeId: employee.id,
+        amount: Number(amount),
+        paymentMethod,
+        notes: notes.trim() || null,
+      })
+      onSaved()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
+      if (body && body.errors) {
+        setError(Object.values(body.errors as Record<string, string>).join(' · '))
+      } else {
+        setError(String((body && body.err) || 'Could not record advance'))
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3 mt-2">
+      <div>
+        <Label className="text-xs mb-1 block">Amount (₦)</Label>
+        <Input
+          className="h-8 text-xs"
+          type="number"
+          inputMode="decimal"
+          required
+          min="1"
+          step="0.01"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="e.g. 10000"
+        />
+      </div>
+      <div>
+        <Label className="text-xs mb-1 block">Paid by</Label>
+        <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {['CASH', 'TRANSFER', 'WALLET', 'POS'].map((m) => (
+              <SelectItem key={m} value={m}>
+                {m}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <Label className="text-xs mb-1 block">Notes</Label>
+        <Input
+          className="h-8 text-xs"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Optional"
+        />
+      </div>
+      {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+        <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          size="sm"
+          className="h-8 text-xs font-semibold"
+          disabled={saving || !(Number(amount) > 0)}
+        >
+          {saving ? 'Saving…' : 'Record advance'}
         </Button>
       </div>
     </form>
@@ -1694,31 +1385,20 @@ function EditEmployeeForm({
       .filter((key) => selectedShifts[Number(key)])
       .map(Number)
     try {
-      await api.patch(
-        `/labour/employees/${employee.id}`,
-        isOperators
-          ? {
-              firstname: form.firstname.trim(),
-              lastname: form.lastname.trim(),
-              designation: 'Operator',
-              roleType: 'OPERATOR',
-              isActive: form.isActive,
-            }
-          : {
-              firstname: form.firstname.trim(),
-              lastname: form.lastname.trim(),
-              phone: form.phone.trim() || null,
-              department: form.department,
-              designation: form.designation,
-              roleType: 'STAFF',
-              employmentType: form.employmentType,
-              payType: form.payType,
-              payRate: form.payRate ? Number(form.payRate) : 0,
-              overtimeRate: form.overtimeRate ? Number(form.overtimeRate) : 0,
-              isActive: form.isActive,
-              shiftIds,
-            },
-      )
+      await api.patch(`/labour/employees/${employee.id}`, {
+        firstname: form.firstname.trim(),
+        lastname: form.lastname.trim(),
+        phone: form.phone.trim() || null,
+        department: isOperators ? 'Production' : form.department,
+        designation: isOperators ? 'Operator' : form.designation,
+        roleType: isOperators ? 'OPERATOR' : 'STAFF',
+        employmentType: form.employmentType,
+        payType: form.payType,
+        payRate: form.payRate ? Number(form.payRate) : 0,
+        overtimeRate: form.overtimeRate ? Number(form.overtimeRate) : 0,
+        isActive: form.isActive,
+        shiftIds,
+      })
       onSaved()
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -1734,7 +1414,7 @@ function EditEmployeeForm({
 
   return (
     <form onSubmit={submit} className="space-y-4 mt-2">
-      <div className={`grid gap-3 ${isOperators ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label className="text-xs mb-1 block">First name</Label>
           <Input className="h-8 text-xs" required value={form.firstname} onChange={set('firstname')} />
@@ -1743,48 +1423,50 @@ function EditEmployeeForm({
           <Label className="text-xs mb-1 block">Surname</Label>
           <Input className="h-8 text-xs" required value={form.lastname} onChange={set('lastname')} />
         </div>
-        {!isOperators && (
-          <>
         <div>
           <Label className="text-xs mb-1 block">Phone</Label>
           <Input className="h-8 text-xs" value={form.phone} onChange={set('phone')} />
         </div>
-        <div>
-          <Label className="text-xs mb-1 block">Department</Label>
-          <Select
-            value={form.department}
-            onValueChange={(val) => setForm((prev) => ({ ...prev, department: val }))}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="Select department" />
-            </SelectTrigger>
-            <SelectContent>
-              {DEPARTMENT_OPTIONS.map((d) => (
-                <SelectItem key={d} value={d}>
-                  {d}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="text-xs mb-1 block">Role / Designation</Label>
-          <Select
-            value={form.designation}
-            onValueChange={(val) => setForm((prev) => ({ ...prev, designation: val }))}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="Select role" />
-            </SelectTrigger>
-            <SelectContent>
-              {ROLE_OPTIONS.map((r) => (
-                <SelectItem key={r.code} value={r.label}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {!isOperators && (
+          <>
+            <div>
+              <Label className="text-xs mb-1 block">Department</Label>
+              <Select
+                value={form.department}
+                onValueChange={(val) => setForm((prev) => ({ ...prev, department: val }))}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select department" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DEPARTMENT_OPTIONS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Role / Designation</Label>
+              <Select
+                value={form.designation}
+                onValueChange={(val) => setForm((prev) => ({ ...prev, designation: val }))}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ROLE_OPTIONS.map((r) => (
+                    <SelectItem key={r.code} value={r.label}>
+                      {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
         <div>
           <Label className="text-xs mb-1 block">Employment type</Label>
           <Select
@@ -1823,7 +1505,7 @@ function EditEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {form.payType === 'MONTHLY' ? 'Salary (₦) (optional)' : 'Rate (₦) (optional)'}
+            {form.payType === 'MONTHLY' ? 'Salary (₦)' : 'Rate (₦)'}
           </Label>
           <Input
             className="h-8 text-xs font-semibold"
@@ -1831,7 +1513,7 @@ function EditEmployeeForm({
             inputMode="decimal"
             value={form.payRate}
             onChange={set('payRate')}
-            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000 (optional)' : 'e.g. 3500 (optional)'}
+            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000' : 'e.g. 3500'}
           />
         </div>
         <div>
@@ -1844,9 +1526,7 @@ function EditEmployeeForm({
             onChange={set('overtimeRate')}
           />
         </div>
-          </>
-        )}
-        <div className={`flex items-center gap-2 ${isOperators ? 'pt-2 sm:col-span-2' : 'pt-6'}`}>
+        <div className="flex items-center gap-2 pt-6">
           <input
             type="checkbox"
             id="editActive"
@@ -1860,11 +1540,10 @@ function EditEmployeeForm({
         </div>
       </div>
 
-      {!isOperators && (
       <div className="pt-2 border-t border-zinc-100">
         <p className="text-xs font-semibold text-zinc-900 mb-1">Assigned shifts</p>
         <p className="text-[11px] text-zinc-500 mb-2">
-          Select one or more shifts (Morning, Evening, Night).
+          Needed so they appear on the Attendance sheet for that shift.
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {shifts.map((s) => (
@@ -1885,7 +1564,6 @@ function EditEmployeeForm({
           ))}
         </div>
       </div>
-      )}
 
       {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
 
@@ -1897,11 +1575,7 @@ function EditEmployeeForm({
           type="submit"
           size="sm"
           className="h-8 text-xs font-semibold"
-          disabled={
-            saving ||
-            !form.firstname.trim() ||
-            !form.lastname.trim()
-          }
+          disabled={saving || !form.firstname.trim() || !form.lastname.trim()}
         >
           {saving ? 'Saving…' : 'Save changes'}
         </Button>

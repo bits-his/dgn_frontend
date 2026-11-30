@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, Check, Play, Trash2, Users, Clock, CheckCircle2, AlertTriangle, Wallet, ArrowDownRight } from 'lucide-react'
+import { Banknote, Check, Play, Trash2, Eye } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -38,25 +39,47 @@ type PreviewLine = {
   piecesProduced: number
   basePay: number
   overtimePay: number
+  deductions: number
+  advanceBalance: number
+  advanceRecovery: number
   netPay: number
   attendanceDays: number
   overtimeUnpaid: boolean
 }
 
+type PayPreset = {
+  id: string
+  label: string
+  periodKey: string
+  periodStart: string
+  periodEnd: string
+}
+
 type Preview = {
   periodKey: string
   periodLabel: string
+  periodStart: string
+  periodEnd: string
+  isPartial: boolean
+  presets: PayPreset[]
   lines: PreviewLine[]
   totals: {
     employeeCount: number
     totalBase: number
     totalOvertime: number
     totalGross: number
+    totalAdvances: number
+    totalDeductions: number
     totalNet: number
     noAttendanceCount: number
     unpaidOvertimeCount: number
   }
-  existingRun: { runNumber: string; status: string } | null
+  existingRun: {
+    runNumber: string
+    status: string
+    periodStart?: string | null
+    periodEnd?: string | null
+  } | null
 }
 
 type RunRow = {
@@ -117,8 +140,6 @@ function fmt(n: number) {
 export function PayrollPage() {
   const user = useAuthStore((s) => s.user)
   const canRun = hasPermission(user, 'payroll.run')
-  const canApprove = hasPermission(user, 'expense.approve')
-  const [openRun, setOpenRun] = useState<string | null>(null)
 
   const runs = useQuery({
     queryKey: ['payroll-runs'],
@@ -134,10 +155,15 @@ export function PayrollPage() {
         accessorKey: 'periodLabel',
         header: 'Period & Run',
         cell: ({ row }) => (
-          <div>
+          <Link
+            to={`/payroll/${row.original.runNumber}`}
+            className="block hover:opacity-80"
+          >
             <p className="font-semibold text-xs text-zinc-900">{row.original.periodLabel}</p>
-            <p className="font-mono text-[11px] text-zinc-400 mt-0.5">{row.original.runNumber}</p>
-          </div>
+            <p className="font-mono text-[11px] text-teal-700 mt-0.5">
+              {row.original.runNumber}
+            </p>
+          </Link>
         ),
       },
       {
@@ -219,9 +245,9 @@ export function PayrollPage() {
               variant="outline"
               size="sm"
               className="h-7 px-2.5 text-xs font-semibold"
-              onClick={() => setOpenRun(row.original.runNumber)}
+              asChild
             >
-              Open run
+              <Link to={`/payroll/${row.original.runNumber}`}>Open run</Link>
             </Button>
           </div>
         ),
@@ -244,125 +270,49 @@ export function PayrollPage() {
     )
   }, [runs.data])
 
-  if (openRun) {
-    return (
-      <RunDetailView
-        runNumber={openRun}
-        canRun={canRun}
-        canApprove={canApprove}
-        onBack={() => setOpenRun(null)}
-      />
-    )
-  }
-
   return (
     <PageLayout
       title="Payroll"
-      description="Monthly salary runs, attendance-linked wages, and disbursement registry"
+      description="Select pay window → preview wages → create run. History is below."
     >
-      <div className="space-y-6">
+      <div className="space-y-2.5">
         {runTotals && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-            {/* Net Wage Bill */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Total Net Wage Bill
-                  </span>
-                  <div className="size-5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                    <Wallet className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-teal-700 dark:text-teal-400 tabular-nums tracking-tight truncate block">
-                    {money(runTotals.net)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                Gross wages {money(runTotals.gross)}
-              </p>
-            </div>
-
-            {/* Total Disbursed */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Disbursed & Paid
-                  </span>
-                  <div className="size-5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                    {money(runTotals.paid)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                Paid across {runs.data?.length} runs
-              </p>
-            </div>
-
-            {/* Outstanding Due */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Pending / Due
-                  </span>
-                  <div className={`size-5 rounded-md flex items-center justify-center shrink-0 ${runTotals.due > 0 ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500'}`}>
-                    <AlertTriangle className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className={`text-base sm:text-lg font-black tabular-nums tracking-tight truncate block ${runTotals.due > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-900 dark:text-white'}`}>
-                    {money(runTotals.due)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                {runTotals.due > 0 ? 'Unpaid salary balance' : 'All payroll runs settled'}
-              </p>
-            </div>
-
-            {/* Workforce Reach */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Payroll Runs
-                  </span>
-                  <div className="size-5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-                    <Users className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                    {runs.data?.length ?? 0}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                Peak {runTotals.workers} workers
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 text-[11px] text-zinc-600">
+            <span>
+              Net{' '}
+              <span className="font-semibold tabular-nums text-teal-700">{money(runTotals.net)}</span>
+            </span>
+            <span className="text-zinc-300">·</span>
+            <span>
+              Paid{' '}
+              <span className="font-semibold tabular-nums text-zinc-900">{money(runTotals.paid)}</span>
+            </span>
+            <span className="text-zinc-300">·</span>
+            <span>
+              Due{' '}
+              <span
+                className={`font-semibold tabular-nums ${
+                  runTotals.due > 0 ? 'text-amber-700' : 'text-zinc-900'
+                }`}
+              >
+                {money(runTotals.due)}
+              </span>
+            </span>
+            <span className="text-zinc-300">·</span>
+            <span>
+              <span className="font-semibold text-zinc-900">{runs.data?.length ?? 0}</span> runs
+              <span className="text-zinc-400"> · peak {runTotals.workers}</span>
+            </span>
           </div>
         )}
 
         {canRun && <PayrollPreview onCreated={() => runs.refetch()} />}
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-zinc-900">Payroll Runs History</h2>
-            <span className="text-xs text-zinc-500">
-              {runs.data?.length ?? 0} run{runs.data?.length === 1 ? '' : 's'} recorded
-            </span>
+            <h2 className="text-xs font-semibold text-zinc-900">Run history</h2>
+            <span className="text-[11px] text-zinc-500">{runs.data?.length ?? 0}</span>
           </div>
-
           <CustomTable1
             columns={runColumns}
             data={runs.data ?? []}
@@ -374,12 +324,26 @@ export function PayrollPage() {
   )
 }
 
+function isoToYymmdd(iso: string) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return ''
+  return `${m[1].slice(2)}${m[2]}${m[3]}`
+}
+
 function PayrollPreview({ onCreated }: { onCreated: () => void }) {
   const queryClient = useQueryClient()
   const [periodKey, setPeriodKey] = useState('')
+  const [rangeMode, setRangeMode] = useState<'H1' | 'H2' | 'FULL' | 'CUSTOM'>('H1')
+  const [customStart, setCustomStart] = useState('')
+  const [customEnd, setCustomEnd] = useState('')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [previewParams, setPreviewParams] = useState<{
+    periodKey?: string
+    periodStart?: string
+    periodEnd?: string
+  } | null>(null)
 
   const periods = useQuery({
     queryKey: ['overhead-periods'],
@@ -389,24 +353,68 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
     },
   })
 
+  const monthKey = periodKey || (periods.data?.[0]?.periodKey ?? '')
+
+  const buildRangeParams = () => {
+    const key = periodKey || undefined
+    if (rangeMode === 'CUSTOM') {
+      if (!customStart || !customEnd) return null
+      return {
+        periodKey: key,
+        periodStart: isoToYymmdd(customStart) || customStart,
+        periodEnd: isoToYymmdd(customEnd) || customEnd,
+      }
+    }
+    if (!monthKey) return { periodKey: key }
+    const yy = monthKey.slice(0, 2)
+    const mm = monthKey.slice(2, 4)
+    const lastDay = new Date(2000 + Number(yy), Number(mm), 0).getDate()
+    const start = `${monthKey}01`
+    const mid = `${monthKey}15`
+    const second = `${monthKey}16`
+    const end = `${monthKey}${String(lastDay).padStart(2, '0')}`
+    if (rangeMode === 'H1') return { periodKey: monthKey, periodStart: start, periodEnd: mid }
+    if (rangeMode === 'H2') return { periodKey: monthKey, periodStart: second, periodEnd: end }
+    return { periodKey: monthKey, periodStart: start, periodEnd: end }
+  }
+
   const preview = useQuery({
-    queryKey: ['payroll-preview', periodKey],
+    queryKey: ['payroll-preview', previewParams],
     queryFn: async () => {
       const { data } = await api.get('/payroll/preview', {
-        params: periodKey ? { periodKey } : {},
+        params: previewParams || {},
       })
       return data.data as Preview
     },
+    enabled: Boolean(previewParams),
   })
+
+  const runPreview = () => {
+    setError(null)
+    const params = buildRangeParams()
+    if (!params) {
+      setError('Pick a pay window (and both dates for custom).')
+      return
+    }
+    setPreviewParams(params)
+  }
 
   const create = async () => {
     if (!preview.data) return
     setError(null)
     setSaving(true)
     try {
-      await api.post('/payroll', { periodKey: preview.data.periodKey, notes })
+      await api.post('/payroll', {
+        periodKey: preview.data.periodKey,
+        periodStart: preview.data.periodStart,
+        periodEnd: preview.data.periodEnd,
+        notes,
+        recoverAdvances: true,
+      })
       queryClient.invalidateQueries({ queryKey: ['payroll-runs'] })
       queryClient.invalidateQueries({ queryKey: ['payroll-preview'] })
+      queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
+      setPreviewParams(null)
       onCreated()
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -420,7 +428,8 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
     }
   }
 
-  const p = preview.data
+  const p = previewParams ? preview.data : undefined
+  const canClickPreview = rangeMode !== 'CUSTOM' || Boolean(customStart && customEnd)
 
   const previewColumns = useMemo<ColumnDef<PreviewLine>[]>(
     () => [
@@ -441,7 +450,9 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         header: 'Basis',
         cell: ({ row }) => (
           <div>
-            <p className="text-xs text-zinc-700">{PAY_TYPE_LABEL[row.original.payType] ?? row.original.payType}</p>
+            <p className="text-xs text-zinc-700">
+              {PAY_TYPE_LABEL[row.original.payType] ?? row.original.payType}
+            </p>
             <p className="text-[11px] text-zinc-400">{money(row.original.payRate)}</p>
           </div>
         ),
@@ -484,8 +495,24 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         ),
       },
       {
+        id: 'advance',
+        header: 'Advance',
+        cell: ({ row }) =>
+          row.original.advanceRecovery > 0 ? (
+            <span className="tabular-nums text-xs text-amber-700 font-medium">
+              −{money(row.original.advanceRecovery)}
+            </span>
+          ) : Number(row.original.advanceBalance) > 0 ? (
+            <span className="text-[11px] text-zinc-400">
+              owed {money(row.original.advanceBalance)}
+            </span>
+          ) : (
+            <span className="text-xs text-zinc-400">—</span>
+          ),
+      },
+      {
         accessorKey: 'netPay',
-        header: 'Est. Pay',
+        header: 'Net pay',
         cell: ({ row }) => (
           <span className="font-semibold text-xs tabular-nums text-teal-700">
             {money(row.original.netPay)}
@@ -493,184 +520,232 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         ),
       },
     ],
-    []
+    [],
   )
 
   return (
-    <div className=" rounded-xl border-zinc-200/80 bg-white shadow-xs space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="w-full sm:w-64">
-          <Label className="text-xs mb-1 block">Work out wages for</Label>
-          <Select
-            value={periodKey || "CURRENT"}
-            onValueChange={(val) => setPeriodKey(val === "CURRENT" ? "" : val)}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="This month" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="CURRENT">This month</SelectItem>
-              {(periods.data ?? []).map((row) => (
-                <SelectItem key={row.periodKey} value={row.periodKey}>
-                  {row.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+    <div className="rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2.5 space-y-2.5">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2">
+        <div className="grid grid-cols-2 gap-2 flex-1 sm:flex sm:flex-wrap sm:items-end">
+          <div className="min-w-0 sm:w-40">
+            <Label className="text-[10px] text-zinc-500 mb-0.5 block">Month</Label>
+            <Select
+              value={periodKey || 'CURRENT'}
+              onValueChange={(val) => {
+                setPeriodKey(val === 'CURRENT' ? '' : val)
+                setPreviewParams(null)
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="This month" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="CURRENT">This month</SelectItem>
+                {(periods.data ?? []).map((row) => (
+                  <SelectItem key={row.periodKey} value={row.periodKey}>
+                    {row.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="min-w-0 sm:w-44">
+            <Label className="text-[10px] text-zinc-500 mb-0.5 block">Pay window</Label>
+            <Select
+              value={rangeMode}
+              onValueChange={(val) => {
+                setRangeMode(val as typeof rangeMode)
+                setPreviewParams(null)
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="H1">1st half (1–15)</SelectItem>
+                <SelectItem value="H2">2nd half (16–end)</SelectItem>
+                <SelectItem value="FULL">Full month</SelectItem>
+                <SelectItem value="CUSTOM">Custom dates</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {rangeMode === 'CUSTOM' && (
+            <>
+              <div className="min-w-0 sm:w-36">
+                <Label className="text-[10px] text-zinc-500 mb-0.5 block">From</Label>
+                <Input
+                  type="date"
+                  className="h-8 text-xs"
+                  value={customStart}
+                  onChange={(e) => {
+                    setCustomStart(e.target.value)
+                    setPreviewParams(null)
+                  }}
+                />
+              </div>
+              <div className="min-w-0 sm:w-36">
+                <Label className="text-[10px] text-zinc-500 mb-0.5 block">To</Label>
+                <Input
+                  type="date"
+                  className="h-8 text-xs"
+                  value={customEnd}
+                  onChange={(e) => {
+                    setCustomEnd(e.target.value)
+                    setPreviewParams(null)
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
 
-        {p && !p.existingRun && p.lines.length > 0 && (
+        <div className="flex items-center gap-1.5 shrink-0">
           <Button
             size="sm"
-            className="h-8 px-3 text-xs font-semibold gap-1.5 self-end sm:self-auto"
-            disabled={saving}
-            onClick={create}
+            variant="outline"
+            className="h-8 px-3 text-xs font-semibold gap-1.5"
+            disabled={!canClickPreview || preview.isFetching}
+            onClick={runPreview}
           >
-            <Play className="size-3.5" />
-            {saving ? 'Creating…' : `Create payroll for ${p.periodLabel}`}
+            <Eye className="size-3.5" />
+            {preview.isFetching ? 'Loading…' : 'Preview'}
           </Button>
-        )}
+          {p && !p.existingRun && p.lines.length > 0 && (
+            <Button
+              size="sm"
+              className="h-8 px-3 text-xs font-semibold gap-1.5"
+              disabled={saving}
+              onClick={create}
+            >
+              <Play className="size-3.5" />
+              {saving ? 'Creating…' : 'Create'}
+            </Button>
+          )}
+        </div>
       </div>
 
-      {p && p.existingRun && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
-          {p.periodLabel} is already covered by {p.existingRun.runNumber} ({p.existingRun.status.toLowerCase()}).
-          Open it below to review, approve, or disburse payments.
+      <p className="text-[11px] text-zinc-500">
+        Choose the pay window, click Preview, then Create. Advances deduct automatically.
+      </p>
+
+      {error && (
+        <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 border border-red-200">
+          {error}
+        </p>
+      )}
+
+      {!previewParams && (
+        <div className="rounded-md border border-dashed border-zinc-200 px-3 py-5 text-center text-[11px] text-zinc-500">
+          Select month and pay window, then click <span className="font-semibold">Preview</span>.
         </div>
       )}
 
+      {p && p.existingRun && (
+        <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 border border-amber-200 font-medium">
+          {p.periodLabel} overlaps{' '}
+          <Link
+            to={`/payroll/${p.existingRun.runNumber}`}
+            className="font-semibold underline underline-offset-2"
+          >
+            {p.existingRun.runNumber}
+          </Link>{' '}
+          ({p.existingRun.status.toLowerCase()}). Open that run or pick another window.
+        </p>
+      )}
+
       {p && p.lines.length === 0 && (
-        <p className="text-xs text-zinc-500 py-2">
-          No attendance has been recorded for {p.periodLabel}, so there is nothing to pay yet.
+        <p className="text-[11px] text-zinc-500">
+          No payable attendance for {p.periodLabel}. Mark attendance and set wage rates first.
         </p>
       )}
 
       {p && p.lines.length > 0 && (
-        <div className="space-y-4 pt-2">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-            {/* Workers */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Workers
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-zinc-100 bg-zinc-50/80 px-2.5 py-1.5 text-[11px] text-zinc-600">
+            <span>
+              <span className="font-semibold text-zinc-900">{p.totals.employeeCount}</span> workers
+            </span>
+            <span className="text-zinc-300">·</span>
+            <span>
+              Base{' '}
+              <span className="font-semibold tabular-nums text-zinc-900">
+                {money(p.totals.totalBase)}
+              </span>
+            </span>
+            <span className="text-zinc-300">·</span>
+            <span>
+              OT{' '}
+              <span className="font-semibold tabular-nums text-zinc-900">
+                {money(p.totals.totalOvertime)}
+              </span>
+            </span>
+            {p.totals.totalAdvances > 0 && (
+              <>
+                <span className="text-zinc-300">·</span>
+                <span>
+                  Advances{' '}
+                  <span className="font-semibold tabular-nums text-amber-700">
+                    −{money(p.totals.totalAdvances)}
                   </span>
-                  <div className="size-5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-                    <Users className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                    {p.totals.employeeCount}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                {p.totals.noAttendanceCount > 0 ? `${p.totals.noAttendanceCount} missing attendance` : 'On attendance roll'}
-              </p>
-            </div>
-
-            {/* Basic Pay */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Basic Pay
-                  </span>
-                  <div className="size-5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
-                    <Banknote className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                    {money(p.totals.totalBase)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                Base salary amount
-              </p>
-            </div>
-
-            {/* Overtime */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Overtime
-                  </span>
-                  <div className="size-5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <Clock className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                    {money(p.totals.totalOvertime)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                {p.totals.unpaidOvertimeCount > 0 ? `${p.totals.unpaidOvertimeCount} unrated hours` : 'Approved OT hours'}
-              </p>
-            </div>
-
-            {/* Wage Bill */}
-            <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                    Wage Bill
-                  </span>
-                  <div className="size-5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="size-3" />
-                  </div>
-                </div>
-                <div className="mt-1">
-                  <span className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums tracking-tight truncate block">
-                    {money(p.totals.totalNet)}
-                  </span>
-                </div>
-              </div>
-              <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-                Net preview total
-              </p>
-            </div>
+                </span>
+              </>
+            )}
+            <span className="text-zinc-300">·</span>
+            <span>
+              Net{' '}
+              <span className="font-semibold tabular-nums text-teal-700">
+                {money(p.totals.totalNet)}
+              </span>
+            </span>
           </div>
 
           {p.totals.unpaidOvertimeCount > 0 && (
-            <div className="p-3 rounded-lg bg-amber-50 text-xs text-amber-900 border border-amber-200">
-              {p.totals.unpaidOvertimeCount} worker{p.totals.unpaidOvertimeCount === 1 ? ' has' : 's have'}{' '}
-              overtime hours logged without an overtime pay rate set.
-            </div>
+            <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 border border-amber-200">
+              {p.totals.unpaidOvertimeCount} worker
+              {p.totals.unpaidOvertimeCount === 1 ? '' : 's'} have OT hours with no overtime rate.
+            </p>
           )}
 
-          <div className="pt-2">
-            <p className="text-xs font-semibold text-zinc-900 mb-2">Wage Calculation Preview</p>
-            <CustomTable1
-              columns={previewColumns}
-              data={p.lines}
-              loading={preview.isLoading}
-            />
-          </div>
+          <CustomTable1
+            columns={previewColumns}
+            data={p.lines}
+            loading={preview.isLoading || preview.isFetching}
+          />
 
           {!p.existingRun && (
-            <div>
-              <Label className="text-xs mb-1 block">Notes on this payroll run</Label>
-              <Input
-                className="h-8 text-xs"
-                placeholder="Optional notes for audit or bookkeeping"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
+            <Input
+              className="h-8 text-xs"
+              placeholder="Optional notes…"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
           )}
         </div>
       )}
-
-      {error && (
-        <p className="p-3 rounded-lg bg-red-50 text-xs text-red-700 border border-red-200">{error}</p>
-      )}
     </div>
+  )
+}
+
+export function PayrollRunPage() {
+  const { runNumber } = useParams<{ runNumber: string }>()
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const canRun = hasPermission(user, 'payroll.run')
+  const canApprove = hasPermission(user, 'expense.approve')
+
+  if (!runNumber) {
+    return <Navigate to="/payroll" replace />
+  }
+
+  return (
+    <RunDetailView
+      runNumber={runNumber}
+      canRun={canRun}
+      canApprove={canApprove}
+      onBack={() => navigate('/payroll')}
+    />
   )
 }
 
@@ -871,113 +946,67 @@ function RunDetailView({
         </div>
       }
     >
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-          {/* Gross */}
-          <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                  Gross Pay
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 text-[11px] text-zinc-600">
+          <span>
+            Gross{' '}
+            <span className="font-semibold tabular-nums text-zinc-900">{money(r.totalGross)}</span>
+          </span>
+          <span className="text-zinc-300">·</span>
+          <span>
+            Deductions{' '}
+            <span className="font-semibold tabular-nums text-zinc-900">
+              {money(r.totalDeductions)}
+            </span>
+          </span>
+          <span className="text-zinc-300">·</span>
+          <span>
+            Net{' '}
+            <span className="font-semibold tabular-nums text-teal-700">{money(r.totalNet)}</span>
+          </span>
+          <span className="text-zinc-300">·</span>
+          <span>
+            Paid{' '}
+            <span className="font-semibold tabular-nums text-zinc-900">{money(r.totalPaid)}</span>
+          </span>
+          {r.outstanding > 0 ? (
+            <>
+              <span className="text-zinc-300">·</span>
+              <span>
+                Due{' '}
+                <span className="font-semibold tabular-nums text-rose-700">
+                  {money(r.outstanding)}
                 </span>
-                <div className="size-5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 flex items-center justify-center shrink-0">
-                  <Banknote className="size-3" />
-                </div>
-              </div>
-              <div className="mt-1">
-                <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                  {money(r.totalGross)}
-                </span>
-              </div>
-            </div>
-            <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-              {r.employeeCount} staff on payroll
-            </p>
-          </div>
-
-          {/* Deductions */}
-          <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                  Deductions
-                </span>
-                <div className="size-5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <ArrowDownRight className="size-3" />
-                </div>
-              </div>
-              <div className="mt-1">
-                <span className="text-base sm:text-lg font-black text-zinc-900 dark:text-white tabular-nums tracking-tight truncate block">
-                  {money(r.totalDeductions)}
-                </span>
-              </div>
-            </div>
-            <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-              Withholdings & deductions
-            </p>
-          </div>
-
-          {/* Net Wage Bill */}
-          <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                  Net Wage Bill
-                </span>
-                <div className="size-5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                  <Wallet className="size-3" />
-                </div>
-              </div>
-              <div className="mt-1">
-                <span className="text-base sm:text-lg font-black text-teal-700 dark:text-teal-400 tabular-nums tracking-tight truncate block">
-                  {money(r.totalNet)}
-                </span>
-              </div>
-            </div>
-            <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-              Total payable to staff
-            </p>
-          </div>
-
-          {/* Outstanding / Paid */}
-          <div className="rounded-lg sm:rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5 sm:p-3 shadow-xs relative overflow-hidden flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
-                  {r.outstanding > 0 ? 'Still to Pay' : 'Paid'}
-                </span>
-                <div className={`size-5 rounded-md flex items-center justify-center shrink-0 ${r.outstanding > 0 ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'}`}>
-                  {r.outstanding > 0 ? <AlertTriangle className="size-3" /> : <CheckCircle2 className="size-3" />}
-                </div>
-              </div>
-              <div className="mt-1">
-                <span className={`text-base sm:text-lg font-black tabular-nums tracking-tight truncate block ${r.outstanding > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                  {r.outstanding > 0 ? money(r.outstanding) : money(r.totalPaid)}
-                </span>
-              </div>
-            </div>
-            <p className="mt-0.5 text-[10px] text-zinc-400 truncate">
-              {r.outstanding > 0 ? `Paid: ${money(r.totalPaid)}` : '100% disbursed'}
-            </p>
-          </div>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-zinc-300">·</span>
+              <span className="font-semibold text-emerald-700">Settled</span>
+            </>
+          )}
+          <span className="text-zinc-300">·</span>
+          <span>
+            <span className="font-semibold text-zinc-900">{r.employeeCount}</span> workers
+          </span>
         </div>
 
         {r.status === 'DRAFT' && (
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
-            This run is currently a draft. It must be approved before disbursements can be logged.
-          </div>
+          <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 border border-amber-200 font-medium">
+            Draft — approve before logging disbursements.
+          </p>
         )}
 
         {error && (
-          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+          <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 border border-red-200 font-medium">
             {error}
-          </div>
+          </p>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-zinc-900">Wage Register</h2>
-            <span className="text-xs text-zinc-500">{r.lines.length} lines</span>
+            <h2 className="text-xs font-semibold text-zinc-900">Wage Register</h2>
+            <span className="text-[11px] text-zinc-500">{r.lines.length} lines</span>
           </div>
 
           <CustomTable1
