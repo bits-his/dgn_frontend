@@ -8,6 +8,7 @@ import {
   History,
   PackageCheck,
   Search,
+  Trash2,
   X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -68,6 +69,12 @@ export function RecycleStorePage() {
   const [transferError, setTransferError] = useState('')
   const [transferring, setTransferring] = useState(false)
 
+  const [writeOffBatch, setWriteOffBatch] = useState<BatchItem | null>(null)
+  const [writeOffQty, setWriteOffQty] = useState('')
+  const [writeOffConfirm, setWriteOffConfirm] = useState(false)
+  const [writeOffError, setWriteOffError] = useState('')
+  const [writingOff, setWritingOff] = useState(false)
+
   const recycleStoreQuery = useQuery({
     queryKey: ['recycle-store'],
     queryFn: async () => {
@@ -105,6 +112,72 @@ export function RecycleStorePage() {
     setTransferBatch(batch)
     setTransferQty(String(Number(batch.qtyRemaining || 0)))
     setTransferError('')
+  }
+
+  const openWriteOffModal = (batch: BatchItem) => {
+    setWriteOffBatch(batch)
+    setWriteOffQty(String(Number(batch.qtyRemaining || 0)))
+    setWriteOffConfirm(false)
+    setWriteOffError('')
+  }
+
+  const closeWriteOffModal = () => {
+    if (writingOff) return
+    setWriteOffBatch(null)
+    setWriteOffQty('')
+    setWriteOffConfirm(false)
+    setWriteOffError('')
+  }
+
+  const reviewWriteOff = (e: FormEvent) => {
+    e.preventDefault()
+    if (!writeOffBatch) return
+    const available = Number(writeOffBatch.qtyRemaining || 0)
+    const qty = Number(writeOffQty)
+    if (!(qty > 0)) {
+      setWriteOffError('Enter how many kg to write off.')
+      return
+    }
+    if (qty > available + 0.001) {
+      setWriteOffError(`Only ${fmt(available, 1)} kg available on this lot.`)
+      return
+    }
+    setWriteOffError('')
+    setWriteOffConfirm(true)
+  }
+
+  const handleWriteOff = async () => {
+    if (!writeOffBatch) return
+    const qty = Number(writeOffQty)
+    setWritingOff(true)
+    setWriteOffError('')
+    setErrorBanner('')
+    setSuccessBanner('')
+    try {
+      const { data } = await api.post(
+        `/production/recycle-store/${encodeURIComponent(writeOffBatch.batchNumber)}/write-off`,
+        { qty },
+      )
+      setSuccessBanner(
+        data.message || `Wrote off ${fmt(qty, 1)} kg from ${writeOffBatch.batchNumber}`,
+      )
+      setWriteOffBatch(null)
+      setWriteOffQty('')
+      setWriteOffConfirm(false)
+      await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
+      await queryClient.invalidateQueries({ queryKey: ['recycle-store-history'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { err?: string; message?: string } } }
+      setWriteOffError(
+        axiosErr.response?.data?.err ||
+          axiosErr.response?.data?.message ||
+          'Could not write off this lot',
+      )
+      setWriteOffConfirm(false)
+    } finally {
+      setWritingOff(false)
+    }
   }
 
   const closeTransferModal = () => {
@@ -210,15 +283,27 @@ export function RecycleStorePage() {
         id: 'actions',
         header: '',
         cell: ({ row }) => (
-          <Button
-            type="button"
-            size="sm"
-            className="h-7 px-2.5 text-xs font-semibold gap-1 bg-teal-600 hover:bg-teal-700 text-white"
-            onClick={() => openTransferModal(row.original)}
-          >
-            <PackageCheck className="size-3" />
-            Transfer
-          </Button>
+          <div className="flex items-center justify-end gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-2.5 text-xs font-semibold gap-1 bg-teal-600 hover:bg-teal-700 text-white"
+              onClick={() => openTransferModal(row.original)}
+            >
+              <PackageCheck className="size-3" />
+              Transfer
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs font-semibold gap-1 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={() => openWriteOffModal(row.original)}
+            >
+              <Trash2 className="size-3" />
+              Write off
+            </Button>
+          </div>
         ),
       },
     ],
@@ -228,6 +313,9 @@ export function RecycleStorePage() {
   const availableOnModal = transferBatch
     ? Number(transferBatch.qtyRemaining || 0)
     : 0
+  const writeOffAvailable = writeOffBatch ? Number(writeOffBatch.qtyRemaining || 0) : 0
+  const writeOffQtyNum = Number(writeOffQty) || 0
+  const writeOffRemaining = Math.max(0, writeOffAvailable - writeOffQtyNum)
 
   return (
     <PageLayout
@@ -421,6 +509,157 @@ export function RecycleStorePage() {
                 </Button>
               </div>
             </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(writeOffBatch)}
+        onOpenChange={(open) => {
+          if (!open) closeWriteOffModal()
+        }}
+      >
+        <DialogContent className="max-h-[92vh] w-[min(90vw,28rem)] max-w-[min(90vw,28rem)] overflow-y-auto p-4 sm:p-5 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-full max-sm:max-w-none max-sm:pt-[max(1.25rem,env(safe-area-inset-top))] max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <DialogHeader className="mb-0 pb-2 border-b border-zinc-100 dark:border-zinc-800">
+            <DialogTitle className="text-base font-bold tracking-tight text-foreground">
+              {writeOffConfirm ? 'Confirm write-off' : 'Write off from Recycle store'}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+              {writeOffConfirm
+                ? 'Please confirm — this removes kg from the Recycle Store.'
+                : 'Enter how many kg to write off. You can return it from History if it was a mistake.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {writeOffBatch && !writeOffConfirm && (
+            <form className="mt-3 space-y-4" onSubmit={reviewWriteOff}>
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 text-xs space-y-1">
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Lot</span>
+                  <span className="font-mono font-semibold">{writeOffBatch.batchNumber}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Material</span>
+                  <span className="font-medium">
+                    {materialKindLabel({ batchType: writeOffBatch.batchType }) ||
+                      writeOffBatch.batchType}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Color</span>
+                  <span className="font-medium">
+                    {colorName(writeOffBatch.sortColor) ||
+                      (writeOffBatch.colorItems || [])
+                        .map((c) => colorName(c.color))
+                        .filter(Boolean)
+                        .join(', ') ||
+                      '—'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Available</span>
+                  <span className="font-bold tabular-nums text-emerald-700">
+                    {fmt(writeOffAvailable, 1)} kg
+                  </span>
+                </div>
+              </div>
+
+              {writeOffError && (
+                <div className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
+                  {writeOffError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                  kg to write off
+                </label>
+                <Input
+                  type="number"
+                  step="any"
+                  min={0}
+                  max={writeOffAvailable}
+                  className="h-10 text-sm font-semibold tabular-nums"
+                  value={writeOffQty}
+                  onChange={(e) => setWriteOffQty(e.target.value)}
+                  autoFocus
+                />
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                    onClick={() => setWriteOffQty(String(writeOffAvailable))}
+                  >
+                    Write off all ({fmt(writeOffAvailable, 1)} kg)
+                  </button>
+                  <span className="text-[11px] tabular-nums text-zinc-500">
+                    Remaining after: {fmt(writeOffRemaining, 1)} kg
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={closeWriteOffModal}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-red-600 hover:bg-red-700 text-white font-bold gap-1.5"
+                  size="sm"
+                >
+                  <Trash2 className="size-3.5" />
+                  Review write-off
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {writeOffBatch && writeOffConfirm && (
+            <div className="mt-3 space-y-4">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs space-y-1.5 text-red-900">
+                <p>
+                  Write off{' '}
+                  <span className="font-bold tabular-nums">{fmt(writeOffQtyNum, 1)} kg</span> from
+                  lot <span className="font-mono font-bold">{writeOffBatch.batchNumber}</span>?
+                </p>
+                <p className="tabular-nums text-red-700">
+                  {fmt(writeOffRemaining, 1)} kg will remain on this lot in the Recycle Store.
+                </p>
+              </div>
+
+              {writeOffError && (
+                <div className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700 border border-red-200">
+                  {writeOffError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={writingOff}
+                  onClick={() => setWriteOffConfirm(false)}
+                >
+                  Back
+                </Button>
+                <Button
+                  type="button"
+                  disabled={writingOff}
+                  onClick={handleWriteOff}
+                  className="bg-red-600 hover:bg-red-700 text-white font-bold gap-1.5"
+                  size="sm"
+                >
+                  <Trash2 className="size-3.5" />
+                  {writingOff ? 'Writing off…' : 'Yes, write off'}
+                </Button>
+              </div>
+            </div>
           )}
         </DialogContent>
       </Dialog>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Pencil, Plus, X, Search, Wallet } from 'lucide-react'
+import { Check, Pencil, Plus, Receipt, X, Search, Wallet } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -86,6 +86,12 @@ const STATUS_STYLES: Record<string, string> = {
   APPROVED: 'bg-teal-50 text-teal-800 border border-teal-200',
   PENDING: 'bg-amber-50 text-amber-800 border border-amber-200',
   REJECTED: 'bg-red-50 text-red-700 border border-red-200',
+}
+
+const STATUS_ICON_STYLES: Record<string, string> = {
+  APPROVED: 'bg-teal-50 text-teal-700',
+  PENDING: 'bg-amber-50 text-amber-700',
+  REJECTED: 'bg-red-50 text-red-600',
 }
 
 export function ExpensesPage() {
@@ -360,27 +366,27 @@ export function ExpensesPage() {
       }
     >
       <div className="space-y-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 text-[11px] text-zinc-600">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-900">
-            <Wallet className="size-3.5 text-zinc-500" />
-            {hasWallet ? money(remaining) : 'No wallet'}
-            <span className="font-normal text-zinc-400">left</span>
+        <div className="grid grid-cols-3 items-start gap-x-3 gap-y-1 rounded-xl border border-zinc-200/80 bg-white px-3 py-2.5 text-[11px] text-zinc-600 shadow-xs sm:flex sm:flex-wrap sm:items-center sm:py-2">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-zinc-900">
+            <Wallet className="size-3.5 shrink-0 text-zinc-500" />
+            <span className="truncate">{hasWallet ? money(remaining) : 'No wallet'}</span>
+            <span className="hidden font-normal text-zinc-400 min-[420px]:inline">left</span>
           </span>
-          <span className="text-zinc-300">·</span>
-          <span>
+          <span className="hidden text-zinc-300 sm:inline">·</span>
+          <span className="min-w-0 leading-tight">
             Pending{' '}
-            <span className="font-semibold text-amber-700 tabular-nums">
+            <span className="font-semibold text-amber-700 tabular-nums max-sm:block max-sm:truncate max-sm:text-xs">
               {money(s?.pendingTotal || 0)}
             </span>
             <span className="text-zinc-400"> ({s?.pendingCount || 0})</span>
           </span>
-          <span className="text-zinc-300">·</span>
-          <span>
+          <span className="hidden text-zinc-300 sm:inline">·</span>
+          <span className="min-w-0 leading-tight">
             Approved{' '}
-            <span className="font-semibold text-teal-700 tabular-nums">
+            <span className="font-semibold text-teal-700 tabular-nums max-sm:block max-sm:truncate max-sm:text-xs">
               {money(s?.approvedTotal || 0)}
             </span>
-            <span className="text-zinc-400"> · {s?.periodLabel || 'period'}</span>
+            <span className="hidden text-zinc-400 sm:inline"> · {s?.periodLabel || 'period'}</span>
           </span>
           <span className="text-zinc-300 hidden sm:inline">·</span>
           <span className="hidden sm:inline">
@@ -401,36 +407,176 @@ export function ExpensesPage() {
           </div>
         ) : null}
 
-        <div className="bg-white px-2.5 py-2">
-          <div className="flex  items-center gap-2">
-            <Select value={statusFilter} onValueChange={setStatusFilter} className="shrink-0 w-[7.25rem]" >
-              <SelectTrigger className="h-8 w-[7.25rem] shrink-0 text-xs font-semibold">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="APPROVED">Approved</SelectItem>
-                <SelectItem value="REJECTED">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400" />
-              <Input
-                className="h-8 w-full pl-8 text-xs"
-                placeholder="Search expense, batch, vendor…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-         
+        <div className="flex items-center gap-2">
+          <Select
+            value={statusFilter}
+            onValueChange={setStatusFilter}
+            className="w-[6.5rem] shrink-0 sm:w-[7.25rem]"
+          >
+            <SelectTrigger className="h-8 w-full bg-white text-xs font-semibold">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All</SelectItem>
+              <SelectItem value="PENDING">Pending</SelectItem>
+              <SelectItem value="APPROVED">Approved</SelectItem>
+              <SelectItem value="REJECTED">Rejected</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-3.5 -translate-y-1/2 text-zinc-400" />
+            <Input
+              className="h-8 w-full bg-white pl-8 pr-8 text-xs"
+              placeholder="Search expenses…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearch('')}
+                className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
           </div>
         </div>
 
-        <CustomTable1 columns={columns} data={filtered} loading={expenses.isLoading} card />
+        {/* Mobile: compact wallet-style list */}
+        <div className="md:hidden">
+          <div className="mb-1.5 flex items-center gap-2 px-0.5">
+            <h2 className="text-xs font-semibold text-zinc-900">Expenses</h2>
+            {!expenses.isLoading && filtered.length > 0 ? (
+              <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-600">
+                {filtered.length}
+              </span>
+            ) : null}
+          </div>
+          <div className="overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-xs">
+            {expenses.isLoading ? (
+              <p className="px-3 py-8 text-center text-xs text-zinc-400">Loading expenses…</p>
+            ) : filtered.length === 0 ? (
+              <p className="px-3 py-8 text-center text-xs text-zinc-400">No expenses found.</p>
+            ) : (
+              filtered.map((e, idx) => {
+                const editable = canEditRow(e)
+                const approvable =
+                  canApprove && e.status === 'PENDING' && !isWalletExpense(e)
+                return (
+                  <div
+                    key={e.id}
+                    className={cn('px-3 py-2.5', idx > 0 && 'border-t border-zinc-100')}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        className={cn(
+                          'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full',
+                          STATUS_ICON_STYLES[e.status] ?? 'bg-zinc-100 text-zinc-600',
+                        )}
+                      >
+                        <Receipt className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-[13px] font-semibold leading-snug text-zinc-900">
+                          {e.description}
+                        </p>
+                        <p className="mt-0.5 text-[10px] leading-snug text-zinc-400">
+                          {formatBusinessDate(e.businessDate)}
+                          <span className="font-mono"> · {e.expenseNumber}</span>
+                          {e.categoryName ? ` · ${e.categoryName}` : ''}
+                        </p>
+                        <p className="text-[10px] leading-snug text-zinc-400">
+                          {e.allocationScope === 'BATCH' && e.batchNumber ? (
+                            <>
+                              Batch{' '}
+                              <Link
+                                to={`/batches/${e.batchNumber}`}
+                                className="font-mono font-semibold text-teal-700"
+                              >
+                                {e.batchNumber}
+                              </Link>
+                              {e.batchTotalCost != null
+                                ? ` · ${money(e.batchTotalCost)} · ${moneyPerKg(e.batchCostPerKg)}`
+                                : ''}
+                            </>
+                          ) : (
+                            'Overhead'
+                          )}
+                          {` · ${e.paymentMethod}`}
+                          {e.vendorName ? ` · ${e.vendorName}` : ''}
+                          {canSeeAll && e.recordedBy ? ` · ${e.recordedBy}` : ''}
+                        </p>
+                        {e.decisionReason ? (
+                          <p className="mt-0.5 break-words text-[10px] leading-snug text-red-600">
+                            {e.decisionReason}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-[13px] font-bold tabular-nums text-zinc-900">
+                          {money(e.amount)}
+                        </p>
+                        <span
+                          className={cn(
+                            'mt-1 inline-flex rounded px-1.5 py-0.5 text-[9px] font-semibold',
+                            STATUS_STYLES[e.status] ?? 'bg-zinc-100 text-zinc-600',
+                          )}
+                        >
+                          {e.status}
+                        </span>
+                      </div>
+                    </div>
+                    {(editable || approvable) && (
+                      <div className="mt-1.5 flex justify-end gap-1 pl-[2.625rem]">
+                        {editable ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-[11px] font-semibold gap-1"
+                            onClick={() => setEditing(e)}
+                          >
+                            <Pencil className="size-3" />
+                            Edit
+                          </Button>
+                        ) : null}
+                        {approvable ? (
+                          <>
+                            <Button
+                              size="sm"
+                              className="h-7 px-2 text-[11px] font-semibold gap-1"
+                              onClick={() => handleApprove(e)}
+                            >
+                              <Check className="size-3" />
+                              Approve
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-[11px] font-semibold text-red-600"
+                              onClick={() => setRejectingExpense(e)}
+                            >
+                              <X className="size-3" />
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Desktop / tablet: table */}
+        <div className="hidden md:block">
+          <CustomTable1 columns={columns} data={filtered} loading={expenses.isLoading} />
+        </div>
 
         <Dialog open={composing} onOpenChange={setComposing}>
-          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto max-sm:p-4">
             <DialogHeader>
               <DialogTitle>Log expense</DialogTitle>
               <DialogDescription>
@@ -453,7 +599,7 @@ export function ExpensesPage() {
           open={Boolean(editing)}
           onOpenChange={(open) => !open && setEditing(null)}
         >
-          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto max-sm:p-4">
             <DialogHeader>
               <DialogTitle>Edit expense</DialogTitle>
               <DialogDescription>
@@ -497,7 +643,7 @@ export function ExpensesPage() {
             open={Boolean(rejectingExpense)}
             onOpenChange={(open) => !open && setRejectingExpense(null)}
           >
-            <DialogContent className="max-w-md">
+            <DialogContent className="max-w-md max-sm:p-4">
               <DialogHeader>
                 <DialogTitle>Reject expense</DialogTitle>
                 <DialogDescription>
@@ -515,7 +661,7 @@ export function ExpensesPage() {
                   />
                 </div>
                 {rejectError ? <p className="text-xs text-red-600 font-medium">{rejectError}</p> : null}
-                <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
+                <div className="flex gap-2 pt-2 border-t border-zinc-100 max-sm:[&>*]:flex-1 sm:justify-end">
                   <Button
                     variant="outline"
                     size="sm"
@@ -712,8 +858,8 @@ function ExpenseModalForm({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="space-y-1 sm:col-span-2">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1 col-span-2">
           <Label className="text-[11px] font-semibold">What was spent</Label>
           <Input
             className="h-8 text-xs"
@@ -756,7 +902,7 @@ function ExpenseModalForm({
           />
         </div>
 
-        <div className="space-y-1 sm:col-span-2">
+        <div className="space-y-1 col-span-2">
           <Label className="text-[11px] font-semibold">Vendor (optional)</Label>
           <Input
             className="h-8 text-xs"
@@ -848,7 +994,7 @@ function ExpenseModalForm({
         <Button
           type="submit"
           size="sm"
-          className="h-8 text-xs font-semibold"
+          className="h-9 w-full text-xs font-semibold sm:h-8 sm:w-auto"
           disabled={
             saving ||
             !description ||

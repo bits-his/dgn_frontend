@@ -185,6 +185,8 @@ export type InputBatch = {
   batchNumber: string
   batchType: string
   qtyRemaining: number | string
+  /** Server-computed washable kg (washing inputs) — single source of truth. */
+  availableKg?: number | string | null
   qtyIn?: number | string
   uom: string
   sortColor?: string | null
@@ -202,6 +204,8 @@ export type InputBatch = {
     batchId?: number
     color: string
     qtyCrushed: number
+    /** Server-computed kg still washable for this colour (washing inputs). */
+    qtyAvailable?: number | string | null
     qtyWashed?: number | null
     qtyWashWaste?: number | null
     qtyDried?: number | null
@@ -217,6 +221,8 @@ export type LotLine = {
   color: string | null
   qtyIn: number
   qtyUsable: string
+  /** Washing only: waste kg booked against this colour. */
+  qtyWaste: string
 }
 
 export function colorName(code?: string | null) {
@@ -470,13 +476,15 @@ export function ProcessStageForm({
           batchType: b.batchType,
           materialName: b.material?.name,
         })
+      const available =
+        isWashing && b.availableKg != null ? b.availableKg : b.qtyRemaining
       return {
         value: b.batchNumber,
-        label: `${dateStr ? `${dateStr} · ` : ''}${b.batchNumber} - ${colorName(b.sortColor)} (${qtyLabel(b.qtyRemaining, b.uom)})`,
+        label: `${dateStr ? `${dateStr} · ` : ''}${b.batchNumber} - ${colorName(b.sortColor)} (${qtyLabel(available, b.uom)})`,
         sublabel: kind,
       }
     })
-  }, [inputs.data])
+  }, [inputs.data, isWashing])
 
   const { register, handleSubmit, watch, setValue, formState, reset } = useForm<FormValues>({
     defaultValues: emptyForm(activeBatch || ''),
@@ -527,7 +535,11 @@ export function ProcessStageForm({
             +(alreadyWashed - alreadyDried - alreadyDryWaste).toFixed(3),
           )
           const qtyIn = isWashing
-            ? washRemaining
+            ? // Server-computed balance from the inputs endpoint (same number
+              // save validation uses); local maths only as a fallback.
+              item.qtyAvailable != null
+              ? Number(item.qtyAvailable)
+              : washRemaining
             : isRecrushing
               ? recrushRemaining
               : isDrying
@@ -539,6 +551,7 @@ export function ProcessStageForm({
             color: item.color,
             qtyIn,
             qtyUsable: '',
+            qtyWaste: '',
           }
         })
         .filter((line) => !(isWashing || isRecrushing) || line.qtyIn > 0.001)
@@ -549,8 +562,13 @@ export function ProcessStageForm({
           id: undefined,
           batchNumber: selected.batchNumber,
           color: selected.sortColor || null,
-          qtyIn: Number(selected.qtyRemaining || 0),
+          qtyIn: Number(
+            isWashing && selected.availableKg != null
+              ? selected.availableKg
+              : selected.qtyRemaining || 0,
+          ),
           qtyUsable: '',
+          qtyWaste: '',
         },
       ])
     }
@@ -602,11 +620,44 @@ export function ProcessStageForm({
   const secondGradeKg = isWashing ? Number(watch('secondGradeKg') || 0) : 0
   const secondGradePricePerKg = isWashing ? Number(watch('secondGradePricePerKg') || 0) : 0
   const secondGradeValue = +(secondGradeKg * secondGradePricePerKg).toFixed(2)
+  // If second-grade kg is entered, a price per kg is required.
+  const secondGradeMissingPrice =
+    isWashing && secondGradeKg > 0.001 && !(secondGradePricePerKg > 0)
   // Washing / re-crushing: optional waste; unentered colours stay for later.
   const isPartialLotStage = isWashing || isRecrushing
-  const stageOptionalWaste = isPartialLotStage
+  // Run-level waste field (not tied to a colour).
+  const stageGlobalWaste = isPartialLotStage
     ? Math.max(0, +Number(watch('qtyWaste') || 0).toFixed(3))
     : 0
+  // Waste booked per colour on the washing page.
+  const colourWasteTotal = isWashing
+    ? +lotLines
+        .reduce((sum, line) => sum + Number(line.qtyWaste || 0), 0)
+        .toFixed(3)
+    : 0
+  const stageOptionalWaste = isPartialLotStage
+    ? +(stageGlobalWaste + colourWasteTotal).toFixed(3)
+    : 0
+
+  /** One click: usable stays as entered, everything left becomes waste. */
+  const wasteAllRemaining = () => {
+    setLotLines((prev) =>
+      prev.map((line) => {
+        const rest = Math.max(
+          0,
+          +(line.qtyIn - Number(line.qtyUsable || 0)).toFixed(3),
+        )
+        return { ...line, qtyWaste: rest > 0 ? String(rest) : '' }
+      }),
+    )
+    setValue('qtyWaste', '0')
+    // Everything left is waste, so nothing is left for second grade either.
+    setValue('secondGradeKg', '')
+  }
+
+  const clearColourWaste = () => {
+    setLotLines((prev) => prev.map((line) => ({ ...line, qtyWaste: '' })))
+  }
   const stageConsumed = isPartialLotStage
     ? +(lotTotalUsable + stageOptionalWaste + secondGradeKg).toFixed(3)
     : 0
@@ -625,9 +676,13 @@ export function ProcessStageForm({
     return leftover
   }, [lotLines, isPartialLotStage, stageOptionalWaste])
   const lotOverIn =
-    lotLines.some((line) => Number(line.qtyUsable || 0) - line.qtyIn > 0.001) ||
+    lotLines.some(
+      (line) =>
+        Number(line.qtyUsable || 0) + (isWashing ? Number(line.qtyWaste || 0) : 0) - line.qtyIn >
+        0.001,
+    ) ||
     (isPartialLotStage && stageConsumed - lotTotalIn > 0.001)
-  // Partial stages: colours with usable this run, OR (washing) waste-only run.
+  // Partial stages: colours with usable this run, OR (washing) waste booked.
   const lotMissingUsable = isPartialLotStage
     ? !lotLines.some((line) => Number(line.qtyUsable || 0) > 0) &&
       !(isWashing && stageOptionalWaste > 0.001)
@@ -812,6 +867,17 @@ export function ProcessStageForm({
       }
     }
 
+    if (secondGradeMissingPrice) {
+      setServerErrors([
+        {
+          label: 'Second grade',
+          message: 'Second grade kg is entered — enter its price per kg before saving.',
+        },
+      ])
+      setSubmitAction(null)
+      return
+    }
+
     if (isMultiLotStage) {
       if (!lotLines.length) {
         setServerErrors([
@@ -837,11 +903,20 @@ export function ProcessStageForm({
         setSubmitAction(null)
         return
       }
-      if (lotLines.some((line) => Number(line.qtyUsable || 0) - line.qtyIn > 0.001)) {
+      if (
+        lotLines.some(
+          (line) =>
+            Number(line.qtyUsable || 0) +
+              (isWashing ? Number(line.qtyWaste || 0) : 0) -
+              line.qtyIn >
+            0.001,
+        )
+      ) {
         setServerErrors([
           {
             label: 'Usable',
-            message: 'Usable cannot be more than qty in for any colour.',
+            message:
+              'Usable + waste cannot be more than the available kg for any colour. Use the available shown for that colour.',
           },
         ])
         setSubmitAction(null)
@@ -927,25 +1002,35 @@ export function ProcessStageForm({
           isCrushing && isSplitting
             ? crushOptionalWaste
             : isPartialLotStage
-              ? stageOptionalWaste
+              ? // Run-level waste only; per-colour waste travels on each line.
+                stageGlobalWaste
               : 0,
         qtySecondGrade: isWashing ? secondGradeKg : 0,
         secondGradePricePerKg: isWashing ? secondGradePricePerKg : 0,
         colorLines: isSplitting ? colorLines : undefined,
         colorUpdates: isMultiLotStage
           ? (isPartialLotStage
-              ? lotLines.filter((line) => Number(line.qtyUsable || 0) > 0)
+              ? lotLines.filter(
+                  (line) =>
+                    Number(line.qtyUsable || 0) > 0 ||
+                    (isWashing && Number(line.qtyWaste || 0) > 0),
+                )
               : lotLines
             ).map((line) => ({
               id: line.id,
               color: line.color,
               qtyInput: line.qtyIn,
               qtyUsable: Number(line.qtyUsable || 0),
+              ...(isWashing ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
             }))
           : undefined,
         lots: isMultiLotStage
           ? (isPartialLotStage
-              ? lotLines.filter((line) => Number(line.qtyUsable || 0) > 0)
+              ? lotLines.filter(
+                  (line) =>
+                    Number(line.qtyUsable || 0) > 0 ||
+                    (isWashing && Number(line.qtyWaste || 0) > 0),
+                )
               : lotLines
             ).map((line) => ({
               id: line.id,
@@ -954,6 +1039,7 @@ export function ProcessStageForm({
               color: line.color,
               qtyInput: line.qtyIn,
               qtyUsable: Number(line.qtyUsable || 0),
+              ...(isWashing ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
             }))
           : undefined,
         labourCost: meta.showLabourCost !== false ? calculatedLabour : 0,
@@ -1165,7 +1251,7 @@ export function ProcessStageForm({
                     {!isRecrushing && (
                       <p className="text-xs text-[var(--ink-muted)] mt-0.5">
                         {isWashing
-                          ? 'Enter usable kg per colour, or waste only. Leave blank colours for later.'
+                          ? 'Enter usable kg per colour. Use “Waste all remaining” below for what is left as waste, or leave blank colours for later.'
                           : 'Enter usable kg per colour. Leave blank to finish later.'}
                       </p>
                     )}
@@ -1261,16 +1347,37 @@ export function ProcessStageForm({
                     </div>
 
                     {isPartialLotStage && (
-                      <div className="mt-3 max-w-xs">
+                      <div className="mt-3">
                         <Field label="Waste (kg)" hint="Optional">
-                          <input
-                            inputMode="decimal"
-                            className={`dgn-input w-full ${
-                              lotOverIn ? 'border-red-400 focus:border-red-500' : ''
-                            }`}
-                            placeholder="0"
-                            {...register('qtyWaste')}
-                          />
+                          <div className="flex items-center gap-2">
+                            <input
+                              inputMode="decimal"
+                              className={`dgn-input h-[42px] min-w-0 flex-1 sm:max-w-44 ${
+                                lotOverIn ? 'border-red-400 focus:border-red-500' : ''
+                              }`}
+                              placeholder="0"
+                              {...register('qtyWaste')}
+                            />
+                            {isWashing && (
+                              <button
+                                type="button"
+                                onClick={wasteAllRemaining}
+                                className="inline-flex h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 cursor-pointer"
+                                title="Keep usable as entered; everything left on every colour becomes waste"
+                              >
+                                Waste all remaining
+                              </button>
+                            )}
+                          </div>
+                          {isWashing && colourWasteTotal > 0 && (
+                            <button
+                              type="button"
+                              onClick={clearColourWaste}
+                              className="mt-1.5 inline-flex items-center text-xs font-semibold text-zinc-500 hover:text-zinc-800 hover:underline cursor-pointer"
+                            >
+                              Clear colour waste ({colourWasteTotal.toLocaleString()} kg)
+                            </button>
+                          )}
                         </Field>
                       </div>
                     )}
@@ -1315,14 +1422,26 @@ export function ProcessStageForm({
                           <div>
                             <label className="block text-xs font-medium text-zinc-700 mb-1.5">
                               Price per kg
+                              {secondGradeKg > 0 ? (
+                                <span className="text-red-600"> *</span>
+                              ) : null}
                             </label>
                             <NairaAmountInput
                               value={watch('secondGradePricePerKg') || ''}
                               onChange={(v) => setValue('secondGradePricePerKg', v)}
                               placeholder="e.g. 200"
-                              className="mt-0"
+                              className={`mt-0 ${
+                                secondGradeMissingPrice
+                                  ? 'border-red-400 ring-1 ring-red-300'
+                                  : ''
+                              }`}
                               inputClassName="h-11 text-sm font-semibold"
                             />
+                            {secondGradeMissingPrice ? (
+                              <p className="mt-1 text-[11px] font-medium text-red-600">
+                                Price per kg is required when second grade kg is entered.
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                       </div>
@@ -1346,10 +1465,14 @@ export function ProcessStageForm({
                         <tbody className="divide-y divide-zinc-100">
                           {lotLines.map((line, idx) => {
                             const usableNum = Number(line.qtyUsable || 0)
-                            const over = usableNum - line.qtyIn > 0.001
+                            const lineWasteNum = isWashing ? Number(line.qtyWaste || 0) : 0
+                            const over = usableNum + lineWasteNum - line.qtyIn > 0.001
                             const leftoverKg =
-                              usableNum > 0
-                                ? Math.max(0, +(line.qtyIn - usableNum).toFixed(3))
+                              usableNum > 0 || lineWasteNum > 0
+                                ? Math.max(
+                                    0,
+                                    +(line.qtyIn - usableNum - lineWasteNum).toFixed(3),
+                                  )
                                 : isPartialLotStage
                                   ? line.qtyIn
                                   : null
@@ -1450,10 +1573,14 @@ export function ProcessStageForm({
                     <div className="mt-3.5 sm:hidden space-y-3">
                       {lotLines.map((line, idx) => {
                         const usableNum = Number(line.qtyUsable || 0)
-                        const over = usableNum - line.qtyIn > 0.001
+                        const lineWasteNum = isWashing ? Number(line.qtyWaste || 0) : 0
+                        const over = usableNum + lineWasteNum - line.qtyIn > 0.001
                         const leftoverKg =
-                          usableNum > 0
-                            ? Math.max(0, +(line.qtyIn - usableNum).toFixed(3))
+                          usableNum > 0 || lineWasteNum > 0
+                            ? Math.max(
+                                0,
+                                +(line.qtyIn - usableNum - lineWasteNum).toFixed(3),
+                              )
                             : isPartialLotStage
                               ? line.qtyIn
                               : null
@@ -2183,6 +2310,7 @@ export function ProcessStageForm({
                   size="default"
                   disabled={
                     formState.isSubmitting ||
+                    secondGradeMissingPrice ||
                     (isMultiLotStage
                       ? !lotLines.length || lotMissingUsable || measuredOverIn
                       : !selected || !(qtyUsable > 0) || measuredOverIn)

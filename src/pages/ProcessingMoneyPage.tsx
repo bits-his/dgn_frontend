@@ -5,6 +5,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
+  ChevronDown,
   ChevronRight,
   Landmark,
   Plus,
@@ -175,12 +176,12 @@ function DateRangeFields({
   return (
     <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-end">
       <label className="block min-w-0 sm:w-[10.75rem]">
-        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500">From</span>
-        <Input type="date" className="w-full" value={dateFrom} onChange={(e) => onFromChange(e.target.value)} />
+        <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-zinc-500 sm:mb-1 sm:text-[10px]">From</span>
+        <Input type="date" className="h-8 w-full text-xs sm:h-9 sm:text-sm" value={dateFrom} onChange={(e) => onFromChange(e.target.value)} />
       </label>
       <label className="block min-w-0 sm:w-[10.75rem]">
-        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-zinc-500">To</span>
-        <Input type="date" className="w-full" value={dateTo} onChange={(e) => onToChange(e.target.value)} />
+        <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-zinc-500 sm:mb-1 sm:text-[10px]">To</span>
+        <Input type="date" className="h-8 w-full text-xs sm:h-9 sm:text-sm" value={dateTo} onChange={(e) => onToChange(e.target.value)} />
       </label>
     </div>
   )
@@ -231,33 +232,45 @@ function WalletBalanceCard({
   periodText?: string
 }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-zinc-900 px-5 py-5 text-white shadow-lg">
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400">{label}</p>
-        {holderName ? (
-          <p className="mt-1 truncate text-sm font-medium text-zinc-200">{holderName}</p>
-        ) : null}
-        <p className="mt-4 flex items-baseline gap-1.5 tracking-tight">
-          <span className="text-lg font-medium text-zinc-400">₦</span>
-          <span className="text-3xl font-bold tabular-nums sm:text-4xl">{moneyPlain(remaining)}</span>
+    <div className="relative overflow-hidden rounded-2xl bg-zinc-900 px-4 py-3.5 text-white shadow-md">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <p className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+          {label}
         </p>
-        <p className="mt-1 text-[11px] text-zinc-500">{hint} · all time</p>
+        {holderName ? (
+          <p className="truncate text-[11px] font-medium text-zinc-300">{holderName}</p>
+        ) : null}
       </div>
-      <div className="mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Given</p>
-          <p className="mt-0.5 text-xs font-semibold tabular-nums text-zinc-100 sm:text-sm">{money(given)}</p>
+      <p className="mt-1.5 flex items-baseline gap-1 tracking-tight">
+        <span className="text-sm font-medium text-zinc-400">₦</span>
+        <span className="text-2xl font-bold leading-none tabular-nums sm:text-[28px]">
+          {moneyPlain(remaining)}
+        </span>
+        <span className="ml-1 truncate text-[10px] text-zinc-500">{hint} · all time</span>
+      </p>
+      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-2.5">
+        <div className="min-w-0">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-zinc-500">Given</p>
+          <p className="mt-0.5 truncate text-[11px] font-semibold tabular-nums text-zinc-100 sm:text-xs">
+            {money(given)}
+          </p>
         </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Spent</p>
-          <p className="mt-0.5 text-xs font-semibold tabular-nums text-zinc-100 sm:text-sm">{money(spent)}</p>
+        <div className="min-w-0">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-zinc-500">Spent</p>
+          <p className="mt-0.5 truncate text-[11px] font-semibold tabular-nums text-zinc-100 sm:text-xs">
+            {money(spent)}
+          </p>
         </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Returned</p>
-          <p className="mt-0.5 text-xs font-semibold tabular-nums text-zinc-100 sm:text-sm">{money(returned)}</p>
+        <div className="min-w-0">
+          <p className="text-[9px] font-semibold uppercase tracking-wide text-zinc-500">Returned</p>
+          <p className="mt-0.5 truncate text-[11px] font-semibold tabular-nums text-zinc-100 sm:text-xs">
+            {money(returned)}
+          </p>
         </div>
       </div>
-      {periodText ? <p className="mt-3 text-[11px] text-zinc-500">Given and spent for {periodText}</p> : null}
+      {periodText ? (
+        <p className="mt-1.5 truncate text-[10px] text-zinc-500">Given and spent for {periodText}</p>
+      ) : null}
     </div>
   )
 }
@@ -362,10 +375,22 @@ export function ProcessingMoneyPage() {
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [staffFilter, setStaffFilter] = useState('')
+  const [expandedTxnId, setExpandedTxnId] = useState<number | null>(null)
 
   const wallets = listQuery.data?.data || []
   const detail = detailQuery.data?.data
-  const txns = detailQuery.data?.transactions || []
+  // Recent first (top-down), regardless of API order.
+  const txns = useMemo(() => {
+    const rows = [...(detailQuery.data?.transactions || [])]
+    return rows.sort((a, b) => {
+      const byDate = String(b.businessDate || '').localeCompare(String(a.businessDate || ''))
+      if (byDate !== 0) return byDate
+      const byCreated =
+        new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+      if (byCreated !== 0) return byCreated
+      return Number(b.id || 0) - Number(a.id || 0)
+    })
+  }, [detailQuery.data?.transactions])
   const showList = !isOwnScope && !selectedId
   const canSpendHere = Boolean(detailQuery.data?.canSpend || isOwnScope)
   const canGiveHere = Boolean(detailQuery.data?.canGive || canGive)
@@ -607,8 +632,8 @@ export function ProcessingMoneyPage() {
           )}
         </div>
       ) : (
-        <div className="w-full space-y-4 pb-6 lg:grid lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
-          <div className="space-y-3 lg:sticky lg:top-3">
+        <div className="w-full space-y-3 pb-6 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0 xl:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="space-y-2 lg:sticky lg:top-3">
             <WalletBalanceCard
               label="Available"
               holderName={detail?.holderName}
@@ -626,9 +651,9 @@ export function ProcessingMoneyPage() {
                   <button
                     type="button"
                     onClick={openGive}
-                    className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white px-2 py-3 shadow-xs lg:flex-row lg:justify-center lg:gap-2 lg:py-2.5"
+                    className="flex flex-1 flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2 py-2 shadow-xs lg:flex-row lg:justify-center lg:gap-2"
                   >
-                    <span className="flex size-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 lg:size-8">
+                    <span className="flex size-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
                       <Plus className="size-4" />
                     </span>
                     <span className="text-[11px] font-semibold text-zinc-800 lg:text-xs">Give</span>
@@ -641,9 +666,9 @@ export function ProcessingMoneyPage() {
                       resetForm()
                       setSpendOpen(true)
                     }}
-                    className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white px-2 py-3 shadow-xs lg:flex-row lg:justify-center lg:gap-2 lg:py-2.5"
+                    className="flex flex-1 flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2 py-2 shadow-xs lg:flex-row lg:justify-center lg:gap-2"
                   >
-                    <span className="flex size-10 items-center justify-center rounded-full bg-red-50 text-red-700 lg:size-8">
+                    <span className="flex size-8 items-center justify-center rounded-full bg-red-50 text-red-700">
                       <ArrowUpRight className="size-4" />
                     </span>
                     <span className="text-[11px] font-semibold text-zinc-800 lg:text-xs">Spend</span>
@@ -656,9 +681,9 @@ export function ProcessingMoneyPage() {
                       resetForm()
                       setReturnOpen(true)
                     }}
-                    className="flex flex-1 flex-col items-center gap-1.5 rounded-2xl border border-zinc-200 bg-white px-2 py-3 shadow-xs lg:flex-row lg:justify-center lg:gap-2 lg:py-2.5"
+                    className="flex flex-1 flex-col items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2 py-2 shadow-xs lg:flex-row lg:justify-center lg:gap-2"
                   >
-                    <span className="flex size-10 items-center justify-center rounded-full bg-sky-50 text-sky-700 lg:size-8">
+                    <span className="flex size-8 items-center justify-center rounded-full bg-sky-50 text-sky-700">
                       <Undo2 className="size-4" />
                     </span>
                     <span className="text-[11px] font-semibold text-zinc-800 lg:text-xs">Return</span>
@@ -669,7 +694,17 @@ export function ProcessingMoneyPage() {
           </div>
 
           <div className="min-w-0">
-            <h2 className="mb-2 text-sm font-semibold text-zinc-900 lg:text-base">Activity</h2>
+            <div className="mb-2 flex items-center gap-2 px-0.5">
+              <h2 className="text-sm font-semibold text-zinc-900 lg:text-[15px]">Activity</h2>
+              {!detailQuery.isLoading && txns.length > 0 ? (
+                <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-600">
+                  {txns.length}
+                </span>
+              ) : null}
+              <span className="ml-auto hidden truncate text-[11px] text-zinc-400 sm:block">
+                {periodText} · newest first
+              </span>
+            </div>
             {detailQuery.isLoading ? (
               <div className="rounded-2xl border border-zinc-200 bg-white px-4 py-8 text-center text-xs text-zinc-400">
                 Loading activity…
@@ -679,8 +714,8 @@ export function ProcessingMoneyPage() {
                 No money in or out in this date range.
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
-                <div className="hidden grid-cols-[minmax(7rem,0.7fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)] gap-3 border-b border-zinc-100 bg-zinc-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 lg:grid">
+              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs lg:rounded-2xl">
+                <div className="hidden grid-cols-[6.5rem_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)] gap-3 border-b border-zinc-200/80 bg-zinc-50/80 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 lg:grid">
                   <span>Date</span>
                   <span>What happened</span>
                   <span>By</span>
@@ -690,61 +725,134 @@ export function ProcessingMoneyPage() {
                 {txns.map((txn, idx) => {
                   const meta = txnMeta(txn)
                   const Icon = meta.Icon
+                  const expanded = expandedTxnId === txn.id
+                  const toggleExpanded = () =>
+                    setExpandedTxnId((current) => (current === txn.id ? null : txn.id))
+                  const details: Array<[string, string]> = (
+                    [
+                      ['Date', txnDateLabel(txn)],
+                      ['By', txn.createdByName || null],
+                      [
+                        'For',
+                        txn.purpose && txn.purpose !== meta.title ? txn.purpose : null,
+                      ],
+                      ['Reference', txn.reference || null],
+                      ['Bank account', txn.bankAccountName || null],
+                      ['Batch', txn.batchNumber || null],
+                      ['Note', txn.notes || null],
+                    ] as Array<[string, string | null]>
+                  ).filter((row): row is [string, string] => Boolean(row[1]))
                   return (
-                    <div
-                      key={txn.id}
-                      className={cn(
-                        'flex items-start gap-3 px-3.5 py-3 lg:grid lg:grid-cols-[minmax(7rem,0.7fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)] lg:items-center lg:gap-3 lg:px-4 lg:py-3.5',
-                        idx > 0 && 'border-t border-zinc-100',
-                      )}
-                    >
-                      <p className="hidden text-sm text-zinc-600 lg:block">{txnDateLabel(txn)}</p>
-                      <span className="flex min-w-0 items-start gap-3">
-                        <span
-                          className={cn(
-                            'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full lg:mt-0 lg:size-8',
-                            meta.iconWrap,
-                          )}
-                        >
-                          <Icon className="size-4" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-zinc-900">{meta.title}</span>
-                          <span className="block truncate text-[11px] text-zinc-400 lg:hidden">
-                            {txnDateLabel(txn)}
-                            {txn.createdByName ? ` · ${txn.createdByName}` : ''}
-                            {txn.reference ? ` · ${txn.reference}` : ''}
-                            {txn.bankAccountName ? ` · ${txn.bankAccountName}` : ''}
-                            {txn.batchNumber ? ` · ${txn.batchNumber}` : ''}
-                            {txn.notes ? ` · ${txn.notes}` : ''}
-                          </span>
-                          {(txn.notes || txn.batchNumber || txn.reference || txn.bankAccountName) && (
-                            <span className="mt-0.5 hidden truncate text-[11px] text-zinc-400 lg:block">
-                              {[
-                                txn.reference ? `Ref ${txn.reference}` : null,
-                                txn.bankAccountName,
-                                txn.batchNumber,
-                                txn.notes,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      <span className="hidden truncate text-sm text-zinc-600 lg:block">{txn.createdByName}</span>
-                      <div className="ml-auto text-right lg:ml-0">
-                        <p className={cn('text-sm font-bold tabular-nums', meta.amountClass)}>
-                          {meta.sign}
-                          {money(txn.amount)}
+                    <div key={txn.id} className={cn(idx > 0 && 'border-t border-zinc-100')}>
+                      <div
+                        className="flex cursor-pointer items-start gap-2.5 px-3 py-2 transition-colors lg:cursor-auto lg:grid lg:grid-cols-[6.5rem_minmax(0,1.6fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,0.9fr)] lg:items-center lg:gap-3 lg:px-4 lg:py-3 lg:hover:bg-zinc-50/70"
+                        onClick={() => {
+                          // Mobile only: tapping the card just expands/collapses the
+                          // full text — it does not open or act on the transaction.
+                          if (window.matchMedia('(max-width: 1023px)').matches) {
+                            toggleExpanded()
+                          }
+                        }}
+                      >
+                        <p className="hidden text-[13px] font-medium text-zinc-600 lg:block">
+                          {txnDateLabel(txn)}
                         </p>
-                        <p className="text-[10px] tabular-nums text-zinc-400 lg:hidden">
-                          Bal {money(txn.balanceAfter)}
+                        <span className="flex min-w-0 flex-1 items-start gap-2.5 lg:gap-3">
+                          <span
+                            className={cn(
+                              'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full lg:mt-0',
+                              meta.iconWrap,
+                            )}
+                          >
+                            <Icon className="size-4" />
+                          </span>
+                          <span className="min-w-0">
+                            <span
+                              className={cn(
+                                'block text-[13px] font-semibold text-zinc-900 lg:text-sm',
+                                expanded ? 'break-words' : 'truncate',
+                              )}
+                            >
+                              {meta.title}
+                            </span>
+                            {!expanded && (
+                              <span className="block truncate text-[11px] text-zinc-400 lg:hidden">
+                                {txnDateLabel(txn)}
+                                {txn.createdByName ? ` · ${txn.createdByName}` : ''}
+                                {txn.reference ? ` · ${txn.reference}` : ''}
+                                {txn.bankAccountName ? ` · ${txn.bankAccountName}` : ''}
+                                {txn.batchNumber ? ` · ${txn.batchNumber}` : ''}
+                                {txn.notes ? ` · ${txn.notes}` : ''}
+                              </span>
+                            )}
+                            {(txn.notes || txn.batchNumber || txn.reference || txn.bankAccountName) && (
+                              <span className="mt-0.5 hidden text-[11px] leading-snug text-zinc-400 lg:line-clamp-2">
+                                {[
+                                  txn.reference ? `Ref ${txn.reference}` : null,
+                                  txn.bankAccountName,
+                                  txn.batchNumber,
+                                  txn.notes,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <span className="hidden truncate text-[13px] text-zinc-600 lg:block">
+                          {txn.createdByName}
+                        </span>
+                        <div className="ml-auto shrink-0 text-right lg:ml-0">
+                          <p className={cn('text-sm font-bold tabular-nums', meta.amountClass)}>
+                            {meta.sign}
+                            {money(txn.amount)}
+                          </p>
+                          <div className="flex items-center justify-end lg:hidden">
+                            <p className="text-[10px] tabular-nums text-zinc-400">
+                              Bal {money(txn.balanceAfter)}
+                            </p>
+                            <button
+                              type="button"
+                              aria-expanded={expanded}
+                              aria-label={
+                                expanded ? 'Collapse activity details' : 'Expand activity details'
+                              }
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                toggleExpanded()
+                              }}
+                              className="-mr-1.5 flex size-6 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 active:bg-zinc-100"
+                            >
+                              <ChevronDown
+                                className={cn('size-4 transition-transform', expanded && 'rotate-180')}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="hidden text-right text-[13px] font-medium tabular-nums text-zinc-600 lg:block">
+                          {money(txn.balanceAfter)}
                         </p>
                       </div>
-                      <p className="hidden text-right text-sm tabular-nums text-zinc-600 lg:block">
-                        {money(txn.balanceAfter)}
-                      </p>
+                      {expanded && (
+                        <dl className="-mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 pb-2 pl-[3.25rem] pr-3 lg:hidden">
+                          {details.map(([label, value]) => {
+                            const wide =
+                              label === 'Note' || label === 'Bank account' || label === 'For'
+                            return (
+                              <div
+                                key={label}
+                                className={cn(
+                                  'flex min-w-0 gap-1 text-[10px] leading-tight',
+                                  wide && 'basis-full',
+                                )}
+                              >
+                                <dt className="shrink-0 font-semibold text-zinc-400">{label}:</dt>
+                                <dd className="min-w-0 break-words text-zinc-700">{value}</dd>
+                              </div>
+                            )
+                          })}
+                        </dl>
+                      )}
                     </div>
                   )
                 })}

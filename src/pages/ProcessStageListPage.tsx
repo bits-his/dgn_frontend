@@ -78,8 +78,12 @@ export function ProcessStageListPage() {
             cell: ({ row }: { row: { original: InputBatch } }) => {
               const colorItems = row.original.colorItems
               if (colorItems && colorItems.length > 0) {
+                // Washing inputs carry server-computed qtyAvailable per colour
+                // (still washable) — show that, not the original crushed kg.
+                const colourKg = (c: (typeof colorItems)[number]) =>
+                  c.qtyAvailable != null ? Number(c.qtyAvailable) : c.qtyCrushed
                 const fullTooltip = colorItems
-                  .map((c) => `${colorName(c.color)}: ${c.qtyCrushed}kg`)
+                  .map((c) => `${colorName(c.color)}: ${colourKg(c)}kg`)
                   .join(' · ')
 
                 return (
@@ -89,13 +93,13 @@ export function ProcessStageListPage() {
                   >
                     {/* First colour badge always shown */}
                     <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
-                      {colorName(colorItems[0].color)}: {colorItems[0].qtyCrushed}kg
+                      {colorName(colorItems[0].color)}: {colourKg(colorItems[0])}kg
                     </span>
 
                     {/* Second colour badge shown on sm+ screens */}
                     {colorItems.length > 1 && (
                       <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
-                        {colorName(colorItems[1].color)}: {colorItems[1].qtyCrushed}kg
+                        {colorName(colorItems[1].color)}: {colourKg(colorItems[1])}kg
                       </span>
                     )}
 
@@ -146,7 +150,12 @@ export function ProcessStageListPage() {
           <div>
             <span className="text-sm font-medium text-foreground block">{kind}</span>
             <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 block">
-              {qtyLabel(row.original.qtyRemaining, row.original.uom)}
+              {qtyLabel(
+                row.original.availableKg != null
+                  ? row.original.availableKg
+                  : row.original.qtyRemaining,
+                row.original.uom,
+              )}
             </span>
           </div>
         )
