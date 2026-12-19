@@ -38,6 +38,10 @@ import { cn } from '@/lib/utils'
 import { StaffDashboard } from '@/components/dashboard/StaffDashboard'
 import { OutletDashboard } from '@/components/dashboard/OutletDashboard'
 import { isOutletScoped } from '@/lib/outlet'
+import {
+  OperatorsByMachineCard,
+  type OperatorMachineGroup,
+} from '@/components/dashboard/OperatorsByMachineCard'
 import { dateRangeApiParams, dateRangeSearchString, type DateRangeState } from '@/lib/dateRange'
 import { formatBusinessDate, formatDate } from '@/lib/dates'
 import { fmtDozenPcs } from '@/lib/units'
@@ -206,6 +210,7 @@ type Dashboard = {
   }>
   machines: MachineRow[]
   operators?: OperatorRow[]
+  operatorsByMachine?: OperatorMachineGroup[]
   materialFlow: {
     receivedKg: number
     boughtRawKg?: number
@@ -1061,17 +1066,17 @@ export function DashboardPage() {
             </div>
 
             {/* Customers board — receivable vs advance payable */}
-            <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-4 dark:border-zinc-800">
+            <div className="space-y-2 pt-0.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-3 dark:border-zinc-800">
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  <h2 className="text-sm font-semibold tracking-tight text-foreground">
                     Customers
                   </h2>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground">
                     Netted position — they owe, or we hold their advance
                   </p>
                 </div>
-                <Button variant="outline" size="sm" className="h-7 text-xs font-medium shrink-0" asChild>
+                <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-medium shrink-0" asChild>
                   <Link to="/distributors">All customers →</Link>
                 </Button>
               </div>
@@ -1080,29 +1085,29 @@ export function DashboardPage() {
                 const board = (d.customerBalances?.rows || []).slice(0, 8)
                 if (!board.length) {
                   return (
-                    <Card className="p-4 text-xs text-muted-foreground">
+                    <Card className="p-3 text-xs text-muted-foreground">
                       No open receivables or customer advances.
                     </Card>
                   )
                 }
                 return (
-                  <Card className="!p-3 sm:!p-4">
-                    <div className="mb-3 grid grid-cols-2 gap-2">
-                      <div className="rounded-lg border border-amber-200/70 bg-amber-50/50 px-2.5 py-2 dark:border-amber-900/40 dark:bg-amber-950/30">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700/80 dark:text-amber-400/80">
+                  <Card className="!p-2.5 sm:!p-3 space-y-2">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div className="flex items-baseline justify-between gap-2 rounded-lg border border-amber-200/70 bg-amber-50/50 px-2.5 py-1.5 dark:border-amber-900/40 dark:bg-amber-950/30">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700/80 dark:text-amber-400/80">
                           Receivables
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                        </span>
+                        <span className="text-xs font-bold tabular-nums text-amber-700 dark:text-amber-400">
                           {money(d.customerBalances?.totalReceivable ?? d.money.receivables)}
-                        </p>
+                        </span>
                       </div>
-                      <div className="rounded-lg border border-sky-200/70 bg-sky-50/50 px-2.5 py-2 dark:border-sky-900/40 dark:bg-sky-950/30">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-sky-700/80 dark:text-sky-400/80">
+                      <div className="flex items-baseline justify-between gap-2 rounded-lg border border-sky-200/70 bg-sky-50/50 px-2.5 py-1.5 dark:border-sky-900/40 dark:bg-sky-950/30">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700/80 dark:text-sky-400/80">
                           Payables
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold tabular-nums text-sky-700 dark:text-sky-400">
+                        </span>
+                        <span className="text-xs font-bold tabular-nums text-sky-700 dark:text-sky-400">
                           {money(d.customerBalances?.totalPayable ?? d.money.payables ?? 0)}
-                        </p>
+                        </span>
                       </div>
                     </div>
                     <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -1116,30 +1121,33 @@ export function DashboardPage() {
                           <li key={c.customerId}>
                             <Link
                               to={href}
-                              className="group flex items-center gap-2.5 px-1 py-2.5 transition-colors hover:bg-zinc-50/80 dark:hover:bg-zinc-900/40"
+                              className="group flex items-center gap-2.5 px-2 py-2 transition-colors hover:bg-zinc-50/80 dark:hover:bg-zinc-900/40"
                             >
                               <span className="w-5 shrink-0 text-center text-[11px] font-bold tabular-nums text-zinc-400">
                                 {idx + 1}
                               </span>
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-semibold text-foreground group-hover:text-emerald-700">
+                              <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span className="text-[13px] font-semibold text-foreground group-hover:text-emerald-700 leading-snug">
                                   {c.customerName}
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                  {recv > 0.001 ? (
-                                    <span className="text-amber-700 dark:text-amber-400">
-                                      Receivable {money(recv)}
-                                    </span>
-                                  ) : pay > 0.001 ? (
-                                    <span className="text-sky-700 dark:text-sky-400">
-                                      Advance held {money(pay)}
-                                    </span>
-                                  ) : (
-                                    <span>Settled</span>
+                                </span>
+                                <span
+                                  className={cn(
+                                    'shrink-0 text-[11px]',
+                                    recv > 0.001
+                                      ? 'text-amber-700/80 dark:text-amber-400/80'
+                                      : pay > 0.001
+                                        ? 'text-sky-700/80 dark:text-sky-400/80'
+                                        : 'text-muted-foreground',
                                   )}
-                                </p>
+                                >
+                                  {recv > 0.001
+                                    ? 'owes'
+                                    : pay > 0.001
+                                      ? 'advance'
+                                      : 'settled'}
+                                </span>
                               </div>
-                              <p
+                              <span
                                 className={cn(
                                   'shrink-0 text-xs font-bold tabular-nums',
                                   c.net >= 0 ? 'text-amber-700' : 'text-sky-700',
@@ -1147,7 +1155,7 @@ export function DashboardPage() {
                               >
                                 {c.net >= 0 ? '+' : '−'}
                                 {money(Math.abs(c.net))}
-                              </p>
+                              </span>
                             </Link>
                           </li>
                         )
@@ -1177,112 +1185,123 @@ export function DashboardPage() {
               {(() => {
                 const ranked = (d.operators || []).slice(0, 5)
                 const leaderScore = ranked[0]?.score || 1
-                if (!ranked.length) {
-                  return (
-                    <Card className="p-4 text-xs text-muted-foreground">
-                      No operator output recorded for this period.
-                    </Card>
-                  )
-                }
+                const opQuery = dateRangeSearchString(rangeState)
+                const byMachine = d.operatorsByMachine || []
                 return (
-                  <Card className="!p-3 sm:!p-4">
-                    <ol className="space-y-2.5">
-                      {ranked.map((op, idx) => {
-                        const width = Math.max(6, Math.round((Number(op.score || 0) / leaderScore) * 100))
-                        const opQuery = dateRangeSearchString(rangeState)
-                        const href = op.operatorId ? `/operators/${op.operatorId}?${opQuery}` : '/operators'
-                        return (
-                          <li key={`${op.operatorId || op.operatorName}-${idx}`}>
-                            <Link
-                              to={href}
-                              className="group block rounded-xl border border-zinc-100 bg-zinc-50/60 px-2.5 py-2 transition-colors hover:border-indigo-200 hover:bg-white dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-indigo-900"
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span
-                                  className={cn(
-                                    'flex size-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-black tabular-nums',
-                                    idx === 0
-                                      ? 'bg-amber-400 text-amber-950'
-                                      : idx === 1
-                                        ? 'bg-zinc-300 text-zinc-800'
-                                        : idx === 2
-                                          ? 'bg-orange-200 text-orange-900'
-                                          : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-300',
-                                  )}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+                    {!ranked.length ? (
+                      <Card className="p-4 text-xs text-muted-foreground">
+                        No operator output recorded for this period.
+                      </Card>
+                    ) : (
+                      <Card className="!p-2.5 sm:!p-3 space-y-2">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          Overall Top 5
+                        </span>
+                        <ol className="space-y-1.5">
+                          {ranked.map((op, idx) => {
+                            const width = Math.max(6, Math.round((Number(op.score || 0) / leaderScore) * 100))
+                            const href = op.operatorId ? `/operators/${op.operatorId}?${opQuery}` : '/operators'
+                            return (
+                              <li key={`${op.operatorId || op.operatorName}-${idx}`}>
+                                <Link
+                                  to={href}
+                                  className="group block rounded-lg border border-zinc-100 bg-zinc-50/60 px-2 py-1.5 transition-colors hover:border-indigo-200 hover:bg-white dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-indigo-900"
                                 >
-                                  {op.rank || idx + 1}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-baseline justify-between gap-2">
-                                    <p className="truncate text-sm font-semibold text-foreground group-hover:text-indigo-700">
-                                      {op.operatorName}
-                                    </p>
-                                    <p className="shrink-0 text-xs font-bold tabular-nums text-foreground">
-                                      {fmtDozenPcs(op.good)}
-                                    </p>
-                                  </div>
-                                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-200/80 dark:bg-zinc-800">
-                                    <div
+                                  <div className="flex items-center gap-2">
+                                    <span
                                       className={cn(
-                                        'h-full rounded-full',
-                                        idx === 0 ? 'bg-amber-500' : 'bg-indigo-500',
+                                        'flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-black tabular-nums',
+                                        idx === 0
+                                          ? 'bg-amber-400 text-amber-950'
+                                          : idx === 1
+                                            ? 'bg-zinc-300 text-zinc-800'
+                                            : idx === 2
+                                              ? 'bg-orange-200 text-orange-900'
+                                              : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-300',
                                       )}
-                                      style={{ width: `${width}%` }}
-                                    />
+                                    >
+                                      {op.rank || idx + 1}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-baseline justify-between gap-2">
+                                        <p className="truncate text-xs font-semibold text-foreground group-hover:text-indigo-700">
+                                          {op.operatorName}
+                                          <span className="ml-1.5 font-normal text-[10px] text-muted-foreground">
+                                            {op.qualityPercent}% qual
+                                            {op.rejectPercent > 0 ? ` · ${op.rejectPercent}% rej` : ''}
+                                            {op.downtimeMinutes > 0
+                                              ? ` · ${fmt(op.downtimeMinutes, 0)}m down`
+                                              : ''}
+                                            {op.kgUsable > 0 ? ` · ${fmt(op.kgUsable)} kg` : ''}
+                                          </span>
+                                        </p>
+                                        <p className="shrink-0 text-[11px] font-bold tabular-nums text-foreground">
+                                          {fmtDozenPcs(op.good)}
+                                        </p>
+                                      </div>
+                                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-zinc-200/80 dark:bg-zinc-800">
+                                        <div
+                                          className={cn(
+                                            'h-full rounded-full',
+                                            idx === 0 ? 'bg-amber-500' : 'bg-indigo-500',
+                                          )}
+                                          style={{ width: `${width}%` }}
+                                        />
+                                      </div>
+                                    </div>
                                   </div>
-                                  <p className="mt-1 text-[10px] text-muted-foreground">
-                                    {op.qualityPercent}% quality
-                                    {op.rejectPercent > 0 ? ` · ${op.rejectPercent}% reject` : ''}
-                                    {op.downtimeMinutes > 0
-                                      ? ` · ${fmt(op.downtimeMinutes, 0)} min down`
-                                      : ''}
-                                    {op.kgUsable > 0 ? ` · ${fmt(op.kgUsable)} kg processed` : ''}
-                                  </p>
-                                </div>
-                              </div>
-                            </Link>
-                          </li>
-                        )
-                      })}
-                    </ol>
-                  </Card>
+                                </Link>
+                              </li>
+                            )
+                          })}
+                        </ol>
+                      </Card>
+                    )}
+
+                    <OperatorsByMachineCard groups={byMachine} opQuery={opQuery} />
+                  </div>
                 )
               })()}
             </div>
 
             {/* Machine performance under KPI cards */}
-            <div className="space-y-3 pt-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-4 dark:border-zinc-800">
+            <div className="space-y-2 pt-0.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-3 dark:border-zinc-800">
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  <h2 className="text-sm font-semibold tracking-tight text-foreground">
                     Machine Performance
                   </h2>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground">
                     Output and reject rate · {d.range.label}
                   </p>
                 </div>
-                <Button variant="outline" size="sm" className="h-7 text-xs font-medium shrink-0" asChild>
-                  <Link to="/machines">All machines →</Link>
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-xl border border-zinc-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Output / hr</p>
-                  <p className="mt-0.5 text-lg font-bold tabular-nums text-foreground">
-                    {d.production.outputPerHour != null ? fmt(d.production.outputPerHour, 0) : '—'}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-zinc-200/80 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Reject</p>
-                  <p
-                    className={cn(
-                      'mt-0.5 text-lg font-bold tabular-nums',
-                      d.production.rejectPercent > 5 ? 'text-red-600' : 'text-foreground',
-                    )}
-                  >
-                    {d.production.rejectPercent}%
-                  </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+                    <span className="text-muted-foreground">
+                      Output/hr{' '}
+                      <strong className="tabular-nums text-foreground">
+                        {d.production.outputPerHour != null
+                          ? fmt(d.production.outputPerHour, 0)
+                          : '—'}
+                      </strong>
+                    </span>
+                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                    <span className="text-muted-foreground">
+                      Reject{' '}
+                      <strong
+                        className={cn(
+                          'tabular-nums',
+                          d.production.rejectPercent > 5 ? 'text-red-600' : 'text-foreground',
+                        )}
+                      >
+                        {d.production.rejectPercent}%
+                      </strong>
+                    </span>
+                  </div>
+                  <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-medium shrink-0" asChild>
+                    <Link to="/machines">All machines →</Link>
+                  </Button>
                 </div>
               </div>
 
@@ -1290,32 +1309,34 @@ export function DashboardPage() {
                 <Card className="!overflow-hidden !p-0">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-muted-foreground font-semibold">
+                      <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
                         <tr>
-                          <th className="py-2.5 px-3">Machine</th>
-                          <th className="py-2.5 px-3 text-right">Produced</th>
-                          <th className="py-2.5 px-3 text-right">Good</th>
-                          <th className="py-2.5 px-3 text-right">Reject %</th>
+                          <th className="py-2 px-3">Machine</th>
+                          <th className="py-2 px-3 text-right">Produced</th>
+                          <th className="py-2 px-3 text-right">Good</th>
+                          <th className="py-2 px-3 text-right">Reject</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                         {d.machines.map((m) => (
                           <tr key={m.machineId} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/60">
-                            <td className="py-2.5 px-3 font-semibold text-foreground">
-                              <div>{m.machineName}</div>
+                            <td className="py-2 px-3 font-semibold text-foreground">
+                              <span className="text-[13px]">{m.machineName}</span>
                               {(m.lastProduct || m.lastOperator) && (
-                                <div className="text-[10px] font-normal text-muted-foreground mt-0.5">
+                                <span className="ml-2 text-[11px] font-normal text-muted-foreground">
                                   {[m.lastProduct, m.lastOperator].filter(Boolean).join(' · ')}
-                                </div>
+                                </span>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono tabular-nums">{fmtDozenPcs(m.produced)}</td>
-                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-600">
+                            <td className="py-2 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                              {fmtDozenPcs(m.produced)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono text-xs tabular-nums text-emerald-600 whitespace-nowrap">
                               {fmtDozenPcs(m.good)}
                             </td>
                             <td
                               className={cn(
-                                'py-2.5 px-3 text-right font-mono tabular-nums',
+                                'py-2 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap',
                                 m.rejectPercent > 5 && 'text-red-600 font-semibold',
                               )}
                             >
@@ -1328,7 +1349,7 @@ export function DashboardPage() {
                   </div>
                 </Card>
               ) : (
-                <Card className="p-4 text-xs text-muted-foreground">
+                <Card className="p-3 text-xs text-muted-foreground">
                   No machine runs recorded for this period.
                 </Card>
               )}
