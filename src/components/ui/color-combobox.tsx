@@ -118,6 +118,8 @@ export function ColorCombobox({
       SILVER: 'bg-zinc-300 border border-zinc-400',
       GOLD: 'bg-amber-400',
       BLACK: 'bg-zinc-900',
+      VIJU: 'bg-stone-100 border border-stone-300',
+      AMASCO: 'bg-amber-300 border border-amber-400',
       MULTICOLOR:
         'bg-gradient-to-br from-red-400 via-green-400 to-blue-400',
       MIXED: 'bg-gradient-to-br from-zinc-300 to-zinc-600',

@@ -19,6 +19,8 @@ export const SORT_COLORS = [
   { code: 'SILVER', name: 'Silver' },
   { code: 'GOLD', name: 'Gold' },
   { code: 'BLACK', name: 'Black' },
+  { code: 'VIJU', name: 'Viju' },
+  { code: 'AMASCO', name: 'Amasco' },
   { code: 'MULTICOLOR', name: 'Multicolor' },
   { code: 'MIXED', name: 'Mixed / other' },
 ] as const

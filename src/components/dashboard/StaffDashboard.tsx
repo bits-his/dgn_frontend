@@ -50,6 +50,7 @@ import { useHideMoney } from '@/hooks/useHideMoney'
 import {
   dateRangeApiParams,
   dateRangeLabel,
+  dateRangeSearchString,
   type DateRangeState,
 } from '@/lib/dateRange'
 import { fmtDozenPcs } from '@/lib/units'
@@ -946,7 +947,8 @@ export function StaffDashboard() {
                     6,
                     Math.round((Number(op.score || 0) / leaderScore) * 100),
                   )
-                  const href = op.operatorId ? `/operators/${op.operatorId}` : '/operators'
+                  const opQuery = dateRangeSearchString(rangeState)
+                  const href = op.operatorId ? `/operators/${op.operatorId}?${opQuery}` : '/operators'
                   return (
                     <li key={`${op.operatorId || op.operatorName}-${idx}`}>
                       <Link

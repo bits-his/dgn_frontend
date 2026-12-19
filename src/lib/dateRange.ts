@@ -74,6 +74,18 @@ export function dateRangeApiParams(state: DateRangeState): {
   return { rangePreset: state.rangePreset || 'this_month' }
 }
 
+/** Query string for passing the current date range to detail pages (e.g. /operators/:id). */
+export function dateRangeSearchString(state: DateRangeState): string {
+  const params = new URLSearchParams()
+  const preset = state.rangePreset || 'this_month'
+  params.set('rangePreset', preset)
+  if (preset === 'custom' && state.from && state.to) {
+    params.set('from', state.from)
+    params.set('to', state.to)
+  }
+  return params.toString()
+}
+
 export function dateRangeLabel(
   state: DateRangeState,
   serverLabel?: string | null,

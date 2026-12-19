@@ -38,7 +38,7 @@ import { cn } from '@/lib/utils'
 import { StaffDashboard } from '@/components/dashboard/StaffDashboard'
 import { OutletDashboard } from '@/components/dashboard/OutletDashboard'
 import { isOutletScoped } from '@/lib/outlet'
-import { dateRangeApiParams, type DateRangeState } from '@/lib/dateRange'
+import { dateRangeApiParams, dateRangeSearchString, type DateRangeState } from '@/lib/dateRange'
 import { formatBusinessDate, formatDate } from '@/lib/dates'
 import { fmtDozenPcs } from '@/lib/units'
 
@@ -1189,7 +1189,8 @@ export function DashboardPage() {
                     <ol className="space-y-2.5">
                       {ranked.map((op, idx) => {
                         const width = Math.max(6, Math.round((Number(op.score || 0) / leaderScore) * 100))
-                        const href = op.operatorId ? `/operators/${op.operatorId}` : '/operators'
+                        const opQuery = dateRangeSearchString(rangeState)
+                        const href = op.operatorId ? `/operators/${op.operatorId}?${opQuery}` : '/operators'
                         return (
                           <li key={`${op.operatorId || op.operatorName}-${idx}`}>
                             <Link
