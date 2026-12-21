@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye, Pencil, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
@@ -83,6 +84,8 @@ function formatDate(raw?: string) {
 export function ScrapReceivingListPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const isAdmin = user?.roleCode === 'ADMIN'
   const [deleteError, setDeleteError] = useState('')
   const receiptsQuery = useQuery({
     queryKey: ['scrap-receipts'],
@@ -333,7 +336,11 @@ export function ScrapReceivingListPage() {
   return (
     <PageLayout
       title="Scrap Buying"
-      description="Every scrap purchase stays here after crushing, washing, or re-crushing"
+      description={
+        isAdmin
+          ? 'Every scrap purchase stays here after crushing, washing, or re-crushing'
+          : 'Your scrap purchases stay here after crushing, washing, or re-crushing'
+      }
       actions={
         <Button
           size="sm"

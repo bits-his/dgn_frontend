@@ -263,6 +263,7 @@ type Dashboard = {
     batchId: number
     batchNumber: string | null
     supplierName: string
+    boughtByName?: string | null
     inboundForm: string
     kg: number
     availableKg?: number
@@ -1565,7 +1566,7 @@ export function DashboardPage() {
                   </div>
                 </div>
 
-                <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                <div className="grid grid-cols-1 overflow-hidden rounded-md border-l border-t border-zinc-200 text-xs sm:grid-cols-2 lg:grid-cols-3 dark:border-zinc-700">
                   {(
                     [
                       {
@@ -1626,7 +1627,10 @@ export function DashboardPage() {
                       },
                     ] as const
                   ).map((row) => (
-                    <div key={row.boughtLabel} className="space-y-0.5 py-1 border-b border-zinc-100 dark:border-zinc-800 sm:border-0">
+                    <div
+                      key={row.boughtLabel}
+                      className="space-y-0.5 border-r border-b border-zinc-200 px-2.5 py-1.5 dark:border-zinc-700"
+                    >
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-muted-foreground">{row.boughtLabel}</span>
                         <span className="flex items-baseline gap-2 tabular-nums text-right">
@@ -1698,7 +1702,7 @@ export function DashboardPage() {
                   ).map((row) => (
                     <div
                       key={row.label}
-                      className="flex items-center justify-between gap-3 py-1 border-b border-zinc-100 dark:border-zinc-800 sm:border-0"
+                      className="flex items-center justify-between gap-3 border-r border-b border-zinc-200 px-2.5 py-1.5 dark:border-zinc-700"
                     >
                       <span className="text-muted-foreground">{row.label}</span>
                       <span
@@ -1724,26 +1728,27 @@ export function DashboardPage() {
                     Buys · {d.range.label}
                   </h4>
                   {(d.scrapPurchases || []).length === 0 ? (
-                    <p className="py-2 text-xs text-muted-foreground">
+                    <p className="rounded-md border border-zinc-200 px-3 py-2 text-xs text-muted-foreground dark:border-zinc-700">
                       No scrap buys in this period.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs border-collapse">
-                        <thead className="border-b border-zinc-200 dark:border-zinc-800 text-muted-foreground font-semibold">
+                    <div className="overflow-x-auto rounded-md border border-zinc-200 dark:border-zinc-700">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead className="bg-zinc-50 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900/80">
                           <tr>
-                            <th className="whitespace-nowrap py-2 pr-3">Buy</th>
-                            <th className="py-2 px-3 whitespace-nowrap">Bought as</th>
-                            <th className="py-2 px-3 text-right whitespace-nowrap">Bought</th>
-                            <th className="py-2 px-3 text-right whitespace-nowrap">Amount</th>
-                            <th className="py-2 px-3 text-right whitespace-nowrap">Available</th>
-                            <th className="py-2 px-3 text-right whitespace-nowrap">Waste</th>
-                            <th className="py-2 px-3 text-right whitespace-nowrap">2nd grade</th>
-                            <th className="py-2 px-3 text-right whitespace-nowrap">Crushed</th>
-                            <th className="py-2 pl-3 text-right whitespace-nowrap">Washed</th>
+                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Buy</th>
+                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Bought by</th>
+                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Bought as</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Bought</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Amount</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Available</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Waste</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">2nd grade</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Crushed</th>
+                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Washed</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        <tbody>
                           {(d.scrapPurchases || []).map((row) => {
                             const form = String(row.inboundForm || 'RAW').toUpperCase()
                             const boughtAs =
@@ -1752,9 +1757,11 @@ export function DashboardPage() {
                                 : form === 'CRUSHED'
                                   ? 'Crushed scrap'
                                   : 'Raw scrap'
+                            const cell =
+                              'whitespace-nowrap border border-zinc-200 align-middle dark:border-zinc-700'
                             return (
                               <tr key={row.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/60">
-                                <td className="whitespace-nowrap py-2 pr-3 align-middle">
+                                <td className={cell}>
                                   <div className="flex flex-col gap-0.5">
                                     <Link
                                       to={`/receiving/${row.id}`}
@@ -1771,28 +1778,31 @@ export function DashboardPage() {
                                     </span>
                                   </div>
                                 </td>
-                                <td className="py-2 px-3 align-middle font-medium text-zinc-800 dark:text-zinc-200 whitespace-nowrap">
+                                <td className={cn(cell, 'max-w-[10rem] truncate font-medium text-zinc-800 dark:text-zinc-200')} title={row.boughtByName || undefined}>
+                                  {row.boughtByName || '—'}
+                                </td>
+                                <td className={cn(cell, 'font-medium text-zinc-800 dark:text-zinc-200')}>
                                   {boughtAs}
                                 </td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
                                   {fmt(row.kg)} kg
                                 </td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums font-semibold')}>
                                   {money(row.cost ?? 0)}
                                 </td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400')}>
                                   {fmt(row.availableKg ?? 0)} kg
                                 </td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums text-rose-600 align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums text-rose-600')}>
                                   {fmt(row.wasteKg ?? 0)} kg
                                 </td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums text-amber-700 dark:text-amber-400 align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums text-amber-700 dark:text-amber-400')}>
                                   {fmt(row.secondGradeKg ?? 0)} kg
                                 </td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
                                   {fmt(row.crushedKg ?? 0)} kg
                                 </td>
-                                <td className="py-2 pl-3 text-right font-mono tabular-nums align-middle whitespace-nowrap">
+                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
                                   {fmt(row.washedKg ?? 0)} kg
                                 </td>
                               </tr>
