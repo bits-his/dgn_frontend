@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Search,
+  FileText,
   Gauge,
   Shield,
   ShieldCheck,
@@ -70,8 +71,8 @@ export function canAccessNavItem(
   item: NavItem,
 ): boolean {
   if (!user) return false
-  // Overview is the universal home dashboard for all roles and is always accessible
-  if (item.to === '/') return true
+  // Overview and personal Payment Requisition are accessible to all logged-in factory roles
+  if (item.to === '/' || item.to === '/requisitions') return true
   // Admin has full access to everything
   if (user.roleCode === 'ADMIN' || user.permissions?.includes('*')) return true
 
@@ -106,6 +107,19 @@ export function canAccessNavItem(
         return true
       }
       if (item.menuKey === 'bank_accounts' && hasPermission(user, 'float.give')) {
+        return true
+      }
+      if (
+        item.menuKey === 'payment_vouchers' &&
+        (hasPermission(user, 'pv.request') ||
+          hasPermission(user, 'pv.admin_approve') ||
+          hasPermission(user, 'pv.raise') ||
+          hasPermission(user, 'pv.manager_approve') ||
+          hasPermission(user, 'pv.pay') ||
+          hasPermission(user, 'float.spend') ||
+          hasPermission(user, 'float.give') ||
+          hasPermission(user, 'expense.approve'))
+      ) {
         return true
       }
       return false
@@ -159,6 +173,7 @@ const MENU_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   batches: Search,
   masters: Boxes,
   processing_money: Wallet,
+  payment_vouchers: Receipt,
   bank_accounts: Landmark,
   expenses: Receipt,
   attendance: ClipboardCheck,
@@ -186,15 +201,10 @@ function navItemsFor(slot: MenuPage['nav']): NavItem[] {
 
 const mainNavTop: NavItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/requisitions', label: 'Payment requisition', icon: FileText },
 ]
 
-const recyclingGroup: NavGroup = {
-  id: 'recycling',
-  label: 'Processing',
-  icon: Factory,
-  items: navItemsFor('processing'),
-}
-
+const processingNav = navItemsFor('processing')
 const recyclingNav = navItemsFor('processingMore')
 const productionNav = navItemsFor('production')
 const mainNavRest = navItemsFor('operations')
@@ -348,6 +358,21 @@ export function AppShell() {
   const openCount = alertSummary.data?.total ?? 0
   const criticalCount = alertSummary.data?.bySeverity.CRITICAL ?? 0
 
+  const pvSummary = useQuery({
+    queryKey: ['pv-summary'],
+    queryFn: async () => {
+      const { data } = await api.get('/payment-vouchers/summary')
+      return data.data as { myActionCount: number }
+    },
+    enabled: Boolean(user) && !isOutletScoped(user),
+    refetchInterval: 30_000,
+  })
+  const pvActionCount = pvSummary.data?.myActionCount ?? 0
+
+  const financeItems: NavItem[] = financeNav.map((item) =>
+    item.menuKey === 'payment_vouchers' ? { ...item, badge: pvActionCount } : item,
+  )
+
   const intelligenceItems: NavItem[] = intelligenceNav.map((item) =>
     item.menuKey === 'alerts' ? { ...item, badge: openCount } : item,
   )
@@ -393,23 +418,19 @@ export function AppShell() {
         ) : (
           <div className="space-y-1">
             <NavList items={mainNavTop} user={user} onNavigate={() => setMobileOpen(false)} />
-            <CollapsibleNavGroup
-              group={recyclingGroup}
-              user={user}
-              onNavigate={() => setMobileOpen(false)}
-            />
+            <NavList items={processingNav} user={user} onNavigate={() => setMobileOpen(false)} />
             <NavList items={recyclingNav} user={user} onNavigate={() => setMobileOpen(false)} />
             <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
             <NavList items={mainNavRest} user={user} onNavigate={() => setMobileOpen(false)} />
           </div>
         )}
 
-        {!isOutletScoped(user) && financeNav.some((i) => canAccessNavItem(user, i)) && (
+        {!isOutletScoped(user) && financeItems.some((i) => canAccessNavItem(user, i)) && (
           <div className="mt-4 pb-1">
             <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
               Money &amp; people
             </p>
-            <NavList items={financeNav} user={user} onNavigate={() => setMobileOpen(false)} />
+            <NavList items={financeItems} user={user} onNavigate={() => setMobileOpen(false)} />
           </div>
         )}
 

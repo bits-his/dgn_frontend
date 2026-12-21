@@ -37,6 +37,7 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'Operations', key: 'batches', label: 'Batches', to: '/batches', permission: 'batch.view', nav: 'operations' },
   { group: 'Operations', key: 'masters', label: 'Masters', to: '/masters', permission: 'masters.manage', nav: 'operations' },
   { group: 'Money & people', key: 'processing_money', label: 'Wallet', to: '/wallet', permission: 'float.spend', nav: 'finance' },
+  { group: 'Money & people', key: 'payment_vouchers', label: 'Payment vouchers', to: '/payment-vouchers', permission: 'pv.request', nav: 'finance' },
   { group: 'Money & people', key: 'bank_accounts', label: 'Bank accounts', to: '/bank-accounts', permission: 'float.give', nav: 'finance' },
   { group: 'Money & people', key: 'expenses', label: 'Expenses', to: '/expenses', permission: 'expense.view', nav: 'finance' },
   { group: 'Money & people', key: 'attendance', label: 'Attendance', to: '/attendance', permission: 'labour.view', nav: 'finance' },
@@ -206,6 +207,7 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
   OUTLET_SELLER: ['distributors'],
   FINANCE_OFFICER: [
     'expenses',
+    'payment_vouchers',
     'processing_money',
     'bank_accounts',
     'attendance',
@@ -236,6 +238,7 @@ export const MENU_KEY_ALIASES: Record<string, string[]> = {
   recrushing: ['crushing'],
   distributors: ['sales'],
   processing_money: [],
+  payment_vouchers: ['processing_money', 'expenses', 'receiving'],
 }
 
 export function userHasMenuKey(keys: string[] | undefined, menuKey: string | undefined) {
