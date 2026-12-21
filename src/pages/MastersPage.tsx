@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import CustomTable1 from '@/components/CustomTable1'
+import { PvApprovalSetupCard } from '@/components/masters/PvApprovalSetupCard'
 import { formatDateTime } from '@/lib/dates'
 import { MATERIAL_CATEGORIES } from '@/lib/materials'
 
@@ -43,9 +44,9 @@ type MasterItem = {
   isActive?: boolean
 }
 
-type TabKey = 'materials' | 'shifts'
+type TabKey = 'materials' | 'shifts' | 'approvals'
 
-const TABS: Array<{ key: TabKey; label: string; singular: string; path: string; extraLabel: string }> = [
+const TABS: Array<{ key: 'materials' | 'shifts'; label: string; singular: string; path: string; extraLabel: string }> = [
   { key: 'materials', label: 'Materials', singular: 'Material', path: '/masters/materials', extraLabel: 'Category' },
   { key: 'shifts', label: 'Shifts', singular: 'Shift', path: '/masters/shifts', extraLabel: 'Shift Timing' },
 ]
@@ -88,16 +89,18 @@ export function MastersPage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  const active = TABS.find((t) => t.key === tab)!
+  const active = TABS.find((t) => t.key === tab) || TABS[0]
 
   const rows = useQuery({
     queryKey: ['masters', tab],
+    enabled: tab !== 'approvals',
     queryFn: async () => (await api.get(active.path)).data.data as MasterItem[],
   })
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const payloads: Record<TabKey, Record<string, unknown>> = {
+      if (tab === 'approvals') return
+      const payloads: Record<'materials' | 'shifts', Record<string, unknown>> = {
         materials: {
           code,
           name,
@@ -223,24 +226,26 @@ export function MastersPage() {
   return (
     <PageLayout
       title="Masters"
-      description="Configuration · Manage materials and shifts"
+      description="Configuration · Manage materials, shifts, and payment approvals"
       actions={
-        <Button
-          size="sm"
-          className="h-8 px-3 text-xs font-semibold gap-1.5 whitespace-nowrap inline-flex items-center"
-          onClick={() => {
-            setCode('')
-            setName('')
-            setReorderLevel('')
-            setStartTime('07:00')
-            setEndTime('15:00')
-            setError('')
-            setIsAddOpen(true)
-          }}
-        >
-          <Plus className="size-3.5 shrink-0" />
-          <span>Add {active.singular}</span>
-        </Button>
+        tab !== 'approvals' ? (
+          <Button
+            size="sm"
+            className="h-8 px-3 text-xs font-semibold gap-1.5 whitespace-nowrap inline-flex items-center"
+            onClick={() => {
+              setCode('')
+              setName('')
+              setReorderLevel('')
+              setStartTime('07:00')
+              setEndTime('15:00')
+              setError('')
+              setIsAddOpen(true)
+            }}
+          >
+            <Plus className="size-3.5 shrink-0" />
+            <span>Add {active.singular}</span>
+          </Button>
+        ) : undefined
       }
     >
       <div className="space-y-4">
@@ -281,7 +286,7 @@ export function MastersPage() {
           }}
           className="w-full space-y-4"
         >
-          <TabsList className="w-full grid grid-cols-2 h-auto p-1 bg-zinc-100/90 rounded-xl gap-1">
+          <TabsList className="w-full grid grid-cols-3 h-auto p-1 bg-zinc-100/90 rounded-xl gap-1">
             {TABS.map((t) => (
               <TabsTrigger
                 key={t.key}
@@ -291,6 +296,12 @@ export function MastersPage() {
                 {t.label}
               </TabsTrigger>
             ))}
+            <TabsTrigger
+              value="approvals"
+              className="text-xs font-semibold py-2 px-3 rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all text-center"
+            >
+              Payment Approvals
+            </TabsTrigger>
           </TabsList>
 
           {TABS.map((t) => (
@@ -303,6 +314,9 @@ export function MastersPage() {
               />
             </TabsContent>
           ))}
+          <TabsContent value="approvals" className="mt-0">
+            <PvApprovalSetupCard />
+          </TabsContent>
         </Tabs>
       </div>
 

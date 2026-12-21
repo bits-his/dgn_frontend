@@ -88,7 +88,7 @@ export function Select({ value, onValueChange, children, className }: SelectProp
 
   return (
     <SelectContext.Provider value={{ value, onValueChange, open, setOpen, labels, registerLabel, triggerRef }}>
-      <div ref={containerRef} className={cn("relative text-left w-full", className)}>
+      <div ref={containerRef} className={cn("relative text-left", className)}>
         {children}
       </div>
     </SelectContext.Provider>

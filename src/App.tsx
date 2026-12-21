@@ -59,6 +59,8 @@ import { ShopCustomersPage } from '@/pages/ShopCustomersPage'
 import { SalesMarginPage } from '@/pages/SalesMarginPage'
 import { ProductPricingPage } from '@/pages/ProductPricingPage'
 import { ProcessingMoneyPage } from '@/pages/ProcessingMoneyPage'
+import { PaymentRequisitionsPage } from '@/pages/PaymentRequisitionsPage'
+import { PaymentVouchersPage } from '@/pages/PaymentVouchersPage'
 import { BankAccountsPage } from '@/pages/BankAccountsPage'
 import { ExpensesPage } from '@/pages/ExpensesPage'
 import { LabourPage } from '@/pages/LabourPage'
@@ -176,6 +178,8 @@ function App() {
                 <Route path="/batches" element={<BatchesPage />} />
                 <Route path="/batches/:batchNumber" element={<BatchDetailPage />} />
                 <Route path="/expenses" element={<ExpensesPage />} />
+                <Route path="/requisitions" element={<PaymentRequisitionsPage />} />
+                <Route path="/payment-vouchers" element={<PaymentVouchersPage />} />
                 <Route path="/wallet/:userId" element={<ProcessingMoneyPage />} />
                 <Route path="/wallet" element={<ProcessingMoneyPage />} />
                 <Route path="/processing-money/:userId" element={<ProcessingMoneyPage />} />
