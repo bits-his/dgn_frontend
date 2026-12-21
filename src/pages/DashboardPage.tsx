@@ -277,6 +277,13 @@ type Dashboard = {
     businessDate?: string | null
     receivedAt: string
   }>
+  scrapBuyerTotals?: Array<{
+    userId: number | null
+    name: string
+    buys: number
+    kg: number
+    cost: number
+  }>
   productionOutput?: Array<{
     id: number
     batchId: number
@@ -1721,6 +1728,62 @@ export function DashboardPage() {
                       </span>
                     </div>
                   ))}
+                </div>
+
+                <div className="space-y-1.5 pt-1 border-t border-zinc-100 dark:border-zinc-800">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Total scrap bought by user · {d.range.label}
+                  </h4>
+                  {(d.scrapBuyerTotals || []).length === 0 ? (
+                    <p className="rounded-md border border-zinc-200 px-3 py-2 text-xs text-muted-foreground dark:border-zinc-700">
+                      No scrap buys in this period.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-md border border-zinc-200 dark:border-zinc-700">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead className="bg-zinc-50 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900/80">
+                          <tr>
+                            <th className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 dark:border-zinc-700">Bought by</th>
+                            <th className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right dark:border-zinc-700">Buys</th>
+                            <th className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right dark:border-zinc-700">Total kg</th>
+                            <th className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right dark:border-zinc-700">Total amount</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(d.scrapBuyerTotals || []).map((row) => (
+                            <tr key={`${row.userId ?? 'x'}-${row.name}`}>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 font-medium text-zinc-800 dark:border-zinc-700 dark:text-zinc-200">
+                                {row.name}
+                              </td>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums dark:border-zinc-700">
+                                {row.buys}
+                              </td>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums font-semibold dark:border-zinc-700">
+                                {fmt(row.kg)} kg
+                              </td>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums font-semibold dark:border-zinc-700">
+                                {money(row.cost)}
+                              </td>
+                            </tr>
+                          ))}
+                          {(d.scrapBuyerTotals || []).length > 1 ? (
+                            <tr className="bg-zinc-50/80 dark:bg-zinc-900/50">
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 font-bold dark:border-zinc-700">Total</td>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums font-bold dark:border-zinc-700">
+                                {(d.scrapBuyerTotals || []).reduce((sum, row) => sum + Number(row.buys || 0), 0)}
+                              </td>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums font-bold dark:border-zinc-700">
+                                {fmt((d.scrapBuyerTotals || []).reduce((sum, row) => sum + Number(row.kg || 0), 0))} kg
+                              </td>
+                              <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums font-bold dark:border-zinc-700">
+                                {money((d.scrapBuyerTotals || []).reduce((sum, row) => sum + Number(row.cost || 0), 0))}
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5 pt-1 border-t border-zinc-100 dark:border-zinc-800">
