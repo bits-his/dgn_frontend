@@ -78,10 +78,9 @@ export function ProcessStageListPage() {
             cell: ({ row }: { row: { original: InputBatch } }) => {
               const colorItems = row.original.colorItems
               if (colorItems && colorItems.length > 0) {
-                // Washing inputs carry server-computed qtyAvailable per colour
-                // (still washable) — show that, not the original crushed kg.
+                // Inputs carry server-computed qtyAvailable per colour.
                 const colourKg = (c: (typeof colorItems)[number]) =>
-                  c.qtyAvailable != null ? Number(c.qtyAvailable) : c.qtyCrushed
+                  Number(c.qtyAvailable ?? 0)
                 const fullTooltip = colorItems
                   .map((c) => `${colorName(c.color)}: ${colourKg(c)}kg`)
                   .join(' · ')

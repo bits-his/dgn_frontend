@@ -1,12 +1,10 @@
-import { useEffect, useState, type ComponentType } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useState, type ComponentType } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Boxes,
   Calculator,
-  ChevronDown,
-  Factory,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -57,13 +55,6 @@ export type NavItem = {
   permission?: string
   badge?: number
   menuKey?: string
-}
-
-export type NavGroup = {
-  id: string
-  label: string
-  icon: ComponentType<{ className?: string }>
-  items: NavItem[]
 }
 
 export function canAccessNavItem(
@@ -271,68 +262,6 @@ function NavList({
           </NavLink>
         )
       })}
-    </div>
-  )
-}
-
-function CollapsibleNavGroup({
-  group,
-  user,
-  onNavigate,
-}: {
-  group: NavGroup
-  user: ReturnType<typeof useAuthStore.getState>['user']
-  onNavigate?: () => void
-}) {
-  const location = useLocation()
-  const visibleItems = group.items
-    .map((item) => resolveNavItem(item, user))
-    .filter((item) => canAccessNavItem(user, item))
-  const childActive = visibleItems.some(
-    (item) =>
-      location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
-  )
-  const [open, setOpen] = useState(true)
-
-  useEffect(() => {
-    if (childActive) setOpen(true)
-  }, [childActive])
-
-  if (!visibleItems.length) return null
-
-  const Icon = group.icon
-
-  return (
-    <div className="space-y-1">
-      <button
-        type="button"
-        className={cn(
-          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-          childActive
-            ? 'bg-[var(--bg-sidebar-hover)] text-white'
-            : 'text-zinc-300 hover:bg-[var(--bg-sidebar-hover)] hover:text-white',
-        )}
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span
-          className={cn(
-            'flex size-8 items-center justify-center rounded-lg',
-            childActive ? 'bg-[var(--accent)] text-[#1a1205]' : 'bg-white/5 text-zinc-300',
-          )}
-        >
-          <Icon className="size-4" />
-        </span>
-        <span className="flex-1 text-left">{group.label}</span>
-        <ChevronDown
-          className={cn('size-4 text-zinc-500 transition-transform', open && 'rotate-180')}
-        />
-      </button>
-      {open && (
-        <div className="ml-3 border-l border-white/10 pl-2">
-          <NavList items={visibleItems} user={user} onNavigate={onNavigate} nested />
-        </div>
-      )}
     </div>
   )
 }

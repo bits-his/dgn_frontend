@@ -308,7 +308,7 @@ export function AdminDecisionDialog({
                   <p className="mt-0.5 whitespace-pre-wrap text-zinc-800">{row.description}</p>
                 </div>
               ) : null}
-              {(row.items && row.items.length > 0 ? row.items : []).length > 0 ? (
+              {(row.items?.length ?? 0) > 0 ? (
                 <div className="overflow-x-auto rounded-md border border-zinc-200 bg-white">
                   <table className="w-full min-w-[28rem] text-left text-[11px]">
                     <thead className="border-b border-zinc-200 bg-zinc-50 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
@@ -318,7 +318,7 @@ export function AdminDecisionDialog({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
-                      {row.items.map((item, index) => (
+                      {(row.items ?? []).map((item, index) => (
                         <tr key={item.id ?? index}>
                           <td className="px-2 py-1.5 font-medium text-zinc-900">
                             {item.category

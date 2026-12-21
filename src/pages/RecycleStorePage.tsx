@@ -40,9 +40,14 @@ type BatchItem = {
   batchNumber: string
   batchType: string
   qtyRemaining: number | string
+  availableKg?: number | string | null
   sortColor?: string | null
   colorItems?: BatchColorItem[]
   material?: { name?: string | null } | null
+}
+
+function batchAvailable(batch?: BatchItem | null) {
+  return Number(batch?.availableKg ?? batch?.qtyRemaining ?? 0)
 }
 
 function colorName(code?: string | null) {
@@ -85,7 +90,7 @@ export function RecycleStorePage() {
 
   const recycleBatches = recycleStoreQuery.data || []
   const totalRecycleKg = useMemo(
-    () => recycleBatches.reduce((sum, b) => sum + Number(b.qtyRemaining || 0), 0),
+    () => recycleBatches.reduce((sum, b) => sum + batchAvailable(b), 0),
     [recycleBatches],
   )
 
@@ -110,13 +115,13 @@ export function RecycleStorePage() {
 
   const openTransferModal = (batch: BatchItem) => {
     setTransferBatch(batch)
-    setTransferQty(String(Number(batch.qtyRemaining || 0)))
+    setTransferQty(String(batchAvailable(batch)))
     setTransferError('')
   }
 
   const openWriteOffModal = (batch: BatchItem) => {
     setWriteOffBatch(batch)
-    setWriteOffQty(String(Number(batch.qtyRemaining || 0)))
+    setWriteOffQty(String(batchAvailable(batch)))
     setWriteOffConfirm(false)
     setWriteOffError('')
   }
@@ -132,7 +137,7 @@ export function RecycleStorePage() {
   const reviewWriteOff = (e: FormEvent) => {
     e.preventDefault()
     if (!writeOffBatch) return
-    const available = Number(writeOffBatch.qtyRemaining || 0)
+    const available = batchAvailable(writeOffBatch)
     const qty = Number(writeOffQty)
     if (!(qty > 0)) {
       setWriteOffError('Enter how many kg to write off.')
@@ -190,7 +195,7 @@ export function RecycleStorePage() {
   const handleTransfer = async (e: FormEvent) => {
     e.preventDefault()
     if (!transferBatch) return
-    const available = Number(transferBatch.qtyRemaining || 0)
+    const available = batchAvailable(transferBatch)
     const qty = Number(transferQty)
     if (!(qty > 0)) {
       setTransferError('Enter how many kg to transfer.')
@@ -275,7 +280,7 @@ export function RecycleStorePage() {
         header: 'Available',
         cell: ({ row }) => (
           <span className="font-bold tabular-nums text-emerald-700 text-xs">
-            {fmt(Number(row.original.qtyRemaining || 0), 1)} kg
+            {fmt(batchAvailable(row.original), 1)} kg
           </span>
         ),
       },
@@ -311,9 +316,9 @@ export function RecycleStorePage() {
   )
 
   const availableOnModal = transferBatch
-    ? Number(transferBatch.qtyRemaining || 0)
+    ? batchAvailable(transferBatch)
     : 0
-  const writeOffAvailable = writeOffBatch ? Number(writeOffBatch.qtyRemaining || 0) : 0
+  const writeOffAvailable = writeOffBatch ? batchAvailable(writeOffBatch) : 0
   const writeOffQtyNum = Number(writeOffQty) || 0
   const writeOffRemaining = Math.max(0, writeOffAvailable - writeOffQtyNum)
 

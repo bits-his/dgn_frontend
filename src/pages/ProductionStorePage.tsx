@@ -47,6 +47,7 @@ type BatchColorItem = {
   qtyCrushed?: number | string
   qtyWashed?: number | string
   qtyDried?: number | string
+  qtyAvailable?: number | string | null
   notes?: string | null
 }
 
@@ -56,6 +57,7 @@ type BatchItem = {
   batchType: string
   status: string
   qtyRemaining: number | string
+  availableKg?: number | string | null
   qtyIn?: number | string
   qtyOut?: number | string
   uom: string
@@ -255,14 +257,14 @@ export function ProductionStorePage() {
   // Purchased additives (masterbatch / virgin / pigment)
   const colorBatches = useMemo(() => {
     return storeBatches.filter(
-      (b) => isAdditiveBatch(b) && Number(b.qtyRemaining || 0) > 0.0001
+      (b) => isAdditiveBatch(b) && Number(b.availableKg ?? b.qtyRemaining ?? 0) > 0.0001
     )
   }, [storeBatches])
 
   // Recycled/process lots (exclude purchased additives from main store table metrics)
   const rawMaterialBatches = useMemo(() => {
     return storeBatches.filter(
-      (b) => !isAdditiveBatch(b) && Number(b.qtyRemaining || 0) > 0.0001
+      (b) => !isAdditiveBatch(b) && Number(b.availableKg ?? b.qtyRemaining ?? 0) > 0.0001
     )
   }, [storeBatches])
 
@@ -289,7 +291,7 @@ export function ProductionStorePage() {
     for (const b of rawMaterialBatches) {
       if (b.colorItems && b.colorItems.length > 0) {
         const positiveItems = b.colorItems.filter(
-          (c) => Number(c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0) > 0.0001
+          (c) => Number(c.qtyAvailable ?? 0) > 0.0001
         )
         for (const c of positiveItems) {
           const label = colorName(c.color)
@@ -304,7 +306,7 @@ export function ProductionStorePage() {
             }),
             color: c.color,
             colorItemId: c.id,
-            qtyRemaining: Number(c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0),
+            qtyRemaining: Number(c.qtyAvailable ?? 0),
             uom: b.uom || 'kg',
             receivedDate: b.businessDate || b.createdAt || b.updatedAt,
             fromDamage:
@@ -317,7 +319,7 @@ export function ProductionStorePage() {
         }
         continue
       }
-      if (Number(b.qtyRemaining || 0) > 0.0001) {
+      if (Number(b.availableKg ?? b.qtyRemaining ?? 0) > 0.0001) {
         const label = colorName(b.sortColor) || b.sortColor || 'Natural'
         lines.push({
           key: `${b.batchNumber}-base`,
@@ -329,7 +331,7 @@ export function ProductionStorePage() {
             materialName: b.material?.name,
           }),
           color: b.sortColor || 'Natural',
-          qtyRemaining: Number(b.qtyRemaining || 0),
+          qtyRemaining: Number(b.availableKg ?? b.qtyRemaining ?? 0),
           uom: b.uom || 'kg',
           receivedDate: b.businessDate || b.createdAt || b.updatedAt,
           fromDamage:
@@ -342,7 +344,7 @@ export function ProductionStorePage() {
     }
 
     for (const b of colorBatches) {
-      if (Number(b.qtyRemaining || 0) > 0.0001) {
+      if (Number(b.availableKg ?? b.qtyRemaining ?? 0) > 0.0001) {
         const kind = additiveKindOf(b)
         const name = additiveDisplayName(b)
         const kindLabel =
@@ -354,7 +356,7 @@ export function ProductionStorePage() {
           batchType: b.batchType,
           materialName: kindLabel,
           color: b.sortColor || name,
-          qtyRemaining: Number(b.qtyRemaining || 0),
+          qtyRemaining: Number(b.availableKg ?? b.qtyRemaining ?? 0),
           uom: b.uom || 'kg',
           receivedDate: b.businessDate || b.createdAt || b.updatedAt,
           batchItem: b,
@@ -393,7 +395,7 @@ export function ProductionStorePage() {
   )
 
   const totalColorStockKg = useMemo(
-    () => colorBatches.reduce((acc, b) => acc + Number(b.qtyRemaining || 0), 0),
+    () => colorBatches.reduce((acc, b) => acc + Number(b.availableKg ?? b.qtyRemaining ?? 0), 0),
     [colorBatches]
   )
 

@@ -185,7 +185,7 @@ export type InputBatch = {
   batchNumber: string
   batchType: string
   qtyRemaining: number | string
-  /** Server-computed washable kg (washing inputs) — single source of truth. */
+  /** Server-computed kg the save path will accept. */
   availableKg?: number | string | null
   qtyIn?: number | string
   uom: string
@@ -204,7 +204,7 @@ export type InputBatch = {
     batchId?: number
     color: string
     qtyCrushed: number
-    /** Server-computed kg still washable for this colour (washing inputs). */
+    /** Server-computed kg still available for this colour. */
     qtyAvailable?: number | string | null
     qtyWashed?: number | null
     qtyWashWaste?: number | null
@@ -476,15 +476,14 @@ export function ProcessStageForm({
           batchType: b.batchType,
           materialName: b.material?.name,
         })
-      const available =
-        isWashing && b.availableKg != null ? b.availableKg : b.qtyRemaining
+      const available = b.availableKg != null ? b.availableKg : b.qtyRemaining
       return {
         value: b.batchNumber,
         label: `${dateStr ? `${dateStr} · ` : ''}${b.batchNumber} - ${colorName(b.sortColor)} (${qtyLabel(available, b.uom)})`,
         sublabel: kind,
       }
     })
-  }, [inputs.data, isWashing])
+  }, [inputs.data])
 
   const { register, handleSubmit, watch, setValue, formState, reset } = useForm<FormValues>({
     defaultValues: emptyForm(activeBatch || ''),
@@ -520,31 +519,9 @@ export function ProcessStageForm({
     if (selected.colorItems && selected.colorItems.length > 0) {
       const lines = selected.colorItems
         .map((item) => {
-          const crushed = Number(item.qtyCrushed || 0)
-          const alreadyWashed = Number(item.qtyWashed || 0)
-          const alreadyWashWaste = Number(item.qtyWashWaste || 0)
-          const alreadyDried = Number(item.qtyDried || 0)
-          const alreadyDryWaste = Number(item.qtyDryWaste || 0)
-          // Washing: still available to wash. Re-crushing: still available from washed.
-          const washRemaining = Math.max(
-            0,
-            +(crushed - alreadyWashed - alreadyWashWaste).toFixed(3),
-          )
-          const recrushRemaining = Math.max(
-            0,
-            +(alreadyWashed - alreadyDried - alreadyDryWaste).toFixed(3),
-          )
-          const qtyIn = isWashing
-            ? // Server-computed balance from the inputs endpoint (same number
-              // save validation uses); local maths only as a fallback.
-              item.qtyAvailable != null
-              ? Number(item.qtyAvailable)
-              : washRemaining
-            : isRecrushing
-              ? recrushRemaining
-              : isDrying
-                ? Number(item.qtyWashed ?? item.qtyCrushed ?? 0)
-                : Number(item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0)
+          // The inputs endpoint is the only balance source. The page shows
+          // qtyAvailable as-is so save validation cannot disagree.
+          const qtyIn = Number(item.qtyAvailable ?? 0)
           return {
             id: item.id,
             batchNumber: selected.batchNumber,
@@ -562,11 +539,7 @@ export function ProcessStageForm({
           id: undefined,
           batchNumber: selected.batchNumber,
           color: selected.sortColor || null,
-          qtyIn: Number(
-            isWashing && selected.availableKg != null
-              ? selected.availableKg
-              : selected.qtyRemaining || 0,
-          ),
+          qtyIn: Number(selected.availableKg ?? selected.qtyRemaining ?? 0),
           qtyUsable: '',
           qtyWaste: '',
         },
@@ -594,10 +567,11 @@ export function ProcessStageForm({
   useEffect(() => {
     if (selected && activeBatch) {
       setValue('inputBatchNumber', selected.batchNumber)
-      setValue('qtyInput', String(selected.qtyRemaining))
+      const shownKg = selected.availableKg != null ? selected.availableKg : selected.qtyRemaining
+      setValue('qtyInput', String(shownKg))
       // Crushing (non-split) may start from remaining; multi-lot stages leave measured empty.
       if (isCrushing && !isMultiLotStage) {
-        setValue('qtyUsable', String(selected.qtyRemaining))
+        setValue('qtyUsable', String(shownKg))
       } else if (showsMeasuredOut && !isMultiLotStage) {
         setValue('qtyUsable', '')
       }
@@ -685,7 +659,8 @@ export function ProcessStageForm({
   // Partial stages: colours with usable this run, OR (washing) waste booked.
   const lotMissingUsable = isPartialLotStage
     ? !lotLines.some((line) => Number(line.qtyUsable || 0) > 0) &&
-      !(isWashing && stageOptionalWaste > 0.001)
+      !(isWashing && stageOptionalWaste > 0.001) &&
+      !(isWashing && secondGradeKg > 0.001)
     : lotLines.some((line) => !(Number(line.qtyUsable || 0) > 0))
 
   const qtyInput = isMultiLotStage ? lotTotalIn : Number(watch('qtyInput') || 0)
@@ -1180,7 +1155,7 @@ export function ProcessStageForm({
                 batchType: selected.batchType,
                 materialName: selected.material?.name,
               })
-            } · ${qtyLabel(selected.qtyRemaining, selected.uom)} in queue`
+            } · ${qtyLabel(selected.availableKg ?? selected.qtyRemaining, selected.uom)} in queue`
           : `Select an input batch waiting for ${meta.title.toLowerCase()} to fill the run details.`
       }
       back={true}
