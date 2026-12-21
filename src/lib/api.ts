@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { queryClient } from '@/lib/queryClient'
 
 // In dev, use the page hostname so phones on the LAN can reach the API
 // (localhost on a phone points at the phone itself, not your machine).
@@ -42,6 +43,7 @@ api.interceptors.response.use(
       if (window.location.pathname.startsWith('/v/')) {
         return Promise.reject(error)
       }
+      queryClient.clear()
       localStorage.removeItem('dgn_token')
       localStorage.removeItem('dgn_user')
       if (!window.location.pathname.includes('/login')) {

@@ -25,6 +25,7 @@ type PvSetup = {
   defaultBankAccountLabel: string | null
 }
 type PvOptionsResponse = {
+  firstApprovers?: UserOpt[]
   admins: UserOpt[]
   accountants: UserOpt[]
   managers: UserOpt[]
@@ -33,11 +34,21 @@ type PvOptionsResponse = {
   setup: PvSetup
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  ADMIN: 'Admin',
+  FACTORY_MANAGER: 'Manager',
+  MANAGEMENT: 'Management',
+  CEO: 'CEO',
+  FINANCE_OFFICER: 'Accountant',
+}
+
+function roleLabel(code: string) {
+  return ROLE_LABEL[code] || code.replace(/_/g, ' ')
+}
+
 export function PvApprovalSetupCard() {
   const qc = useQueryClient()
   const [adminApproverId, setAdminApproverId] = useState('')
-  const [accountantUserId, setAccountantUserId] = useState('')
-  const [managerApproverId, setManagerApproverId] = useState('')
   const [defaultBankAccountId, setDefaultBankAccountId] = useState('')
   const [savedMsg, setSavedMsg] = useState('')
   const [errMsg, setErrMsg] = useState('')
@@ -48,14 +59,14 @@ export function PvApprovalSetupCard() {
       const { data } = await api.get('/payment-vouchers/options')
       return data.data as PvOptionsResponse
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
 
   useEffect(() => {
     const s = query.data?.setup
     if (!s) return
     setAdminApproverId(s.adminApproverId ? String(s.adminApproverId) : '')
-    setAccountantUserId(s.accountantUserId ? String(s.accountantUserId) : '')
-    setManagerApproverId(s.managerApproverId ? String(s.managerApproverId) : '')
     setDefaultBankAccountId(s.defaultBankAccountId ? String(s.defaultBankAccountId) : '')
   }, [query.data?.setup])
 
@@ -63,8 +74,8 @@ export function PvApprovalSetupCard() {
     mutationFn: async () => {
       const { data } = await api.put('/payment-vouchers/setup', {
         adminApproverId: adminApproverId ? Number(adminApproverId) : null,
-        accountantUserId: accountantUserId ? Number(accountantUserId) : null,
-        managerApproverId: managerApproverId ? Number(managerApproverId) : null,
+        accountantUserId: null,
+        managerApproverId: null,
         defaultBankAccountId: defaultBankAccountId ? Number(defaultBankAccountId) : null,
       })
       return data
@@ -82,43 +93,41 @@ export function PvApprovalSetupCard() {
   })
 
   const opts = query.data
+  const firstApprovers = opts?.firstApprovers?.length ? opts.firstApprovers : opts?.managers || []
   const allUsers = opts?.staff || []
-  const nameOf = (idStr: string) =>
-    allUsers.find((u) => String(u.id) === idStr)?.name || 'Not assigned'
+  const nameOf = (idStr: string, fallback: string) =>
+    allUsers.find((u) => String(u.id) === idStr)?.name || fallback
 
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-4 shadow-xs">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-1.5">
-            <ShieldCheck className="size-4 text-emerald-600" />
-            Payment Requisition &amp; PV Approval Chain
-          </h3>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            Configure who approves Payment Requisitions, who raises Payment Vouchers (PV), who gives
-            final Manager approval, and which bank account is pre-selected.
-          </p>
-        </div>
+    <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs">
+      <div>
+        <h3 className="flex items-center gap-1.5 text-sm font-bold text-zinc-900">
+          <ShieldCheck className="size-4 text-emerald-600" />
+          Payment approval setup
+        </h3>
+        <p className="mt-0.5 text-xs text-zinc-500">
+          First approval can be any Manager, or one named Manager. Raising and paying a voucher is
+          for the Accountant role. Admin approval is for the Admin role.
+        </p>
       </div>
 
-      {/* Visual workflow preview */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] text-zinc-700">
-        <span className="font-semibold text-zinc-900">Staff Requisition</span>
+        <span className="font-semibold text-zinc-900">Staff requisition</span>
         <ArrowRight className="size-3 text-zinc-400" />
-        <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 font-semibold text-amber-900">
-          1. Admin: {nameOf(adminApproverId)}
+        <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-900">
+          1. Manager: {nameOf(adminApproverId, 'Any manager')}
         </span>
         <ArrowRight className="size-3 text-zinc-400" />
-        <span className="rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 font-semibold text-sky-900">
-          2. Accountant (PV): {nameOf(accountantUserId)}
+        <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-semibold text-sky-900">
+          2. Accountant
         </span>
         <ArrowRight className="size-3 text-zinc-400" />
-        <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 font-semibold text-indigo-900">
-          3. Manager: {nameOf(managerApproverId)}
+        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-900">
+          3. Admin
         </span>
         <ArrowRight className="size-3 text-zinc-400" />
-        <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-semibold text-emerald-900">
-          4. Pay → Wallet
+        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-900">
+          4. Pay to wallet
         </span>
       </div>
 
@@ -134,94 +143,62 @@ export function PvApprovalSetupCard() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <Label className="text-xs font-semibold text-zinc-700">
-            1st Approver — Requisition Admin
-          </Label>
-          <p className="text-[11px] text-zinc-500 mb-1">
-            Approves or rejects Payment Requisitions raised by staff.
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-amber-100 bg-amber-50/40 p-3">
+          <Label className="text-xs font-semibold text-zinc-800">1. Manager — first approval</Label>
+          <p className="mb-2 mt-1 text-[11px] text-zinc-500">
+            Users with the Manager role approve or reject payment requisitions. They will see these
+            requests under Needs my action.
           </p>
           <Select
-            value={adminApproverId || 'none'}
-            onValueChange={(v) => setAdminApproverId(v === 'none' ? '' : v)}
+            value={adminApproverId || 'any'}
+            onValueChange={(v) => setAdminApproverId(v === 'any' ? '' : v)}
           >
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue placeholder="Select Admin approver" />
+            <SelectTrigger className="h-9 bg-white text-xs">
+              <SelectValue placeholder="Any manager" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">Not assigned</SelectItem>
-              {(opts?.admins?.length ? opts.admins : allUsers).map((u) => (
+              <SelectItem value="any">Any manager (role-based)</SelectItem>
+              {firstApprovers.map((u) => (
                 <SelectItem key={u.id} value={String(u.id)}>
-                  {u.name} ({u.roleCode})
+                  {u.name} · {roleLabel(u.roleCode)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          {firstApprovers.filter((u) => u.roleCode === 'FACTORY_MANAGER').length === 0 ? (
+            <p className="mt-2 text-[11px] text-amber-800">
+              No Manager role user yet. Set a staff member’s role to Manager so they can approve.
+            </p>
+          ) : null}
         </div>
 
-        <div>
-          <Label className="text-xs font-semibold text-zinc-700">
-            Accountant — Raises PV &amp; Processes Payment
-          </Label>
-          <p className="text-[11px] text-zinc-500 mb-1">
-            Raises PV from approved requisitions and credits wallets after Manager approval.
+        <div className="rounded-lg border border-sky-100 bg-sky-50/40 p-3">
+          <Label className="text-xs font-semibold text-zinc-800">2. Accountant — raise PV and pay</Label>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            After manager approval, every Accountant sees the request and can raise the payment
+            voucher. The accountant marks it paid into the wallet.
           </p>
-          <Select
-            value={accountantUserId || 'none'}
-            onValueChange={(v) => setAccountantUserId(v === 'none' ? '' : v)}
-          >
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue placeholder="Any Accountant / Finance Officer" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Any Accountant (role-based)</SelectItem>
-              {(opts?.accountants?.length ? opts.accountants : allUsers).map((u) => (
-                <SelectItem key={u.id} value={String(u.id)}>
-                  {u.name} ({u.roleCode})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
 
-        <div>
-          <Label className="text-xs font-semibold text-zinc-700">
-            2nd Approver — Manager (Final PV Approval)
-          </Label>
-          <p className="text-[11px] text-zinc-500 mb-1">
-            Approves raised PVs before the Accountant is notified to pay.
+        <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-3">
+          <Label className="text-xs font-semibold text-zinc-800">3. Admin — payment voucher approval</Label>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            After the voucher is raised, every user with the Admin role sees it and can approve it.
+            There is no named admin approver.
           </p>
-          <Select
-            value={managerApproverId || 'none'}
-            onValueChange={(v) => setManagerApproverId(v === 'none' ? '' : v)}
-          >
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue placeholder="Select Manager approver" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not assigned</SelectItem>
-              {(opts?.managers?.length ? opts.managers : allUsers).map((u) => (
-                <SelectItem key={u.id} value={String(u.id)}>
-                  {u.name} ({u.roleCode})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
 
-        <div>
-          <Label className="text-xs font-semibold text-zinc-700">
-            Default Bank / Cash Account (optional)
-          </Label>
-          <p className="text-[11px] text-zinc-500 mb-1">
-            Pre-selected when the Accountant raises a PV.
+        <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3">
+          <Label className="text-xs font-semibold text-zinc-800">Default bank / cash account</Label>
+          <p className="mb-2 mt-1 text-[11px] text-zinc-500">
+            Pre-selected when accounts raises a payment voucher.
           </p>
           <Select
             value={defaultBankAccountId || 'none'}
             onValueChange={(v) => setDefaultBankAccountId(v === 'none' ? '' : v)}
           >
-            <SelectTrigger className="h-9 text-xs">
+            <SelectTrigger className="h-9 bg-white text-xs">
               <SelectValue placeholder="No default account" />
             </SelectTrigger>
             <SelectContent>
@@ -236,14 +213,9 @@ export function PvApprovalSetupCard() {
         </div>
       </div>
 
-      <div className="flex justify-end pt-2 border-t border-zinc-100">
-        <Button
-          type="button"
-          size="sm"
-          disabled={save.isPending || query.isLoading}
-          onClick={() => save.mutate()}
-        >
-          {save.isPending ? 'Saving…' : 'Save Approval Setup'}
+      <div className="flex justify-end border-t border-zinc-100 pt-3">
+        <Button type="button" size="sm" disabled={save.isPending || query.isLoading} onClick={() => save.mutate()}>
+          {save.isPending ? 'Saving…' : 'Save approval setup'}
         </Button>
       </div>
     </div>

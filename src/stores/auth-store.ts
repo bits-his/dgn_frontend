@@ -7,6 +7,7 @@ import {
   storeSession,
 } from '@/lib/auth'
 import { api } from '@/lib/api'
+import { queryClient } from '@/lib/queryClient'
 
 type AuthState = {
   user: AuthUser | null
@@ -30,10 +31,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   login: async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password })
+    queryClient.clear()
     storeSession(data.token, data.user)
     set({ user: data.user, token: data.token })
   },
   logout: () => {
+    queryClient.clear()
     clearSession()
     set({ user: null, token: null })
   },

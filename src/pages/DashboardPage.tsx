@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -263,6 +263,7 @@ type Dashboard = {
     batchId: number
     batchNumber: string | null
     supplierName: string
+    boughtById?: number | null
     boughtByName?: string | null
     inboundForm: string
     kg: number
@@ -436,6 +437,10 @@ export function DashboardPage() {
   const [activeKpiModal, setActiveKpiModal] = useState<
     'raw_material' | 'production' | 'finished_goods' | 'sales' | 'shops' | null
   >(null)
+  const [selectedScrapBuyer, setSelectedScrapBuyer] = useState<{
+    userId: number | null
+    name: string
+  } | null>(null)
   const [expandedShopTransferId, setExpandedShopTransferId] = useState<number | null>(null)
 
   const dash = useQuery({
@@ -635,8 +640,16 @@ export function DashboardPage() {
                 <div
                   role="button"
                   tabIndex={0}
-                  onClick={() => setActiveKpiModal('raw_material')}
-                  onKeyDown={(e) => e.key === 'Enter' && setActiveKpiModal('raw_material')}
+                  onClick={() => {
+                    setSelectedScrapBuyer(null)
+                    setActiveKpiModal('raw_material')
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      setSelectedScrapBuyer(null)
+                      setActiveKpiModal('raw_material')
+                    }
+                  }}
                   className="cursor-pointer rounded-xl border border-zinc-200/80 bg-gradient-to-b from-white to-zinc-50/60 p-3 shadow-xs transition-all hover:border-emerald-500 hover:shadow-md dark:border-zinc-800 dark:from-zinc-900 dark:to-zinc-950 group select-none"
                 >
                   <div className="flex items-center justify-between gap-1">
@@ -1524,7 +1537,15 @@ export function DashboardPage() {
         )}
 
         {/* Full Details Modal for the 4 Top KPI Cards */}
-        <Dialog open={!!activeKpiModal} onOpenChange={(open) => !open && setActiveKpiModal(null)}>
+        <Dialog
+          open={!!activeKpiModal}
+          onOpenChange={(open) => {
+            if (!open) {
+              setActiveKpiModal(null)
+              setSelectedScrapBuyer(null)
+            }
+          }}
+        >
           <DialogContent className="max-h-[94vh] w-[min(98vw,96rem)] !max-w-[96rem] overflow-y-auto p-4 sm:p-6 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-full max-sm:!max-w-none max-sm:rounded-none max-sm:pt-[max(1.25rem,env(safe-area-inset-top))] max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] [&_table_th]:px-2.5 [&_table_th]:py-1.5 [&_table_td]:px-2.5 [&_table_td]:py-1.5">
             {activeKpiModal === 'raw_material' && d && (
               <div className="space-y-4">
@@ -1750,10 +1771,44 @@ export function DashboardPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {(d.scrapBuyerTotals || []).map((row) => (
-                            <tr key={`${row.userId ?? 'x'}-${row.name}`}>
+                          {(d.scrapBuyerTotals || []).map((row) => {
+                            const selected = Boolean(
+                              selectedScrapBuyer &&
+                              ((row.userId != null && selectedScrapBuyer.userId === row.userId) ||
+                                (row.userId == null && selectedScrapBuyer.name === row.name)),
+                            )
+                            const buyerPurchases = selected
+                              ? (d.scrapPurchases || []).filter((purchase) => {
+                                  if (row.userId != null && purchase.boughtById != null) {
+                                    return Number(purchase.boughtById) === Number(row.userId)
+                                  }
+                                  return (purchase.boughtByName || 'Unknown') === row.name
+                                })
+                              : []
+                            return (
+                            <Fragment key={`${row.userId ?? 'x'}-${row.name}`}>
+                            <tr
+                              className={cn(
+                                'cursor-pointer hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30',
+                                selected && 'bg-emerald-50 dark:bg-emerald-950/40',
+                              )}
+                              aria-expanded={selected}
+                              onClick={() =>
+                                setSelectedScrapBuyer(
+                                  selected ? null : { userId: row.userId, name: row.name },
+                                )
+                              }
+                            >
                               <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 font-medium text-zinc-800 dark:border-zinc-700 dark:text-zinc-200">
-                                {row.name}
+                                <span className="inline-flex items-center gap-1">
+                                  <ChevronDown
+                                    className={cn(
+                                      'h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform',
+                                      selected ? 'rotate-0' : '-rotate-90',
+                                    )}
+                                  />
+                                  {row.name}
+                                </span>
                               </td>
                               <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 text-right font-mono tabular-nums dark:border-zinc-700">
                                 {row.buys}
@@ -1765,7 +1820,104 @@ export function DashboardPage() {
                                 {money(row.cost)}
                               </td>
                             </tr>
-                          ))}
+                            {selected ? (
+                              <tr className="bg-emerald-50/40 dark:bg-emerald-950/20">
+                                <td colSpan={4} className="border border-zinc-200 p-2 dark:border-zinc-700">
+                                  {buyerPurchases.length === 0 ? (
+                                    <p className="px-1 py-1 text-xs text-muted-foreground">
+                                      No scrap buys for {row.name} in this period.
+                                    </p>
+                                  ) : (
+                                    <div className="overflow-x-auto rounded-md border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950">
+                                      <table className="w-full border-collapse text-left text-xs">
+                                        <thead className="bg-zinc-50 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900/80">
+                                          <tr>
+                                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Buy</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Bought by</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Bought as</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Bought</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Amount</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Available</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Waste</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">2nd grade</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Crushed</th>
+                                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Washed</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {buyerPurchases.map((purchase) => {
+                                            const form = String(purchase.inboundForm || 'RAW').toUpperCase()
+                                            const boughtAs =
+                                              form === 'RECYCLED'
+                                                ? 'Recycled'
+                                                : form === 'CRUSHED'
+                                                  ? 'Crushed scrap'
+                                                  : 'Raw scrap'
+                                            const cell =
+                                              'whitespace-nowrap border border-zinc-200 align-middle dark:border-zinc-700'
+                                            return (
+                                              <tr key={purchase.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/60">
+                                                <td className={cell}>
+                                                  <div className="flex flex-col gap-0.5">
+                                                    <Link
+                                                      to={`/receiving/${purchase.id}`}
+                                                      onClick={(event) => {
+                                                        event.stopPropagation()
+                                                        setActiveKpiModal(null)
+                                                        setSelectedScrapBuyer(null)
+                                                      }}
+                                                      className="font-mono text-[11px] font-semibold text-foreground hover:underline hover:text-[var(--accent-strong)]"
+                                                      title={[purchase.supplierName, boughtAs].filter(Boolean).join(' · ')}
+                                                    >
+                                                      {purchase.batchNumber || `REC-${purchase.id}`}
+                                                    </Link>
+                                                    <span className="text-[10px] text-muted-foreground tabular-nums">
+                                                      {purchase.businessDate
+                                                        ? formatBusinessDate(purchase.businessDate)
+                                                        : formatDate(purchase.receivedAt)}
+                                                    </span>
+                                                  </div>
+                                                </td>
+                                                <td className={cn(cell, 'max-w-[10rem] truncate font-medium text-zinc-800 dark:text-zinc-200')} title={purchase.boughtByName || undefined}>
+                                                  {purchase.boughtByName || '—'}
+                                                </td>
+                                                <td className={cn(cell, 'font-medium text-zinc-800 dark:text-zinc-200')}>
+                                                  {boughtAs}
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
+                                                  {fmt(purchase.kg)} kg
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums font-semibold')}>
+                                                  {money(purchase.cost ?? 0)}
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400')}>
+                                                  {fmt(purchase.availableKg ?? 0)} kg
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums text-rose-600')}>
+                                                  {fmt(purchase.wasteKg ?? 0)} kg
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums text-amber-700 dark:text-amber-400')}>
+                                                  {fmt(purchase.secondGradeKg ?? 0)} kg
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
+                                                  {fmt(purchase.crushedKg ?? 0)} kg
+                                                </td>
+                                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
+                                                  {fmt(purchase.washedKg ?? 0)} kg
+                                                </td>
+                                              </tr>
+                                            )
+                                          })}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            ) : null}
+                            </Fragment>
+                            )
+                          })}
                           {(d.scrapBuyerTotals || []).length > 1 ? (
                             <tr className="bg-zinc-50/80 dark:bg-zinc-900/50">
                               <td className="whitespace-nowrap border border-zinc-200 px-1.5 py-1 font-bold dark:border-zinc-700">Total</td>
@@ -1780,97 +1932,6 @@ export function DashboardPage() {
                               </td>
                             </tr>
                           ) : null}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 pt-1 border-t border-zinc-100 dark:border-zinc-800">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Buys · {d.range.label}
-                  </h4>
-                  {(d.scrapPurchases || []).length === 0 ? (
-                    <p className="rounded-md border border-zinc-200 px-3 py-2 text-xs text-muted-foreground dark:border-zinc-700">
-                      No scrap buys in this period.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto rounded-md border border-zinc-200 dark:border-zinc-700">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead className="bg-zinc-50 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900/80">
-                          <tr>
-                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Buy</th>
-                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Bought by</th>
-                            <th className="whitespace-nowrap border border-zinc-200 dark:border-zinc-700">Bought as</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Bought</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Amount</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Available</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Waste</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">2nd grade</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Crushed</th>
-                            <th className="whitespace-nowrap border border-zinc-200 text-right dark:border-zinc-700">Washed</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(d.scrapPurchases || []).map((row) => {
-                            const form = String(row.inboundForm || 'RAW').toUpperCase()
-                            const boughtAs =
-                              form === 'RECYCLED'
-                                ? 'Recycled'
-                                : form === 'CRUSHED'
-                                  ? 'Crushed scrap'
-                                  : 'Raw scrap'
-                            const cell =
-                              'whitespace-nowrap border border-zinc-200 align-middle dark:border-zinc-700'
-                            return (
-                              <tr key={row.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/60">
-                                <td className={cell}>
-                                  <div className="flex flex-col gap-0.5">
-                                    <Link
-                                      to={`/receiving/${row.id}`}
-                                      onClick={() => setActiveKpiModal(null)}
-                                      className="font-mono text-[11px] font-semibold text-foreground hover:underline hover:text-[var(--accent-strong)]"
-                                      title={[row.supplierName, boughtAs].filter(Boolean).join(' · ')}
-                                    >
-                                      {row.batchNumber || `REC-${row.id}`}
-                                    </Link>
-                                    <span className="text-[10px] text-muted-foreground tabular-nums">
-                                      {row.businessDate
-                                        ? formatBusinessDate(row.businessDate)
-                                        : formatDate(row.receivedAt)}
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className={cn(cell, 'max-w-[10rem] truncate font-medium text-zinc-800 dark:text-zinc-200')} title={row.boughtByName || undefined}>
-                                  {row.boughtByName || '—'}
-                                </td>
-                                <td className={cn(cell, 'font-medium text-zinc-800 dark:text-zinc-200')}>
-                                  {boughtAs}
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
-                                  {fmt(row.kg)} kg
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums font-semibold')}>
-                                  {money(row.cost ?? 0)}
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400')}>
-                                  {fmt(row.availableKg ?? 0)} kg
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums text-rose-600')}>
-                                  {fmt(row.wasteKg ?? 0)} kg
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums text-amber-700 dark:text-amber-400')}>
-                                  {fmt(row.secondGradeKg ?? 0)} kg
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
-                                  {fmt(row.crushedKg ?? 0)} kg
-                                </td>
-                                <td className={cn(cell, 'text-right font-mono tabular-nums')}>
-                                  {fmt(row.washedKg ?? 0)} kg
-                                </td>
-                              </tr>
-                            )
-                          })}
                         </tbody>
                       </table>
                     </div>

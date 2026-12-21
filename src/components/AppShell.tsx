@@ -359,15 +359,28 @@ export function AppShell() {
   const criticalCount = alertSummary.data?.bySeverity.CRITICAL ?? 0
 
   const pvSummary = useQuery({
-    queryKey: ['pv-summary'],
+    queryKey: ['pv-summary', user?.id],
     queryFn: async () => {
       const { data } = await api.get('/payment-vouchers/summary')
-      return data.data as { myActionCount: number }
+      return data.data as {
+        myActionCount: number
+        requisitionActionCount?: number
+        voucherActionCount?: number
+      }
     },
     enabled: Boolean(user) && !isOutletScoped(user),
-    refetchInterval: 30_000,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
   })
-  const pvActionCount = pvSummary.data?.myActionCount ?? 0
+  const requisitionActionCount = pvSummary.data?.requisitionActionCount ?? 0
+  const pvActionCount = pvSummary.data?.voucherActionCount ?? pvSummary.data?.myActionCount ?? 0
+
+  const topItems: NavItem[] = mainNavTop.map((item) =>
+    item.to === '/requisitions' ? { ...item, badge: requisitionActionCount } : item,
+  )
 
   const financeItems: NavItem[] = financeNav.map((item) =>
     item.menuKey === 'payment_vouchers' ? { ...item, badge: pvActionCount } : item,
@@ -417,7 +430,7 @@ export function AppShell() {
           />
         ) : (
           <div className="space-y-1">
-            <NavList items={mainNavTop} user={user} onNavigate={() => setMobileOpen(false)} />
+            <NavList items={topItems} user={user} onNavigate={() => setMobileOpen(false)} />
             <NavList items={processingNav} user={user} onNavigate={() => setMobileOpen(false)} />
             <NavList items={recyclingNav} user={user} onNavigate={() => setMobileOpen(false)} />
             <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
