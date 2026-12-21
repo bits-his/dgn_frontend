@@ -44,20 +44,9 @@ type ScrapReceiptRow = {
     status: string
     qtyRemaining: number | string
     businessDate?: string | null
-    createdById?: number | null
   } | null
   supplier?: { id: number; name: string; code?: string } | null
   material?: { id: number; name: string; code?: string } | null
-  boughtById?: number | null
-  boughtByName?: string | null
-}
-
-type BuyerTotal = {
-  key: string
-  name: string
-  buys: number
-  kg: number
-  cost: number
 }
 
 function receiptCost(row: ScrapReceiptRow) {
@@ -71,33 +60,6 @@ function receiptCost(row: ScrapReceiptRow) {
         Number(row.netBagCost || 0) +
         Number(row.sortingCost || 0) +
         Number(row.otherCost || 0),
-  )
-}
-
-function formatKg(n: number) {
-  return `${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 3 })} kg`
-}
-
-function formatMoney(n: number) {
-  return `₦${Number(n || 0).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
-}
-
-function buyerTotalsFromRows(rows: ScrapReceiptRow[]): BuyerTotal[] {
-  const byKey = new Map<string, BuyerTotal>()
-  for (const row of rows) {
-    const name = row.boughtByName || 'Unknown'
-    const key = row.boughtById != null ? `u:${row.boughtById}` : `n:${name}`
-    const current = byKey.get(key) || { key, name, buys: 0, kg: 0, cost: 0 }
-    current.buys += 1
-    current.kg += Number(row.netWeight || 0)
-    current.cost += receiptCost(row)
-    byKey.set(key, current)
-  }
-  return Array.from(byKey.values()).sort(
-    (a, b) => b.kg - a.kg || a.name.localeCompare(b.name),
   )
 }
 
@@ -148,10 +110,6 @@ export function ScrapReceivingListPage() {
   })
 
   const rows = receiptsQuery.data || []
-  const buyerTotals = useMemo(() => buyerTotalsFromRows(rows), [rows])
-  const grandKg = buyerTotals.reduce((sum, row) => sum + row.kg, 0)
-  const grandCost = buyerTotals.reduce((sum, row) => sum + row.cost, 0)
-  const grandBuys = buyerTotals.reduce((sum, row) => sum + row.buys, 0)
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
@@ -208,16 +166,6 @@ export function ScrapReceivingListPage() {
             </div>
           )
         },
-      },
-      {
-        id: 'boughtBy',
-        header: 'Bought by',
-        accessorFn: (row) => row.boughtByName || '',
-        cell: ({ row }) => (
-          <span className="text-xs font-semibold text-foreground">
-            {row.original.boughtByName || '—'}
-          </span>
-        ),
       },
       {
         id: 'condition',
@@ -402,59 +350,6 @@ export function ScrapReceivingListPage() {
           <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             {deleteError}
           </p>
-        ) : null}
-
-        {rows.length > 0 ? (
-          <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                  {isAdmin ? 'Total scrap bought by user' : 'Your total scrap bought'}
-                </p>
-                <p className="mt-0.5 text-xs text-zinc-500">
-                  {grandBuys} {grandBuys === 1 ? 'buy' : 'buys'} · {formatKg(grandKg)} · {formatMoney(grandCost)}
-                </p>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="bg-zinc-50 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:bg-zinc-900/80">
-                  <tr>
-                    <th className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">Bought by</th>
-                    <th className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 text-right dark:border-zinc-800">Buys</th>
-                    <th className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 text-right dark:border-zinc-800">Total kg</th>
-                    <th className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 text-right dark:border-zinc-800">Total amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {buyerTotals.map((row) => (
-                    <tr key={row.key}>
-                      <td className="border-b border-zinc-100 px-3 py-2 font-medium text-foreground dark:border-zinc-800">
-                        {row.name}
-                      </td>
-                      <td className="border-b border-zinc-100 px-3 py-2 text-right tabular-nums dark:border-zinc-800">
-                        {row.buys}
-                      </td>
-                      <td className="border-b border-zinc-100 px-3 py-2 text-right font-semibold tabular-nums dark:border-zinc-800">
-                        {formatKg(row.kg)}
-                      </td>
-                      <td className="border-b border-zinc-100 px-3 py-2 text-right font-semibold tabular-nums dark:border-zinc-800">
-                        {formatMoney(row.cost)}
-                      </td>
-                    </tr>
-                  ))}
-                  {isAdmin && buyerTotals.length > 1 ? (
-                    <tr className="bg-zinc-50/80 dark:bg-zinc-900/50">
-                      <td className="px-3 py-2 font-bold text-foreground">Total</td>
-                      <td className="px-3 py-2 text-right font-bold tabular-nums">{grandBuys}</td>
-                      <td className="px-3 py-2 text-right font-bold tabular-nums">{formatKg(grandKg)}</td>
-                      <td className="px-3 py-2 text-right font-bold tabular-nums">{formatMoney(grandCost)}</td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          </div>
         ) : null}
 
         {/* Table */}
