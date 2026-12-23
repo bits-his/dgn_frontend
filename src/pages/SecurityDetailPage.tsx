@@ -5,6 +5,7 @@ import { PageLayout } from '@/components/PageLayout'
 import { Card } from '@/components/ui'
 import { PhotoGallery } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
+import type { PhotoMeta } from '@/lib/photoLocation'
 import { formatDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
@@ -16,6 +17,7 @@ type SecurityDetail = {
   vehicle: string | null
   notes: string | null
   photoUrls: string[]
+  photoMeta?: PhotoMeta[]
   recordedAt: string
   recordedByName: string | null
 }
@@ -118,7 +120,7 @@ export function SecurityDetailPage() {
               Attached at the gate
             </p>
             <div className="mt-3">
-              <PhotoGallery photos={photos} size="lg" />
+              <PhotoGallery photos={photos} meta={row.photoMeta} size="lg" />
             </div>
           </Card>
         )}

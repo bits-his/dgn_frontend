@@ -14,6 +14,7 @@ import { ColorCombobox } from '@/components/ui/color-combobox'
 import { ProcessingWalletPayBox } from '@/components/ProcessingWalletPayBox'
 import { MaintenancePhotoPicker } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
+import { hasCoords, metaFor, parsePhotoMeta, type PhotoMeta } from '@/lib/photoLocation'
 
 type MasterItem = { id: number; name: string; code?: string }
 type ColorLine = { color: string; qtyKg: number }
@@ -58,6 +59,8 @@ export function ScrapReceivingPage() {
   const [editBatchNumber, setEditBatchNumber] = useState<string | null>(null)
   const [payFromProcessingWallet, setPayFromProcessingWallet] = useState(true)
   const [photos, setPhotos] = useState<string[]>([])
+  const [photoMeta, setPhotoMeta] = useState<PhotoMeta[]>([])
+  const [initialPhotos, setInitialPhotos] = useState<string[]>([])
 
   const suppliers = useQuery({
     queryKey: ['suppliers'],
@@ -90,6 +93,7 @@ export function ScrapReceivingPage() {
         lockReason?: string | null
         colorLines?: { id?: number; color: string; qtyKg: number }[]
         photoUrls?: string[] | string | null
+        photoMeta?: PhotoMeta[] | string | null
       }
     },
   })
@@ -133,6 +137,8 @@ export function ScrapReceivingPage() {
       setColorLines(r.colorLines.map((l) => ({ color: l.color, qtyKg: Number(l.qtyKg || 0) })))
     }
     setPhotos(parsePhotoUrls(r.photoUrls))
+    setInitialPhotos(parsePhotoUrls(r.photoUrls))
+    setPhotoMeta(parsePhotoMeta(r.photoMeta))
     setIsCostBreakdownOpen(true)
   }, [receiptQuery.data, isEdit, reset])
 
@@ -235,6 +241,26 @@ export function ScrapReceivingPage() {
       return
     }
 
+    // GPS is mandatory on scrap buying photos (legacy photos on edit are exempt).
+    if (!isEdit && !photos.length) {
+      setServerErrors([
+        { label: 'Photos', message: 'Take at least one photo — GPS location is required for scrap buying.' },
+      ])
+      return
+    }
+    const missingGps = photos.filter(
+      (u) => !initialPhotos.includes(u) && !hasCoords(metaFor(photoMeta, u)),
+    )
+    if (missingGps.length) {
+      setServerErrors([
+        {
+          label: 'Photos',
+          message: `${missingGps.length} photo(s) have no GPS location. Remove and retake them with location turned on.`,
+        },
+      ])
+      return
+    }
+
     try {
       if (isEdit && editId) {
         await api.patch(`/receiving/scrap/${editId}`, {
@@ -251,6 +277,7 @@ export function ScrapReceivingPage() {
           otherCost: Number(values.otherCost || 0),
           notes: values.notes || null,
           photoUrls: photos,
+          photoMeta,
         })
         await queryClient.invalidateQueries({ queryKey: ['scrap-receipts'] })
         await queryClient.invalidateQueries({ queryKey: ['scrap-receipt', editId] })
@@ -281,6 +308,7 @@ export function ScrapReceivingPage() {
         otherCost: Number(values.otherCost || 0),
         notes: values.notes || null,
         photoUrls: photos,
+        photoMeta,
         confirmUnusualNet,
         payFromProcessingWallet,
       })
@@ -737,6 +765,10 @@ export function ScrapReceivingPage() {
             label="Photos (scale ticket, load, truck)"
             photos={photos}
             onChange={setPhotos}
+            meta={photoMeta}
+            onMetaChange={setPhotoMeta}
+            requireGps
+            required
             variant="phone"
             kind="scrap"
           />

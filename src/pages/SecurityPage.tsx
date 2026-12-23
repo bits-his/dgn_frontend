@@ -8,7 +8,9 @@ import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
 import { DateRangePreset } from '@/components/DateRangePreset'
-import { mediaUrl, parsePhotoUrls } from '@/lib/maintenanceForm'
+import { parsePhotoUrls } from '@/lib/maintenanceForm'
+import { PhotoGallery } from '@/components/MaintenanceLogExtras'
+import type { PhotoMeta } from '@/lib/photoLocation'
 import { formatDateTime } from '@/lib/dates'
 import {
   dateRangeApiParams,
@@ -24,6 +26,7 @@ type SecurityRow = {
   vehicle: string | null
   notes: string | null
   photoUrls: string[]
+  photoMeta?: PhotoMeta[]
   recordedAt: string
   recordedByName: string | null
 }
@@ -106,27 +109,13 @@ export function SecurityPage() {
         accessorKey: 'description',
         cell: ({ row }) => {
           const r = row.original
-          const thumbs = parsePhotoUrls(r.photoUrls).slice(0, 3)
+          const all = parsePhotoUrls(r.photoUrls)
           return (
             <div>
               <p className="text-sm font-semibold text-zinc-900">{r.description}</p>
-              {thumbs.length > 0 && (
-                <div className="mt-1.5 flex items-center gap-1">
-                  {thumbs.map((src, i) => (
-                    <a
-                      key={`${src.slice(0, 20)}-${i}`}
-                      href={mediaUrl(src)}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <img
-                        src={mediaUrl(src)}
-                        alt=""
-                        className="size-10 rounded-md border border-zinc-200 object-cover"
-                      />
-                    </a>
-                  ))}
+              {all.length > 0 && (
+                <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
+                  <PhotoGallery photos={all} meta={r.photoMeta} size="sm" maxThumbs={3} />
                 </div>
               )}
             </div>

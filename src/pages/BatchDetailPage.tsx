@@ -11,6 +11,7 @@ import { formatBusinessDate, formatDateTime } from '@/lib/dates'
 import { ChevronDown, ChevronUp, Pencil, Wrench } from 'lucide-react'
 import { PhotoGallery } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
+import type { PhotoMeta } from '@/lib/photoLocation'
 
 function money(n: number | null | undefined) {
   if (n == null || !Number.isFinite(Number(n))) return '—'
@@ -214,6 +215,7 @@ export function BatchDetailPage() {
             lockReason?: string | null
             supplier?: { name: string }
             photoUrls?: string[] | string | null
+            photoMeta?: PhotoMeta[] | string | null
           }
           processRuns?: ProcessRunRow[]
           productionRun?: {
@@ -335,6 +337,7 @@ export function BatchDetailPage() {
             lockReason?: string | null
             supplier?: { name: string }
             photoUrls?: string[] | string | null
+            photoMeta?: PhotoMeta[] | string | null
           }
           siblingBatches?: Array<{
             id: number
@@ -1008,7 +1011,7 @@ export function BatchDetailPage() {
                 {receipt?.supplier?.name ? ` · ${receipt.supplier.name}` : ''}
               </p>
               <div className="mt-3">
-                <PhotoGallery photos={receiptPhotos} size="lg" />
+                <PhotoGallery photos={receiptPhotos} meta={receipt?.photoMeta} size="lg" />
               </div>
             </Card>
           )}

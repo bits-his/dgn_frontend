@@ -44,6 +44,7 @@ import { formatDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { fmtDozenPcs } from '@/lib/units'
 import { MaintenanceCostAndDowntime, MaintenancePhotoPicker, MaintenanceViewDialog } from '@/components/MaintenanceLogExtras'
+import { parsePhotoMeta, type PhotoMeta } from "@/lib/photoLocation"
 import {
   downtimeToMinutes,
   minutesToDowntime,
@@ -87,6 +88,7 @@ type MaintenanceRecord = {
   endedAt?: string | null
   notes?: string | null
   photoUrls?: string[] | string | null
+  photoMeta?: PhotoMeta[] | string | null
   createdAt?: string
   machine?: {
     id: number
@@ -283,6 +285,7 @@ export function MachinePerformancePage() {
   const [maintDownUnit, setMaintDownUnit] = useState<DowntimeUnit>('hours')
   const [maintDownValue, setMaintDownValue] = useState('0')
   const [maintPhotos, setMaintPhotos] = useState<string[]>([])
+  const [maintPhotoMeta, setMaintPhotoMeta] = useState<PhotoMeta[]>([])
   const [maintParts, setMaintParts] = useState('')
   const [maintNotes, setMaintNotes] = useState('')
   const [maintDate, setMaintDate] = useState('')
@@ -456,6 +459,7 @@ export function MachinePerformancePage() {
         cost: maintCost ? Number(maintCost) : 0,
         downtimeMinutes,
         photoUrls: maintPhotos,
+        photoMeta: maintPhotoMeta,
         partsReplaced: maintParts.trim() || null,
         notes: maintNotes.trim() || null,
         startedAt: new Date(fromLocal).toISOString(),
@@ -577,6 +581,7 @@ export function MachinePerformancePage() {
     setMaintDownUnit('hours')
     setMaintDownValue('0')
     setMaintPhotos([])
+    setMaintPhotoMeta([])
     setMaintParts('')
     setMaintNotes('')
     const now = new Date()
@@ -600,6 +605,7 @@ export function MachinePerformancePage() {
     setMaintDownUnit(down.unit)
     setMaintDownValue(down.value)
     setMaintPhotos(parsePhotoUrls(rec.photoUrls))
+    setMaintPhotoMeta(parsePhotoMeta(rec.photoMeta))
     setMaintParts(rec.partsReplaced || '')
     setMaintNotes(rec.notes || '')
     const startRaw = rec.startedAt || rec.performedDate
@@ -1722,6 +1728,8 @@ export function MachinePerformancePage() {
               <MaintenancePhotoPicker
                 photos={maintPhotos}
                 onChange={setMaintPhotos}
+                meta={maintPhotoMeta}
+                onMetaChange={setMaintPhotoMeta}
                 variant="phone"
                 label="Photos"
                 kind="maintenance"

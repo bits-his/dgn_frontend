@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ErrorBanner } from '@/components/ui'
 import { MaintenancePhotoPicker } from '@/components/MaintenanceLogExtras'
+import type { PhotoMeta } from '@/lib/photoLocation'
 import { formatApiErrors, type ErrorItem } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +53,7 @@ export function SecurityFormPage() {
   const [vehicle, setVehicle] = useState('')
   const [notes, setNotes] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
+  const [photoMeta, setPhotoMeta] = useState<PhotoMeta[]>([])
   const [errors, setErrors] = useState<ErrorItem[]>([])
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -73,6 +75,7 @@ export function SecurityFormPage() {
         vehicle: vehicle.trim() || undefined,
         notes: notes.trim() || undefined,
         photoUrls: photos,
+        photoMeta,
       })
       setSaved(true)
       await queryClient.invalidateQueries({ queryKey: ['security-logs'] })
@@ -187,6 +190,8 @@ export function SecurityFormPage() {
             label="Photo of the goods"
             photos={photos}
             onChange={setPhotos}
+            meta={photoMeta}
+            onMetaChange={setPhotoMeta}
             variant="phone"
             required
             kind="security"

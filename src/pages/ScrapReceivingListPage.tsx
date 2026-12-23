@@ -9,7 +9,9 @@ import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { parsePhotoUrls, mediaUrl } from '@/lib/maintenanceForm'
+import { parsePhotoUrls } from '@/lib/maintenanceForm'
+import { PhotoGallery } from '@/components/MaintenanceLogExtras'
+import type { PhotoMeta } from '@/lib/photoLocation'
 import { boughtAsLabel, boughtAsBadgeClass } from '@/lib/materialLabels'
 
 type ScrapReceiptRow = {
@@ -37,6 +39,7 @@ type ScrapReceiptRow = {
   vehicleInfo?: string | null
   transporterName?: string | null
   photoUrls?: string[] | string | null
+  photoMeta?: PhotoMeta[] | string | null
   batch?: {
     id: number
     batchNumber: string
@@ -247,27 +250,13 @@ export function ScrapReceivingListPage() {
         id: 'photos',
         header: 'Photos',
         cell: ({ row }) => {
-          const thumbs = parsePhotoUrls(row.original.photoUrls).slice(0, 3)
-          if (!thumbs.length) {
+          const all = parsePhotoUrls(row.original.photoUrls)
+          if (!all.length) {
             return <span className="text-[11px] text-zinc-400">—</span>
           }
           return (
-            <div className="flex items-center gap-1">
-              {thumbs.map((src, i) => (
-                <a
-                  key={`${src.slice(0, 20)}-${i}`}
-                  href={mediaUrl(src)}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <img
-                    src={mediaUrl(src)}
-                    alt=""
-                    className="size-11 rounded-md object-cover border border-zinc-200"
-                  />
-                </a>
-              ))}
+            <div onClick={(e) => e.stopPropagation()}>
+              <PhotoGallery photos={all} meta={row.original.photoMeta} size="sm" maxThumbs={3} />
             </div>
           )
         },

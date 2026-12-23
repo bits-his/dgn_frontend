@@ -15,6 +15,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Button } from '@/components/ui/button'
 import { ProcessingWalletPayBox } from '@/components/ProcessingWalletPayBox'
 import { MaintenancePhotoPicker } from '@/components/MaintenanceLogExtras'
+import type { PhotoMeta } from '@/lib/photoLocation'
 import {
   StoreBatchLabelModal,
   type StoreLabelData,
@@ -331,6 +332,7 @@ export function ProcessStageForm({
   const [editingColor, setEditingColor] = useState<string | null>(null)
   const [editingKg, setEditingKg] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
+  const [photoMeta, setPhotoMeta] = useState<PhotoMeta[]>([])
   const [storeLabel, setStoreLabel] = useState<StoreLabelData | null>(null)
 
   const staff = useOperators(STAGE_META[stage]?.showOperator !== false)
@@ -503,6 +505,7 @@ export function ProcessStageForm({
     setEditingColor(null)
     setEditingKg('')
     setPhotos([])
+    setPhotoMeta([])
     setStoreLabel(null)
     reset(emptyForm(fromUrl || ''))
   }, [stage, presetBatchNumber, reset]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -556,6 +559,7 @@ export function ProcessStageForm({
     setPickKg('')
     setColorError('')
     setPhotos([])
+    setPhotoMeta([])
     reset(emptyForm(batchNumber))
     setSearchParams({ batch: batchNumber }, { replace: true })
   }
@@ -1037,6 +1041,7 @@ export function ProcessStageForm({
         confirmUnusualYield,
         payFromProcessingWallet,
         photoUrls: isCrushing || isWashing ? photos : undefined,
+        photoMeta: isCrushing || isWashing ? photoMeta : undefined,
         ...(isRecrushing
           ? {
               storeDestination: destination === 'recycle' ? 'recycle' : 'material',
@@ -1646,6 +1651,8 @@ export function ProcessStageForm({
                           label="Photos (optional)"
                           photos={photos}
                           onChange={setPhotos}
+                          meta={photoMeta}
+                          onMetaChange={setPhotoMeta}
                           variant="phone"
                           kind="process"
                         />
@@ -1805,6 +1812,8 @@ export function ProcessStageForm({
                       label="Photos (optional)"
                       photos={photos}
                       onChange={setPhotos}
+                          meta={photoMeta}
+                          onMetaChange={setPhotoMeta}
                       variant="phone"
                       kind="process"
                     />

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Camera, ImagePlus, Images, Loader2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Camera, ImagePlus, Images, Loader2, MapPin, MapPinOff, X } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { NairaAmountInput } from '@/components/ui'
 import {
@@ -28,6 +28,32 @@ import {
 } from '@/lib/maintenanceForm'
 import { formatDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+import { PhotoLightbox, useLightbox } from '@/components/PhotoLightbox'
+import {
+  capturePhotoLocation,
+  formatCoords,
+  getDeviceLocation,
+  hasCoords,
+  metaFor,
+  parsePhotoMeta,
+  type PhotoMeta,
+} from '@/lib/photoLocation'
+
+function GpsBadge({ meta, small }: { meta?: PhotoMeta; small?: boolean }) {
+  const ok = hasCoords(meta)
+  return (
+    <span
+      title={ok ? `${formatCoords(meta!.latitude, meta!.longitude)} (${meta!.source})` : 'No location'}
+      className={cn(
+        'pointer-events-none absolute bottom-0.5 left-0.5 flex items-center justify-center rounded-full',
+        small ? 'size-4' : 'size-6',
+        ok ? 'bg-emerald-600 text-white' : 'bg-zinc-500/80 text-white',
+      )}
+    >
+      {ok ? <MapPin className={small ? 'size-2.5' : 'size-3.5'} /> : <MapPinOff className={small ? 'size-2.5' : 'size-3.5'} />}
+    </span>
+  )
+}
 
 export function MaintenanceCostAndDowntime({
   cost,
@@ -97,31 +123,62 @@ export function MaintenanceCostAndDowntime({
 
 export function PhotoGallery({
   photos,
+  meta,
   size = 'md',
+  maxThumbs,
 }: {
   photos: string[]
+  meta?: PhotoMeta[] | string | null
   size?: 'sm' | 'md' | 'lg'
+  /** Show only the first N thumbnails (viewer still pages through all). */
+  maxThumbs?: number
 }) {
+  const lb = useLightbox()
+  const metaList = Array.isArray(meta) ? meta : parsePhotoMeta(meta)
   if (!photos.length) return null
   const box =
     size === 'lg' ? 'size-24 sm:size-28' : size === 'sm' ? 'size-10' : 'size-16 sm:size-20'
   return (
-    <div className="flex flex-wrap gap-2">
-      {photos.map((src, idx) => (
-        <a
-          key={`${src.slice(0, 32)}-${idx}`}
-          href={mediaUrl(src)}
-          target="_blank"
-          rel="noreferrer"
-          className={cn(
-            'overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800',
-            box,
-          )}
-        >
-          <img src={mediaUrl(src)} alt="" className="size-full object-cover" loading="lazy" />
-        </a>
-      ))}
-    </div>
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {(maxThumbs ? photos.slice(0, maxThumbs) : photos).map((src, idx) => (
+          <button
+            type="button"
+            key={`${src.slice(0, 32)}-${idx}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              lb.open(idx)
+            }}
+            className={cn(
+              'relative overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800',
+              box,
+            )}
+          >
+            <img src={mediaUrl(src)} alt="" className="size-full object-cover" loading="lazy" />
+            {metaList.length > 0 && <GpsBadge meta={metaFor(metaList, src)} small={size === 'sm'} />}
+          </button>
+        ))}
+        {maxThumbs && photos.length > maxThumbs ? (
+          <button
+            type="button"
+            className="text-[10px] font-semibold text-zinc-500"
+            onClick={(e) => {
+              e.stopPropagation()
+              lb.open(maxThumbs)
+            }}
+          >
+            +{photos.length - maxThumbs}
+          </button>
+        ) : null}
+      </div>
+      <PhotoLightbox
+        photos={photos}
+        meta={metaList}
+        index={lb.index}
+        onClose={lb.close}
+        onIndexChange={lb.setIndex}
+      />
+    </>
   )
 }
 
@@ -134,6 +191,9 @@ export function MaintenancePhotoPicker({
   variant = 'default',
   required = false,
   kind = 'maintenance',
+  meta,
+  onMetaChange,
+  requireGps = false,
 }: {
   photos: string[]
   onChange: (next: string[]) => void
@@ -143,21 +203,56 @@ export function MaintenancePhotoPicker({
   required?: boolean
   /** Folder used when uploading immediately after pick. */
   kind?: PhotoUploadKind
+  /** Per-photo location metadata (EXIF + device GPS). */
+  meta?: PhotoMeta[]
+  onMetaChange?: (next: PhotoMeta[]) => void
+  /** Reject photos that have neither EXIF GPS nor device GPS. */
+  requireGps?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const lb = useLightbox()
+  // Keep latest meta for async uploads.
+  const metaRef = useRef<PhotoMeta[]>(meta || [])
+  useEffect(() => {
+    metaRef.current = meta || []
+  }, [meta])
+  const trackMeta = Boolean(onMetaChange)
+
+  function removeAt(idx: number) {
+    const url = photos[idx]
+    onChange(photos.filter((_, i) => i !== idx))
+    if (onMetaChange) onMetaChange(metaRef.current.filter((m) => m.url !== url))
+  }
 
   async function addFiles(files: FileList | null) {
     if (!files?.length || busy) return
     setError(null)
     setBusy(true)
     const next = [...photos]
+    const nextMeta = [...metaRef.current]
     const failures: string[] = []
+    // One device GPS request per batch of picked files.
+    const devicePromise = trackMeta ? getDeviceLocation() : null
+    devicePromise?.catch(() => undefined)
     try {
       for (const file of Array.from(files)) {
         if (next.length >= 8) break
         try {
-          next.push(await uploadImageFile(file, kind))
+          let loc = null as Awaited<ReturnType<typeof capturePhotoLocation>> | null
+          if (devicePromise) {
+            loc = await capturePhotoLocation(file, devicePromise)
+            if (requireGps && !hasCoords(loc.location)) {
+              failures.push(
+                loc.deviceError?.message ||
+                  'Could not get GPS location for this photo. Turn on location and try again.',
+              )
+              continue
+            }
+          }
+          const url = await uploadImageFile(file, kind)
+          next.push(url)
+          if (loc) nextMeta.push({ url, ...loc.location })
         } catch (err) {
           const msg =
             (err as { response?: { data?: { err?: string; msg?: string } }; message?: string })
@@ -168,7 +263,10 @@ export function MaintenancePhotoPicker({
           failures.push(msg)
         }
       }
-      if (next.length !== photos.length) onChange(next)
+      if (next.length !== photos.length) {
+        onChange(next)
+        if (onMetaChange) onMetaChange(nextMeta)
+      }
       if (failures.length) {
         setError(failures[0])
       }
@@ -203,7 +301,7 @@ export function MaintenancePhotoPicker({
                 )}
               >
                 {busy ? <Loader2 className="size-5 shrink-0 animate-spin" /> : <Camera className="size-5 shrink-0" />}
-                {busy ? 'Uploading…' : 'Take photo'}
+                {busy ? (trackMeta ? 'Locating & uploading…' : 'Uploading…') : 'Take photo'}
                 <input
                   type="file"
                   accept={PHOTO_ACCEPT}
@@ -239,6 +337,12 @@ export function MaintenancePhotoPicker({
             </div>
           )}
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
+          {requireGps ? (
+            <p className="flex items-center gap-1 text-xs text-zinc-500">
+              <MapPin className="size-3.5" />
+              GPS location is required. Allow location access when asked.
+            </p>
+          ) : null}
           {photos.length === 0 ? (
             <p className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-3 py-6 text-center text-sm text-zinc-500">
               Take a clear photo of the load, goods, or vehicle.
@@ -250,11 +354,17 @@ export function MaintenancePhotoPicker({
                   key={`${src.slice(0, 48)}-${idx}`}
                   className="relative aspect-[4/3] overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100"
                 >
-                  <img src={mediaUrl(src)} alt="" className="size-full object-cover" />
+                  <img
+                    src={mediaUrl(src)}
+                    alt=""
+                    className="size-full cursor-zoom-in object-cover"
+                    onClick={() => lb.open(idx)}
+                  />
+                  {trackMeta && <GpsBadge meta={metaFor(meta, src)} />}
                   <button
                     type="button"
                     className="absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-full bg-black/70 text-white"
-                    onClick={() => onChange(photos.filter((_, i) => i !== idx))}
+                    onClick={() => removeAt(idx)}
                     aria-label="Remove photo"
                   >
                     <X className="size-4" />
@@ -272,11 +382,17 @@ export function MaintenancePhotoPicker({
                 key={`${src.slice(0, 48)}-${idx}`}
                 className="relative size-16 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800"
               >
-                <img src={mediaUrl(src)} alt="" className="size-full object-cover" />
+                <img
+                  src={mediaUrl(src)}
+                  alt=""
+                  className="size-full cursor-zoom-in object-cover"
+                  onClick={() => lb.open(idx)}
+                />
+                {trackMeta && <GpsBadge meta={metaFor(meta, src)} small />}
                 <button
                   type="button"
                   className="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-black/70 text-white"
-                  onClick={() => onChange(photos.filter((_, i) => i !== idx))}
+                  onClick={() => removeAt(idx)}
                   aria-label="Remove photo"
                 >
                   <X className="size-3" />
@@ -303,8 +419,21 @@ export function MaintenancePhotoPicker({
             )}
           </div>
           {error ? <p className="text-xs text-red-600">{error}</p> : null}
+          {requireGps ? (
+            <p className="text-[11px] text-zinc-500">
+              <MapPin className="mr-0.5 inline size-3" />
+              GPS location is required. Allow location access when asked.
+            </p>
+          ) : null}
         </div>
       )}
+      <PhotoLightbox
+        photos={photos}
+        meta={meta}
+        index={lb.index}
+        onClose={lb.close}
+        onIndexChange={lb.setIndex}
+      />
     </div>
   )
 }
@@ -320,6 +449,7 @@ export type MaintenanceViewRecord = {
   partsReplaced?: string | null
   notes?: string | null
   photoUrls?: string[] | string | null
+  photoMeta?: PhotoMeta[] | string | null
   startedAt?: string | null
   endedAt?: string | null
   performedDate?: string | null
@@ -427,7 +557,7 @@ export function MaintenanceViewDialog({
               Photos {photos.length ? `(${photos.length})` : ''}
             </p>
             {photos.length > 0 ? (
-              <PhotoGallery photos={photos} size="lg" />
+              <PhotoGallery photos={photos} meta={record.photoMeta} size="lg" />
             ) : (
               <p className="rounded-xl border border-dashed border-zinc-200 bg-zinc-50 px-3 py-6 text-center text-xs text-zinc-500">
                 No photos attached to this record.
