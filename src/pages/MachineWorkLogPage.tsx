@@ -396,8 +396,11 @@ export function MachineWorkLogPage() {
       if (!selectedRun) throw new Error('No open run')
       const totalGood = Number(selectedRun.qtyGood || 0)
       const totalReject = Number(selectedRun.qtyReject || 0)
+      if (!(totalGood > 0) && !(totalReject > 0)) {
+        throw new Error('Record good or damaged pieces before finalizing this run.')
+      }
       const { data } = await api.post(`/production/runs/${selectedRun.id}/complete`, {
-        qtyProduced: totalGood > 0 ? totalGood : 1,
+        qtyProduced: totalGood + totalReject,
         qtyGood: totalGood,
         qtyReject: totalReject,
         runtimeMinutes: 0,
