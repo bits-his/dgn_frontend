@@ -11,10 +11,12 @@ const pageHost = typeof window !== 'undefined' ? window.location.hostname || 'lo
 // Factory subdomains such as dgn.localhost still call the API on the machine itself.
 const apiHost = pageHost.endsWith('.localhost') ? 'localhost' : pageHost
 
+const envApiBase = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
+
 export const api = axios.create({
-  baseURL: import.meta.env.DEV
+  baseURL: envApiBase || (import.meta.env.DEV
     ? `http://${apiHost}:34567/api/v1`
-    : 'https://server.brainstorm.ng/dgn_backend/api/v1',
+    : 'https://server.brainstorm.ng/factory-manager/api/v1'),
   headers: {
     'Content-Type': 'application/json',
   },

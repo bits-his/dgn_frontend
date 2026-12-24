@@ -3,9 +3,11 @@ import { recentActivity } from '@/lib/activityTrail'
 
 const pageHost = typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost'
 const apiHost = pageHost.endsWith('.localhost') ? 'localhost' : pageHost
-const endpoint = import.meta.env.DEV
-  ? `http://${apiHost}:34567/api/v1/client-errors`
-  : 'https://server.brainstorm.ng/dgn_backend/api/v1/client-errors'
+const envApiBase = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
+const apiBase = envApiBase || (import.meta.env.DEV
+  ? `http://${apiHost}:34567/api/v1`
+  : 'https://server.brainstorm.ng/factory-manager/api/v1')
+const endpoint = `${apiBase}/client-errors`
 
 let lastKey = ''
 let lastAt = 0
