@@ -6,10 +6,12 @@ import { queryClient } from '@/lib/queryClient'
 const apiHost =
   typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost'
 
+const envApiBase = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
+
 export const api = axios.create({
-  baseURL: import.meta.env.DEV
+  baseURL: envApiBase || (import.meta.env.DEV
     ? `http://${apiHost}:34567/api/v1`
-    : 'https://server.brainstorm.ng/dgn_backend/api/v1',
+    : 'https://server.brainstorm.ng/dgn_backend/api/v1'),
   headers: {
     'Content-Type': 'application/json',
   },
