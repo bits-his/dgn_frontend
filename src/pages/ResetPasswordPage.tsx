@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,6 +22,8 @@ export function ResetPasswordPage() {
   const [factory, setFactory] = useState<FactoryBrand | null>(null)
   const [newPassword, setNewPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [showNew, setShowNew] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -83,11 +86,33 @@ export function ResetPasswordPage() {
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="new-password">New password</Label>
-                <Input id="new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                <div className="relative">
+                  <Input id="new-password" type={showNew ? 'text' : 'password'} className="pr-9" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                  <button
+                    type="button"
+                    onClick={() => setShowNew((prev) => !prev)}
+                    tabIndex={-1}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 focus:outline-hidden"
+                    aria-label={showNew ? 'Hide password' : 'Show password'}
+                  >
+                    {showNew ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="confirm-password">Confirm password</Label>
-                <Input id="confirm-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                <div className="relative">
+                  <Input id="confirm-password" type={showConfirm ? 'text' : 'password'} className="pr-9" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((prev) => !prev)}
+                    tabIndex={-1}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 focus:outline-hidden"
+                    aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                  >
+                    {showConfirm ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
               </div>
               {error ? <p className="text-xs text-red-600">{error}</p> : null}
               <Button type="submit" className="w-full" disabled={saving}>{saving ? 'Saving…' : 'Save password'}</Button>
