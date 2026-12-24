@@ -29,6 +29,7 @@ export function PageLayout({
   headerClassName,
   cardClassName,
   bare = false,
+  printHideHeader = false,
 }: {
   title?: React.ReactNode;
   description?: React.ReactNode;
@@ -43,6 +44,7 @@ export function PageLayout({
   headerClassName?: string;
   cardClassName?: string;
   bare?: boolean;
+  printHideHeader?: boolean;
 }) {
   const hasHeader = back || title || description || actions;
 
@@ -117,7 +119,7 @@ export function PageLayout({
         )}
       >
         {hasHeader ? (
-          <CardHeader className="space-y-0 border-b border-border/60 px-3 py-2.5 sm:px-4 sm:py-3">
+          <CardHeader className={cn("space-y-0 border-b border-border/60 px-3 py-2.5 sm:px-4 sm:py-3", printHideHeader && "print:hidden")}>
             {headerBlock}
           </CardHeader>
         ) : null}

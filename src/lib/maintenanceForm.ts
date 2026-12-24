@@ -93,6 +93,7 @@ export function mediaUrl(src: string) {
   if (!src) return ''
   if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http')) return src
   const base = String(api.defaults.baseURL || '').replace(/\/api\/v1\/?$/, '')
+  if (src.startsWith('/api/')) return `${base}${src}`
   const path = src.startsWith('/') ? src : `/${src}`
   // Avoid /dgn_backend/dgn_backend/... if the stored path already includes the mount.
   if (base.endsWith('/dgn_backend') && path.startsWith('/dgn_backend/')) {

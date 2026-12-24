@@ -2091,7 +2091,7 @@ export function DashboardPage() {
                         Factory store
                       </DialogTitle>
                       <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                        Factory stock on hand by product (same balances as Inventory · no QC filter)
+                        Factory stock on hand by product (same balances as Inventory)
                       </DialogDescription>
                     </div>
                   </div>
@@ -2182,6 +2182,7 @@ export function DashboardPage() {
 
                 <div className="rounded-lg border border-zinc-200/80 bg-zinc-50/50 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/40">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
+                    {/* Quality control is not in use.
                     <div>
                       <span className="text-[10px] text-muted-foreground">QC pass rate</span>
                       <p className="text-base font-bold text-foreground mt-0.5 tabular-nums">
@@ -2194,6 +2195,7 @@ export function DashboardPage() {
                         {d.quality.openHolds || 0}
                       </p>
                     </div>
+                    */}
                     <div className="col-span-2 sm:col-span-1">
                       <span className="text-[10px] text-muted-foreground">Low stock SKUs</span>
                       <p
@@ -2217,9 +2219,11 @@ export function DashboardPage() {
                     <Button size="sm" variant="outline" className="h-7 text-[11px] font-medium" asChild>
                       <Link to="/production-store?tab=finished_goods" onClick={() => setActiveKpiModal(null)}>FG Store →</Link>
                     </Button>
+                    {/* Quality control is not in use.
                     <Button size="sm" variant="outline" className="h-7 text-[11px] font-medium" asChild>
                       <Link to="/qc" onClick={() => setActiveKpiModal(null)}>Quality Control →</Link>
                     </Button>
+                    */}
                   </div>
                 </div>
               </div>

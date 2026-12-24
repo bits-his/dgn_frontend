@@ -1,10 +1,15 @@
 import axios from 'axios'
 import { queryClient } from '@/lib/queryClient'
+import { getStoredUser } from '@/lib/auth'
+import { factoryLoginPath, factorySlugFromPath } from '@/lib/tenantHost'
+import { recordActivity } from '@/lib/activityTrail'
+import { reportClientError } from '@/lib/reportError'
 
 // In dev, use the page hostname so phones on the LAN can reach the API
 // (localhost on a phone points at the phone itself, not your machine).
-const apiHost =
-  typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost'
+const pageHost = typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost'
+// Factory subdomains such as dgn.localhost still call the API on the machine itself.
+const apiHost = pageHost.endsWith('.localhost') ? 'localhost' : pageHost
 
 export const api = axios.create({
   baseURL: import.meta.env.DEV
@@ -38,16 +43,39 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    const status = error.response?.status
+    const requestPath = error.config?.url || ''
+    if (status && status >= 500 && !String(requestPath).includes('/client-errors')) {
+      recordActivity('request', `${error.config?.method?.toUpperCase() || 'GET'} ${requestPath} failed`)
+      reportClientError({
+        message: error.response?.data?.err || error.message || 'Server request failed',
+        method: error.config?.method,
+        path: requestPath,
+        statusCode: status,
+      })
+    } else if (!error.response && !String(requestPath).includes('/client-errors')) {
+      reportClientError({
+        message: error.message || 'Network request failed',
+        method: error.config?.method,
+        path: requestPath,
+      })
+    }
     if (error.response?.status === 401) {
       // Public verify pages must not bounce scanners to login.
       if (window.location.pathname.startsWith('/v/')) {
         return Promise.reject(error)
       }
+      const signedIn = getStoredUser()
       queryClient.clear()
       localStorage.removeItem('dgn_token')
       localStorage.removeItem('dgn_user')
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login'
+      const path = window.location.pathname
+      const onLoginPage = path === '/login' || path.startsWith('/login/') || path.startsWith('/platform/login') || Boolean(factorySlugFromPath(path))
+      const loginPath = path.startsWith('/platform')
+        ? '/platform/login'
+        : factoryLoginPath(signedIn?.organization?.slug)
+      if (!onLoginPage) {
+        window.location.href = loginPath
       }
     }
     return Promise.reject(error)

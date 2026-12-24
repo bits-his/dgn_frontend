@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Save } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
+import { Fingerprint, Save } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import {
   SelectContent,
   SelectItem,
 } from '@/components/ui/select'
+import CustomTable1 from '@/components/CustomTable1'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -57,36 +59,18 @@ type Sheet = {
   }
 }
 
-type LabourSummary = {
-  periodLabel: string
-  workforce: number
-  daysRecorded: number
-  manDays: number
-  attendanceRatePercent: number
-  wageBill: number | null
-  payrollRun: { runNumber: string; status: string } | null
-}
-
 const STATUS_LABEL: Record<string, string> = {
-  PRESENT: 'Present',
-  HALF_DAY: 'Half',
-  ABSENT: 'Absent',
+  PRESENT: 'Came',
+  HALF_DAY: 'Half day',
+  ABSENT: 'Did not come',
   LEAVE: 'Leave',
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  PRESENT: 'bg-teal-600 text-white border-teal-600',
-  HALF_DAY: 'bg-amber-500 text-white border-amber-500',
-  ABSENT: 'bg-red-600 text-white border-red-600',
-  LEAVE: 'bg-slate-600 text-white border-slate-600',
-}
-
-function money(n: number) {
-  return `₦${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-}
-
-function fmt(n: number) {
-  return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })
+  PRESENT: 'bg-teal-700 text-white border-teal-700',
+  HALF_DAY: 'bg-amber-600 text-white border-amber-600',
+  ABSENT: 'bg-red-700 text-white border-red-700',
+  LEAVE: 'bg-slate-700 text-white border-slate-700',
 }
 
 function todayIso() {
@@ -100,7 +84,22 @@ export function AttendancePage() {
   return (
     <PageLayout
       title="Attendance"
-      description="Mark who worked. Wages calculate later on Payroll."
+      description="Mark who came and who did not. Managers can change a saved day."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/attendance/rates">Pay rates</Link>
+          </Button>
+          {canManage ? (
+            <Button size="sm" asChild>
+              <Link to="/attendance/check-in">
+                <Fingerprint className="size-3.5" />
+                Check-in
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      }
     >
       <AttendanceSheet canManage={canManage} />
     </PageLayout>
@@ -112,6 +111,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
   const [date, setDate] = useState(todayIso)
   const [shiftId, setShiftId] = useState<number | null>(null)
   const [workforce, setWorkforce] = useState<'all' | 'staff' | 'operators'>('all')
+  const [presence, setPresence] = useState<'all' | 'came' | 'missing' | 'unmarked'>('all')
   const [draft, setDraft] = useState<Record<number, Partial<SheetRow>>>({})
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -121,11 +121,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     queryKey: ['attendance', date, shiftId, workforce],
     queryFn: async () => {
       const { data } = await api.get('/labour/attendance', {
-        params: {
-          date,
-          shiftId: shiftId ?? undefined,
-          workforce,
-        },
+        params: { date, shiftId: shiftId ?? undefined, workforce },
       })
       return data.data as Sheet
     },
@@ -138,15 +134,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     if (!shifts.length) return
     const morning = shifts.find((s) => s.code === 'MORNING') || shifts[0]
     setShiftId(morning.id)
-  }, [shiftId, shifts.length, shifts[0]?.id])
-
-  const summary = useQuery({
-    queryKey: ['labour-summary'],
-    queryFn: async () => {
-      const { data } = await api.get('/labour/summary')
-      return data.data as LabourSummary
-    },
-  })
+  }, [shiftId, shifts])
 
   const effective = (row: SheetRow) => {
     const edit = draft[row.employeeId]
@@ -155,22 +143,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
       hoursWorked: edit?.hoursWorked ?? row.hoursWorked,
       overtimeHours: edit?.overtimeHours ?? row.overtimeHours,
       piecesProduced: edit?.piecesProduced ?? row.piecesProduced,
-      shiftId: shiftId ?? edit?.shiftId ?? row.shiftId,
     }
-  }
-
-  const pickDate = (value: string) => {
-    setDate(value)
-    setDraft({})
-    setMessage(null)
-    setError(null)
-  }
-
-  const pickShift = (id: number) => {
-    setShiftId(id)
-    setDraft({})
-    setMessage(null)
-    setError(null)
   }
 
   const patch = (row: SheetRow, changes: Partial<SheetRow>) => {
@@ -185,13 +158,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     const working = status === 'PRESENT' || status === 'HALF_DAY'
     patch(row, {
       status,
-      hoursWorked: working
-        ? Number(current.hoursWorked) > 0
-          ? current.hoursWorked
-          : status === 'HALF_DAY'
-            ? 4
-            : 8
-        : 0,
+      hoursWorked: working ? (Number(current.hoursWorked) > 0 ? current.hoursWorked : status === 'HALF_DAY' ? 4 : 8) : 0,
       overtimeHours: working ? current.overtimeHours ?? 0 : 0,
       piecesProduced: working ? current.piecesProduced ?? 0 : 0,
     })
@@ -219,11 +186,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
           piecesProduced: Number(entry.piecesProduced ?? 0),
         }))
 
-      const { data } = await api.post('/labour/attendance', {
-        date,
-        shiftId,
-        entries,
-      })
+      const { data } = await api.post('/labour/attendance', { date, shiftId, entries })
       setDraft({})
       setMessage(data.message)
       queryClient.invalidateQueries({ queryKey: ['attendance'] })
@@ -240,274 +203,184 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     }
   }
 
-  const s = summary.data
-  const t = sheet.data?.totals
-  const shiftName = shifts.find((row) => row.id === shiftId)?.name
+  const rows = useMemo(() => {
+    return (sheet.data?.rows ?? []).filter((row) => {
+      const status = effective(row).status
+      if (presence === 'came') return status === 'PRESENT' || status === 'HALF_DAY'
+      if (presence === 'missing') return status === 'ABSENT' || status === 'LEAVE'
+      if (presence === 'unmarked') return !status
+      return true
+    })
+  }, [sheet.data, presence, draft])
 
-  const markedCount = Object.keys(draft).length
-    ? Object.values(draft).filter((e) => e?.status).length
-    : (t?.recorded ?? 0)
+  const columns = useMemo<ColumnDef<SheetRow>[]>(
+    () => [
+      {
+        accessorKey: 'name',
+        header: 'Worker',
+        cell: ({ row }) => (
+          <div>
+            <p className="font-semibold">{row.original.name}</p>
+            <p className="text-xs text-zinc-500">
+              {row.original.employeeCode} · {row.original.isOperator ? 'Operator' : row.original.department || 'Staff'}
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: 'status',
+        header: 'Attendance',
+        cell: ({ row }) => {
+          const entry = effective(row.original)
+          return (
+            <div className="flex flex-wrap gap-1">
+              {(sheet.data?.statuses ?? []).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => setStatus(row.original, status)}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                    entry.status === status ? STATUS_STYLE[status] : 'border-zinc-200 bg-white text-zinc-700'
+                  }`}
+                >
+                  {STATUS_LABEL[status] ?? status}
+                </button>
+              ))}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'hours',
+        header: 'Hours',
+        cell: ({ row }) => {
+          const entry = effective(row.original)
+          const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
+          if (!working) return '—'
+          return (
+            <Input
+              type="number"
+              className="h-8 w-16 text-xs"
+              disabled={!canManage}
+              value={String(entry.hoursWorked ?? '')}
+              onChange={(e) => patch(row.original, { hoursWorked: Number(e.target.value) })}
+            />
+          )
+        },
+      },
+      {
+        id: 'ot',
+        header: 'Overtime',
+        cell: ({ row }) => {
+          const entry = effective(row.original)
+          const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
+          if (!working) return '—'
+          return (
+            <Input
+              type="number"
+              className="h-8 w-16 text-xs"
+              disabled={!canManage}
+              value={String(entry.overtimeHours ?? '')}
+              onChange={(e) => patch(row.original, { overtimeHours: Number(e.target.value) })}
+            />
+          )
+        },
+      },
+      {
+        id: 'saved',
+        header: 'Saved',
+        cell: ({ row }) => (draft[row.original.employeeId] ? 'Changed' : row.original.recorded ? 'Saved' : 'Not marked'),
+      },
+    ],
+    [canManage, sheet.data, draft],
+  )
+
+  const t = sheet.data?.totals
 
   return (
-    <div className="space-y-3 pb-20 sm:pb-0">
-      {/* Compact month strip */}
-      {s && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 text-[11px] text-zinc-600">
-          <span>
-            <span className="font-semibold text-zinc-900">{s.workforce}</span> workers
-          </span>
-          <span className="text-zinc-300">·</span>
-          <span>
-            <span className="font-semibold text-zinc-900">{fmt(s.manDays)}</span> man-days
-          </span>
-          <span className="text-zinc-300">·</span>
-          <span>
-            <span className="font-semibold text-zinc-900">{fmt(s.attendanceRatePercent)}%</span> rate
-          </span>
-          <span className="text-zinc-300 hidden sm:inline">·</span>
-          <span className="hidden sm:inline">
-            Wage bill{' '}
-            <span className="font-semibold text-zinc-900">
-              {s.wageBill != null ? money(s.wageBill) : '—'}
-            </span>
-          </span>
-          <Link
-            to="/payroll"
-            className="ml-auto font-semibold text-teal-700 hover:underline shrink-0"
-          >
-            Payroll →
-          </Link>
+    <div className="space-y-4">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <Label className="mb-1 block text-xs">Date</Label>
+          <Input
+            type="date"
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value)
+              setDraft({})
+            }}
+          />
         </div>
-      )}
-
-      {/* Toolbar */}
-      <div className="rounded-lg border border-zinc-200/80 bg-white px-3 py-2.5 space-y-2">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div>
-            <Label className="text-[10px] text-zinc-500 mb-0.5 block">Date</Label>
-            <Input
-              type="date"
-              className="h-8 text-xs"
-              value={date}
-              onChange={(e) => pickDate(e.target.value)}
-            />
-          </div>
-          <div>
-            <Label className="text-[10px] text-zinc-500 mb-0.5 block">Shift</Label>
-            <Select
-              value={shiftId ? String(shiftId) : ''}
-              onValueChange={(val) => pickShift(Number(val))}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue placeholder="Shift" />
-              </SelectTrigger>
-              <SelectContent>
-                {shifts.map((row) => (
-                  <SelectItem key={row.id} value={String(row.id)}>
-                    {row.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label className="text-[10px] text-zinc-500 mb-0.5 block">Show</Label>
-            <Select
-              value={workforce}
-              onValueChange={(val) => {
-                setWorkforce(val as 'all' | 'staff' | 'operators')
-                setDraft({})
-              }}
-            >
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Everyone</SelectItem>
-                <SelectItem value="staff">Staff</SelectItem>
-                <SelectItem value="operators">Operators</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {canManage && sheet.data && shiftId ? (
-            <div className="flex items-end gap-1.5 col-span-2 sm:col-span-1">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 flex-1 text-[11px] px-2"
-                onClick={() => markAll('PRESENT')}
-              >
-                All present
-              </Button>
-              <Button
-                size="sm"
-                className="h-8 flex-1 text-[11px] font-semibold gap-1 px-2 hidden sm:inline-flex"
-                disabled={saving}
-                onClick={save}
-              >
-                <Save className="size-3.5" />
-                {saving ? '…' : `Save ${markedCount}`}
-              </Button>
-            </div>
-          ) : (
-            <div className="hidden sm:block" />
-          )}
+        <div>
+          <Label className="mb-1 block text-xs">Shift</Label>
+          <Select value={shiftId ? String(shiftId) : ''} onValueChange={(val) => { setShiftId(Number(val)); setDraft({}) }}>
+            <SelectTrigger>
+              <SelectValue placeholder="Shift" />
+            </SelectTrigger>
+            <SelectContent>
+              {shifts.map((row) => (
+                <SelectItem key={row.id} value={String(row.id)}>
+                  {row.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-
-        {t && shiftId && (
-          <p className="text-[11px] text-zinc-500 leading-snug">
-            {shiftName}: {t.recorded}/{t.workforce} recorded
-            <span className="text-zinc-300 mx-1">·</span>
-            {t.present} present, {t.halfDay} half, {t.absent} absent, {t.onLeave} leave
-          </p>
-        )}
-
-        {message && (
-          <p className="rounded-md bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800 border border-emerald-200">
-            {message}
-          </p>
-        )}
-        {error && (
-          <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 border border-red-200">
-            {error}
-          </p>
-        )}
+        <div>
+          <Label className="mb-1 block text-xs">Workers</Label>
+          <Select value={workforce} onValueChange={(val) => { setWorkforce(val as typeof workforce); setDraft({}) }}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Everyone</SelectItem>
+              <SelectItem value="staff">Staff</SelectItem>
+              <SelectItem value="operators">Operators</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <Label className="mb-1 block text-xs">Show</Label>
+          <Select value={presence} onValueChange={(val) => setPresence(val as typeof presence)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="came">Came</SelectItem>
+              <SelectItem value="missing">Did not come</SelectItem>
+              <SelectItem value="unmarked">Not marked</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
-      {/* Worker list — dense rows */}
-      {shiftId && (
-        <div className="rounded-lg border border-zinc-200/80 bg-white overflow-hidden divide-y divide-zinc-100">
-          {(sheet.data?.rows ?? []).map((row) => {
-            const entry = effective(row)
-            const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
-            return (
-              <div key={row.employeeId} className="px-3 py-2.5 hover:bg-zinc-50/80">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <p className="font-semibold text-xs text-zinc-900 truncate">{row.name}</p>
-                      {row.isOperator && (
-                        <span className="shrink-0 rounded px-1 py-px text-[9px] font-semibold uppercase tracking-wide bg-amber-50 text-amber-800 border border-amber-200">
-                          Op
-                        </span>
-                      )}
-                      {row.recorded && (
-                        <span className="shrink-0 text-[10px] text-zinc-400">saved</span>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                      {row.isOperator ? 'Operator' : row.department || 'Staff'}
-                      {Number(row.payRate) > 0 ? ` · ${money(row.payRate)}` : ''}
-                    </p>
-                  </div>
+      {t && shiftId ? (
+        <p className="text-xs text-zinc-600">
+          {t.present} came, {t.halfDay} half day, {t.absent} did not come, {t.onLeave} leave, {t.notRecorded} not marked.
+        </p>
+      ) : null}
 
-                  {working && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <label className="flex items-center gap-1">
-                        <span className="text-[10px] text-zinc-400">Hrs</span>
-                        <Input
-                          type="number"
-                          className="h-7 w-12 text-xs px-1.5 text-center"
-                          inputMode="decimal"
-                          disabled={!canManage}
-                          value={String(entry.hoursWorked ?? '')}
-                          onChange={(e) => patch(row, { hoursWorked: Number(e.target.value) })}
-                        />
-                      </label>
-                      <label className="flex items-center gap-1">
-                        <span className="text-[10px] text-zinc-400">OT</span>
-                        <Input
-                          type="number"
-                          className="h-7 w-12 text-xs px-1.5 text-center"
-                          inputMode="decimal"
-                          disabled={!canManage}
-                          value={String(entry.overtimeHours ?? '')}
-                          onChange={(e) => patch(row, { overtimeHours: Number(e.target.value) })}
-                        />
-                      </label>
-                      {row.payType === 'PIECE_RATE' && (
-                        <label className="flex items-center gap-1">
-                          <span className="text-[10px] text-zinc-400">Pcs</span>
-                          <Input
-                            type="number"
-                            className="h-7 w-12 text-xs px-1.5 text-center"
-                            inputMode="decimal"
-                            disabled={!canManage}
-                            value={String(entry.piecesProduced ?? '')}
-                            onChange={(e) =>
-                              patch(row, { piecesProduced: Number(e.target.value) })
-                            }
-                          />
-                        </label>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-2 grid grid-cols-4 gap-1.5">
-                  {(sheet.data?.statuses ?? []).map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      disabled={!canManage}
-                      onClick={() => setStatus(row, status)}
-                      className={`min-h-8 rounded-md border px-1 text-[11px] font-semibold transition cursor-pointer ${
-                        entry.status === status
-                          ? STATUS_STYLE[status]
-                          : 'bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-100'
-                      }`}
-                    >
-                      {STATUS_LABEL[status] ?? status}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-
-          {!sheet.isLoading && sheet.data?.rows.length === 0 && (
-            <div className="px-4 py-8 text-center text-xs text-zinc-500 space-y-1">
-              <p>No workers on {shiftName || 'this shift'}.</p>
-              <p>
-                Assign shifts on{' '}
-                <Link to="/staff" className="font-semibold text-teal-700 hover:underline">
-                  Staff
-                </Link>{' '}
-                or{' '}
-                <Link to="/operators" className="font-semibold text-teal-700 hover:underline">
-                  Operators
-                </Link>
-                .
-              </p>
-            </div>
-          )}
+      {canManage && sheet.data && shiftId ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => markAll('PRESENT')}>
+            Mark all came
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => markAll('ABSENT')}>
+            Mark all did not come
+          </Button>
+          <Button size="sm" disabled={saving} onClick={save}>
+            <Save className="size-3.5" />
+            {saving ? 'Saving…' : 'Save attendance'}
+          </Button>
         </div>
-      )}
+      ) : null}
 
-      {/* Mobile sticky save */}
-      {canManage && sheet.data && shiftId && (
-        <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-          <div className="flex gap-2 max-w-lg mx-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 flex-1 text-xs"
-              onClick={() => markAll('PRESENT')}
-            >
-              All present
-            </Button>
-            <Button
-              size="sm"
-              className="h-9 flex-[1.4] text-xs font-semibold gap-1.5"
-              disabled={saving}
-              onClick={save}
-            >
-              <Save className="size-3.5" />
-              {saving ? 'Saving…' : `Save ${markedCount}`}
-            </Button>
-          </div>
-        </div>
-      )}
+      {message && <p className="text-xs text-emerald-800">{message}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
+
+      {shiftId ? <CustomTable1 data={rows} columns={columns} filter loading={sheet.isLoading} /> : null}
     </div>
   )
 }

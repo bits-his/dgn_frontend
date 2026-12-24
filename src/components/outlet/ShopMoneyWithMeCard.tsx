@@ -4,6 +4,7 @@ import { api } from '@/lib/api'
 import { NairaAmountInput } from '@/components/ui'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Banknote,
   Send,
@@ -359,19 +360,19 @@ export function ShopMoneyWithMeCard({
               <label className="text-xs font-semibold text-zinc-700 mb-1 block">
                 Company bank account *
               </label>
-              <select
-                className="h-9 w-full rounded-lg border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900 shadow-xs focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
-                value={bankAccountId}
-                onChange={(e) => setBankAccountId(e.target.value)}
-              >
-                <option value="">Select bank account…</option>
-                {activeAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} {a.bankName ? `(${a.bankName})` : ''}{' '}
-                    {a.accountNumber ? `— ${a.accountNumber}` : ''}
-                  </option>
-                ))}
-              </select>
+              <Select value={bankAccountId} onValueChange={setBankAccountId}>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Select bank account…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {activeAccounts.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>
+                      {a.name} {a.bankName ? `(${a.bankName})` : ''}{' '}
+                      {a.accountNumber ? `— ${a.accountNumber}` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Date & Reference */}

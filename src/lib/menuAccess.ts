@@ -28,7 +28,8 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'Operations', key: 'store_purchase', label: 'Buy additives', to: '/production/store/purchase', permission: 'batch.create', nav: 'production' },
   { group: 'Operations', key: 'production', label: 'Production', to: '/production', permission: 'batch.view', end: true, nav: 'production' },
   { group: 'Operations', key: 'damaged', label: 'Damaged', to: '/production/damaged', permission: 'batch.view', nav: 'production' },
-  { group: 'Operations', key: 'qc', label: 'Quality control', to: '/qc', permission: 'batch.view', nav: 'operations' },
+  // Quality control is not in use.
+  // { group: 'Operations', key: 'qc', label: 'Quality control', to: '/qc', permission: 'batch.view', nav: 'operations' },
   { group: 'Operations', key: 'inventory', label: 'Inventory', to: '/inventory', permission: 'inventory.view', nav: 'operations' },
   { group: 'Operations', key: 'security', label: 'Security Post', to: '/security', permission: 'batch.view', nav: 'operations' },
   { group: 'Operations', key: 'sales', label: 'Sales & dispatch', to: '/sales', permission: 'sales.view', end: true, nav: 'operations' },
@@ -149,7 +150,7 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
     'store_labels',
     'store_purchase',
     'damaged',
-    'qc',
+    // 'qc',
     'inventory',
     'batches',
     'machines',
@@ -159,7 +160,7 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
     'expenses',
   ],
   QC_OFFICER: [
-    'qc',
+    // 'qc',
     'batches',
     'production',
     'recycle_store',

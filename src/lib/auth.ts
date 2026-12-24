@@ -7,6 +7,15 @@ export type AuthUser = {
   roleCode: string
   employeeId?: number | null
   menuAccess?: string[]
+  factoryMenuAccess?: string[]
+  subscription?: {
+    status: string
+    label: string
+    paid: boolean
+    planName?: string | null
+    paidThrough?: string | null
+    currentPeriodEnd?: string | null
+  } | null
   outletCustomerId?: number | null
   outlet?: {
     id: number
@@ -14,6 +23,21 @@ export type AuthUser = {
     name: string
     kind?: string | null
   } | null
+  organizationId?: number | null
+  organization?: {
+    id: number
+    name: string
+    slug: string
+    legalName?: string | null
+    logoUrl?: string | null
+    currency?: string | null
+    timezone?: string | null
+    isActive?: boolean
+  } | null
+  isPlatformAdmin?: boolean
+  mustChangePassword?: boolean
+  twoFactorEnabled?: boolean
+  mustActivateTwoFactor?: boolean
   permissions: string[]
 }
 
@@ -45,5 +69,7 @@ export function clearSession() {
 }
 
 export function hasPermission(user: AuthUser | null, permission: string) {
-  return Boolean(user?.permissions?.includes(permission))
+  return Boolean(
+    user?.permissions?.includes('*') || user?.permissions?.includes(permission),
+  )
 }

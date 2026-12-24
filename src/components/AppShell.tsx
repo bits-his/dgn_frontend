@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { factoryLoginPath } from '@/lib/tenantHost'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -64,7 +65,15 @@ export function canAccessNavItem(
   if (!user) return false
   // Overview and personal Payment Requisition are accessible to all logged-in factory roles
   if (item.to === '/' || item.to === '/requisitions') return true
-  // Admin has full access to everything
+  if (
+    item.menuKey &&
+    user.factoryMenuAccess &&
+    user.factoryMenuAccess.length > 0 &&
+    !userHasMenuKey(user.factoryMenuAccess, item.menuKey)
+  ) {
+    return false
+  }
+  // Admin has full access to everything the factory was given
   if (user.roleCode === 'ADMIN' || user.permissions?.includes('*')) return true
 
   if (item.menuKey === 'security') {
@@ -323,10 +332,15 @@ export function AppShell() {
     <div className="flex h-full min-h-0 flex-col bg-[var(--bg-sidebar)] text-white">
       <div className="shrink-0 border-b border-white/10 px-5 py-5">
         <div className="flex items-center gap-3">
-          <BrandMark size={44} className="rounded-full bg-white ring-1 ring-white/20" />
+          <BrandMark
+            size={44}
+            src={user?.organization?.logoUrl}
+            alt={user?.organization?.name || 'Factory'}
+            className="rounded-full bg-white ring-1 ring-white/20"
+          />
           <div>
-            <p className="text-sm font-semibold tracking-tight">DGN Factory</p>
-            <p className="text-xs text-zinc-400">Control System</p>
+            <p className="text-sm font-semibold tracking-tight">{user?.organization?.name || 'Factory'}</p>
+            <p className="text-xs text-zinc-400">Factory Manager</p>
           </div>
         </div>
       </div>
@@ -384,22 +398,36 @@ export function AppShell() {
             <NavList items={intelligenceItems} user={user} onNavigate={() => setMobileOpen(false)} />
           </div>
         )}
+
+        <div className="mt-4 pb-1">
+          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+            Account
+          </p>
+          <NavList
+            items={[{ to: '/account', label: 'Security', icon: ShieldCheck }]}
+            user={user}
+            onNavigate={() => setMobileOpen(false)}
+          />
+        </div>
       </div>
 
-      <div className="shrink-0 border-t border-white/10 p-4">
-        <div className="mb-3 rounded-2xl bg-white/5 px-3 py-3">
-          <p className="text-sm font-medium">
+      <div className="shrink-0 border-t border-white/10 p-3">
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
+          <p className="truncate text-xs font-medium text-white">
             {user?.firstname} {user?.lastname}
           </p>
-          <p className="mt-0.5 text-xs text-zinc-400">{user?.roleCode}</p>
+          <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-zinc-300">
+            {user?.roleCode}
+          </span>
         </div>
 
         <button
           type="button"
           className="dgn-btn dgn-btn-ghost w-full justify-start text-zinc-300 hover:bg-white/5 hover:text-white"
           onClick={() => {
+            const loginPath = factoryLoginPath(user?.organization?.slug)
             logout()
-            navigate('/login')
+            navigate(loginPath)
           }}
         >
           <LogOut className="size-4" />
@@ -454,7 +482,7 @@ export function AppShell() {
                   type="button"
                   className="flex items-center gap-1.5 rounded-full bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/80 px-2.5 py-1 text-xs font-bold transition-colors hover:bg-violet-100 shadow-xs"
                   onClick={() => promptInstall()}
-                  title="Install DGN Factory Control App"
+                  title="Install Factory Manager"
                 >
                   <Download className="size-3.5 text-violet-600 dark:text-violet-400" />
                   <span className="hidden sm:inline">Install App</span>
@@ -482,6 +510,12 @@ export function AppShell() {
           </div>
         </header>
 
+        {user?.subscription && !user.subscription.paid ? (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 sm:px-6">
+            Subscription {user.subscription.label.toLowerCase()}
+            {user.subscription.planName ? ` · ${user.subscription.planName}` : ''}
+          </div>
+        ) : null}
         <main className="px-0 py-0">
           <div className="mx-auto max-w-7xl">
             <Outlet />

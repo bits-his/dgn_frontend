@@ -17,6 +17,7 @@ import { api } from '@/lib/api'
 import { Card, Field, NairaAmountInput } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import {
@@ -1373,16 +1374,18 @@ export function DistributorDetailPage() {
                       </Field>
                     </div>
                     <Field label="Status">
-                      <select
-                        className="dgn-input"
+                      <Select
                         value={form.isActive ? '1' : '0'}
-                        onChange={(e) =>
-                          setForm((f) => ({ ...f, isActive: e.target.value === '1' }))
-                        }
+                        onValueChange={(value) => setForm((f) => ({ ...f, isActive: value === '1' }))}
                       >
-                        <option value="1">Active</option>
-                        <option value="0">Inactive</option>
-                      </select>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">Active</SelectItem>
+                          <SelectItem value="0">Inactive</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </Field>
                     <div className="flex flex-wrap items-center gap-2 sm:col-span-2 pt-2">
                       <Button
@@ -1594,22 +1597,26 @@ export function DistributorDetailPage() {
                           />
                         </Field>
                         <Field label="Type">
-                          <select
-                            className="dgn-input"
+                          <Select
                             value={form.distributorKind}
-                            onChange={(e) =>
+                            onValueChange={(value) =>
                               setForm((f) => ({
                                 ...f,
-                                distributorKind: (['INTERNAL', 'SHOP'].includes(e.target.value)
-                                  ? e.target.value
+                                distributorKind: (['INTERNAL', 'SHOP'].includes(value)
+                                  ? value
                                   : 'EXTERNAL') as 'INTERNAL' | 'EXTERNAL' | 'SHOP',
                               }))
                             }
                           >
-                            <option value="EXTERNAL">External dealer</option>
-                            <option value="INTERNAL">Internal distributor</option>
-                            <option value="SHOP">Market shop</option>
-                          </select>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="EXTERNAL">External dealer</SelectItem>
+                              <SelectItem value="INTERNAL">Internal distributor</SelectItem>
+                              <SelectItem value="SHOP">Market shop</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </Field>
                         <Field label="Minimum quantity">
                           <input
@@ -1623,16 +1630,18 @@ export function DistributorDetailPage() {
                           />
                         </Field>
                         <Field label="Status">
-                          <select
-                            className="dgn-input"
+                          <Select
                             value={form.isActive ? '1' : '0'}
-                            onChange={(e) =>
-                              setForm((f) => ({ ...f, isActive: e.target.value === '1' }))
-                            }
+                            onValueChange={(value) => setForm((f) => ({ ...f, isActive: value === '1' }))}
                           >
-                            <option value="1">Active</option>
-                            <option value="0">Inactive</option>
-                          </select>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="1">Active</SelectItem>
+                              <SelectItem value="0">Inactive</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </Field>
                         <div className="sm:col-span-2">
                           <Field label="Notes">

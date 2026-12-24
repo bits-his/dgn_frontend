@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Truck } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Card, Field } from '@/components/ui'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { fmtDozenPcs, isPieceUom } from '@/lib/units'
 
 type Credit = {
@@ -185,29 +186,30 @@ export function DistributorSaleForm({
               : undefined
           }
         >
-          <select
-            className="dgn-input"
+          <Select
             value={productKey}
-            onChange={(e) => {
-              const key = e.target.value
+            onValueChange={(key) => {
               setProductKey(key)
               setQty('')
-              // Pre-fill the standard selling price when a product is chosen
               const prod = products.find((p) => String(p.productId ?? p.id) === key)
               const price = Number(prod?.standardPrice ?? prod?.sellingPrice)
               setUnitPrice(Number.isFinite(price) && price > 0 ? String(price) : '')
             }}
           >
-            <option value="">Select product</option>
-            {products.map((p) => (
-              <option key={p.productId ?? p.id} value={String(p.productId ?? p.id)}>
-                {p.productName || 'Finished goods'} —{' '}
-                {isPieceUom(p.uom)
-                  ? fmtDozenPcs(p.qtyAvailable)
-                  : `${fmt(p.qtyAvailable)} ${p.uom}`}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger>
+              <SelectValue placeholder="Select product" />
+            </SelectTrigger>
+            <SelectContent>
+              {products.map((p) => (
+                <SelectItem key={p.productId ?? p.id} value={String(p.productId ?? p.id)}>
+                  {p.productName || 'Finished goods'} —{' '}
+                  {isPieceUom(p.uom)
+                    ? fmtDozenPcs(p.qtyAvailable)
+                    : `${fmt(p.qtyAvailable)} ${p.uom}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
 
         {selectedProduct && (
@@ -233,15 +235,16 @@ export function DistributorSaleForm({
               />
             </Field>
             <Field label="Payment">
-              <select
-                className="dgn-input"
-                value={saleType}
-                onChange={(e) => setSaleType(e.target.value)}
-              >
-                <option value="CASH">Cash — paid on collection</option>
-                <option value="CREDIT">Credit — pay later</option>
-                <option value="TRANSFER">Bank transfer</option>
-              </select>
+              <Select value={saleType} onValueChange={setSaleType}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CASH">Cash — paid on collection</SelectItem>
+                  <SelectItem value="CREDIT">Credit — pay later</SelectItem>
+                  <SelectItem value="TRANSFER">Bank transfer</SelectItem>
+                </SelectContent>
+              </Select>
             </Field>
             <Field label="Amount paid now (₦)">
               <input

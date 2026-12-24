@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { Card, Field } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { DistributorPaymentForm } from '@/pages/DistributorPaymentForm'
@@ -601,25 +602,31 @@ function ReturnDialog({
         </Field>
 
         <Field label="Why is it coming back?">
-          <select className="dgn-input" value={reason} onChange={(e) => setReason(e.target.value)}>
-            {Object.entries(REASON_COPY).map(([code, label]) => (
-              <option key={code} value={code}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <Select value={reason} onValueChange={setReason}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(REASON_COPY).map(([code, label]) => (
+                <SelectItem key={code} value={code}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
 
         <Field label="What condition is it in?" hint={CONDITION_COPY[condition]}>
-          <select
-            className="dgn-input"
-            value={condition}
-            onChange={(e) => setCondition(e.target.value)}
-          >
-            <option value="RESALEABLE">Good — can be sold again</option>
-            <option value="REWORK">Damaged — recycle it</option>
-            <option value="SCRAP">Unusable — write it off</option>
-          </select>
+          <Select value={condition} onValueChange={setCondition}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="RESALEABLE">Good — can be sold again</SelectItem>
+              <SelectItem value="REWORK">Damaged — recycle it</SelectItem>
+              <SelectItem value="SCRAP">Unusable — write it off</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
 
         {condition === 'REWORK' && (

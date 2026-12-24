@@ -53,7 +53,7 @@ type RoleOption = {
   permissions: string[]
 }
 
-type OutletOption = {
+export type OutletOption = {
   id: number
   code: string
   name: string
@@ -61,7 +61,7 @@ type OutletOption = {
   isActive: boolean
 }
 
-type ShiftOption = {
+export type ShiftOption = {
   id: number
   code: string
   name: string
@@ -69,7 +69,7 @@ type ShiftOption = {
   endTime?: string | null
 }
 
-type Employee = {
+export type Employee = {
   id: number
   employeeCode: string
   name: string
@@ -116,8 +116,6 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
   const canAccess =
     hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage')
   const isOperators = directory === 'operators'
-  const [addingStaff, setAddingStaff] = useState(false)
-
   return (
     <PageLayout
       title={isOperators ? 'Operators' : 'Staff'}
@@ -128,13 +126,11 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
       }
       actions={
         canManage ? (
-          <Button
-            size="sm"
-            className="h-8 px-3 text-xs font-semibold gap-1.5"
-            onClick={() => setAddingStaff(true)}
-          >
-            <UserPlus className="size-3.5" />
-            {isOperators ? 'Add operator' : 'Add staff'}
+          <Button size="sm" className="h-8 px-3 text-xs font-semibold gap-1.5" asChild>
+            <Link to={isOperators ? '/operators/new' : '/staff/new'}>
+              <UserPlus className="size-3.5" />
+              {isOperators ? 'Add operator' : 'Add staff'}
+            </Link>
           </Button>
         ) : null
       }
@@ -143,8 +139,6 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
         directory={directory}
         canManage={canManage}
         canAccess={canAccess && !isOperators}
-        adding={addingStaff}
-        setAdding={setAddingStaff}
       />
     </PageLayout>
   )
@@ -154,19 +148,14 @@ function Workforce({
   directory = 'staff',
   canManage,
   canAccess,
-  adding,
-  setAdding,
 }: {
   directory?: 'staff' | 'operators'
   canManage: boolean
   canAccess: boolean
-  adding: boolean
-  setAdding: (open: boolean) => void
 }) {
   const isOperators = directory === 'operators'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [accessFor, setAccessFor] = useState<Employee | null>(null)
   const [shiftFor, setShiftFor] = useState<Employee | null>(null)
   const [advanceFor, setAdvanceFor] = useState<Employee | null>(null)
   const [editStaff, setEditStaff] = useState<Employee | null>(null)
@@ -408,7 +397,7 @@ function Workforce({
                 variant="outline"
                 size="sm"
                 className="h-7 px-2.5 text-xs font-semibold"
-                onClick={() => setAccessFor(row.original)}
+                onClick={() => navigate(`/staff/${row.original.id}/access`)}
               >
                 {row.original.access ? 'Edit access' : 'Give access'}
               </Button>
@@ -463,68 +452,6 @@ function Workforce({
         loading={employees.isLoading}
         card
       />
-
-      {/* Add Staff Dialog */}
-      <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{isOperators ? 'Add operator' : 'Add staff member'}</DialogTitle>
-            <DialogDescription>
-              {isOperators
-                ? 'Set name, wage rate, and shifts. Operators cannot log in. Wages calculate on Payroll from attendance.'
-                : 'Register a staff member, set wages/shifts, then give them login access.'}
-            </DialogDescription>
-          </DialogHeader>
-
-          <NewEmployeeForm
-            kind={directory}
-            payTypes={employees.data?.payTypes ?? []}
-            employmentTypes={employees.data?.employmentTypes ?? []}
-            shifts={employees.data?.shifts ?? []}
-            onSaved={async (created) => {
-              setAdding(false)
-              await queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
-              await queryClient.invalidateQueries({ queryKey: ['masters-employees'] })
-              queryClient.invalidateQueries({ queryKey: ['processing-wallet-holders'] })
-              queryClient.invalidateQueries({ queryKey: ['processing-wallets'] })
-              queryClient.invalidateQueries({ queryKey: ['attendance'] })
-              if (!isOperators && canAccess && created?.id) {
-                const refreshed = await employees.refetch()
-                const row = refreshed.data?.rows.find((e) => e.id === created.id)
-                if (row) setAccessFor(row)
-              }
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-
-      {/* Access Panel Dialog */}
-      {accessFor && (
-        <Dialog open={Boolean(accessFor)} onOpenChange={(open) => !open && setAccessFor(null)}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Login access · {accessFor.name}</DialogTitle>
-              <DialogDescription>
-                Tick the sidebar pages this person can open, then set their login credentials.
-                Shop and distributor staff must also be assigned to one outlet so they only see
-                that shop.
-              </DialogDescription>
-            </DialogHeader>
-
-            <AccessPanelForm
-              employee={accessFor}
-              menuItems={SIDEBAR_MENU_ACCESS}
-              outlets={employees.data?.outlets || []}
-              onClose={() => setAccessFor(null)}
-              onSaved={() => {
-                setAccessFor(null)
-                queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
-                queryClient.invalidateQueries({ queryKey: ['masters-employees'] })
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
 
       {/* Shift Panel Dialog */}
       {shiftFor && (
@@ -678,7 +605,7 @@ function Workforce({
   )
 }
 
-function AccessPanelForm({
+export function AccessPanelForm({
   employee,
   menuItems = SIDEBAR_MENU_ACCESS,
   outlets = [],
@@ -862,7 +789,7 @@ function AccessPanelForm({
             className="h-8 text-xs"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={employee.access ? 'Update password (leave blank to keep current)' : 'Set login password (min 6 characters)'}
+            placeholder={employee.access ? 'Update password (leave blank to keep current)' : 'Set login password (min 10 characters, letter and number)'}
           />
         </div>
         <div className="flex items-center gap-2 pt-5">
@@ -1008,7 +935,7 @@ function ShiftPanelForm({
   )
 }
 
-function NewEmployeeForm({
+export function NewEmployeeForm({
   kind = 'staff',
   payTypes,
   employmentTypes,

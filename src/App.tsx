@@ -4,8 +4,36 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { queryClient } from '@/lib/queryClient'
 import { api } from '@/lib/api'
 import { AppShell } from '@/components/AppShell'
+import { PlatformShell } from '@/components/PlatformShell'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
 import { LoginPage } from '@/pages/LoginPage'
+import { PlatformLoginPage } from '@/pages/PlatformLoginPage'
+import { ChangePasswordPage } from '@/pages/ChangePasswordPage'
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
+import { PlatformSecurityPage } from '@/pages/platform/PlatformSecurityPage'
+import { AccountSecurityPage } from '@/pages/AccountSecurityPage'
+import { PlatformOverviewPage } from '@/pages/platform/PlatformOverviewPage'
+import { PlatformFactoriesPage } from '@/pages/platform/PlatformFactoriesPage'
+import { PlatformCreateFactoryPage } from '@/pages/platform/PlatformCreateFactoryPage'
+import { PlatformFactoryDetailPage } from '@/pages/platform/PlatformFactoryDetailPage'
+import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage'
+import { PlatformAnalyticsPage } from '@/pages/platform/PlatformAnalyticsPage'
+import { PlatformErrorsPage } from '@/pages/platform/PlatformErrorsPage'
+import { PlatformErrorDetailPage } from '@/pages/platform/PlatformErrorDetailPage'
+import { ActivityTracker } from '@/components/ActivityTracker'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { PlatformBillingPage } from '@/pages/platform/PlatformBillingPage'
+import { PlatformInvoiceCreatePage } from '@/pages/platform/PlatformInvoiceCreatePage'
+import { PlatformInvoicePage } from '@/pages/platform/PlatformInvoicePage'
+import { PlatformInvoicePrintPage } from '@/pages/platform/PlatformInvoicePrintPage'
+import { PlatformInvoiceReceiptPage, PlatformPaymentReceiptPage } from '@/pages/platform/PlatformReceiptPage'
+import { PlatformPlansPage } from '@/pages/platform/PlatformPlansPage'
+import { PlatformPlanEditPage } from '@/pages/platform/PlatformPlanEditPage'
+import { PlatformSubscriptionPage } from '@/pages/platform/PlatformSubscriptionPage'
+import { PlatformAdminsPage } from '@/pages/platform/PlatformAdminsPage'
+import { PlatformAdminCreatePage } from '@/pages/platform/PlatformAdminCreatePage'
+import { FactoryMenuGate } from '@/components/FactoryMenuGate'
 import { HomePage } from '@/pages/HomePage'
 import { ScrapReceivingListPage } from '@/pages/ScrapReceivingListPage'
 import { ScrapReceivingPage } from '@/pages/ScrapReceivingPage'
@@ -39,8 +67,9 @@ import { MachineDetailPage } from '@/pages/MachineDetailPage'
 import { InventoryPage } from '@/pages/InventoryPage'
 import { StockLedgerPage } from '@/pages/StockLedgerPage'
 import { ProductStockMovementsPage } from '@/pages/ProductStockMovementsPage'
-import { QcPage } from '@/pages/QcPage'
-import { QcTrendsPage } from '@/pages/QcTrendsPage'
+// Quality control is not in use.
+// import { QcPage } from '@/pages/QcPage'
+// import { QcTrendsPage } from '@/pages/QcTrendsPage'
 import { SalesPage } from '@/pages/SalesPage'
 import { NewSalePage } from '@/pages/NewSalePage'
 import { SaleDetailPage } from '@/pages/SaleDetailPage'
@@ -64,7 +93,11 @@ import { PaymentVouchersPage } from '@/pages/PaymentVouchersPage'
 import { BankAccountsPage } from '@/pages/BankAccountsPage'
 import { ExpensesPage } from '@/pages/ExpensesPage'
 import { LabourPage } from '@/pages/LabourPage'
+import { StaffOnboardPage } from '@/pages/StaffOnboardPage'
+import { StaffAccessPage } from '@/pages/StaffAccessPage'
 import { AttendancePage } from '@/pages/AttendancePage'
+import { AttendanceRatesPage } from '@/pages/AttendanceRatesPage'
+import { AttendanceCheckInPage } from '@/pages/AttendanceCheckInPage'
 import { OperatorWorkPage } from '@/pages/OperatorWorkPage'
 import { PayrollPage, PayrollRunPage } from '@/pages/PayrollPage'
 import { OverheadPage } from '@/pages/OverheadPage'
@@ -90,6 +123,16 @@ function ProductionRunRedirect() {
   return <Navigate to="/production" replace />
 }
 
+function PlanEditRedirect() {
+  const { id } = useParams()
+  return <Navigate to={`/platform/billing/plans/${id}`} replace />
+}
+
+function SubscriptionDetailRedirect() {
+  const { id } = useParams()
+  return <Navigate to={`/platform/billing/subscriptions/${id}`} replace />
+}
+
 function AuthHydrator({ children }: { children: ReactNode }) {
   const hydrate = useAuthStore((s) => s.hydrate)
   useEffect(() => {
@@ -112,16 +155,54 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AuthHydrator>
         <BrowserRouter>
+          <ErrorBoundary>
+          <ActivityTracker />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/login/:slug" element={<LoginPage />} />
+            <Route path="/platform/login" element={<PlatformLoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/forgot-password/:slug" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/reset-password/:slug" element={<ResetPasswordPage />} />
             <Route path="/v/:batchNumber" element={<BatchLabelVerifyPage />} />
             <Route element={<ProtectedRoute />}>
+              <Route path="/change-password" element={<ChangePasswordPage />} />
+              <Route element={<PlatformShell />}>
+                <Route path="/platform" element={<PlatformOverviewPage />} />
+                <Route path="/platform/factories" element={<PlatformFactoriesPage />} />
+                <Route path="/platform/factories/new" element={<PlatformCreateFactoryPage />} />
+                <Route path="/platform/factories/:id" element={<PlatformFactoryDetailPage />} />
+                <Route path="/platform/billing" element={<PlatformBillingPage />} />
+                <Route path="/platform/billing/plans" element={<PlatformPlansPage />} />
+                <Route path="/platform/billing/plans/:id" element={<PlatformPlanEditPage />} />
+                <Route path="/platform/billing/subscriptions/:id" element={<PlatformSubscriptionPage />} />
+                <Route path="/platform/subscriptions" element={<Navigate to="/platform/billing" replace />} />
+                <Route path="/platform/subscriptions/plans" element={<Navigate to="/platform/billing/plans" replace />} />
+                <Route path="/platform/subscriptions/plans/:id" element={<PlanEditRedirect />} />
+                <Route path="/platform/subscriptions/:id" element={<SubscriptionDetailRedirect />} />
+                <Route path="/platform/billing/invoices/new" element={<PlatformInvoiceCreatePage />} />
+                <Route path="/platform/billing/invoices/:id" element={<PlatformInvoicePage />} />
+                <Route path="/platform/billing/invoices/:id/print" element={<PlatformInvoicePrintPage />} />
+                <Route path="/platform/billing/invoices/:id/receipt" element={<PlatformInvoiceReceiptPage />} />
+                <Route path="/platform/billing/payments/:id/receipt" element={<PlatformPaymentReceiptPage />} />
+                <Route path="/platform/admins" element={<PlatformAdminsPage />} />
+                <Route path="/platform/admins/new" element={<PlatformAdminCreatePage />} />
+                <Route path="/platform/health" element={<Navigate to="/platform" replace />} />
+                <Route path="/platform/audit" element={<PlatformAuditPage />} />
+                <Route path="/platform/analytics" element={<PlatformAnalyticsPage />} />
+                <Route path="/platform/errors" element={<PlatformErrorsPage />} />
+                <Route path="/platform/errors/:id" element={<PlatformErrorDetailPage />} />
+                <Route path="/platform/security" element={<PlatformSecurityPage />} />
+              </Route>
               <Route path="/sales/:saleNumber/invoice" element={<SaleInvoicePage />} />
               <Route path="/sales/:saleNumber/receipt" element={<SaleReceiptPage />} />
               <Route path="/shop/sales/:saleNumber/invoice" element={<ShopSaleInvoicePage />} />
               <Route path="/shop/sales/:saleNumber/receipt" element={<ShopSaleReceiptPage />} />
+              <Route element={<FactoryMenuGate />}>
               <Route element={<AppShell />}>
                 <Route path="/" element={<HomePage />} />
+                <Route path="/account" element={<AccountSecurityPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
                 <Route path="/floor" element={<Navigate to="/receiving" replace />} />
@@ -161,8 +242,10 @@ function App() {
                   path="/inventory/products/:productId"
                   element={<ProductStockMovementsPage />}
                 />
+                {/* Quality control is not in use.
                 <Route path="/qc" element={<QcPage />} />
                 <Route path="/qc/trends" element={<QcTrendsPage />} />
+                */}
                 <Route path="/sales" element={<SalesPage />} />
                 <Route path="/sales/new" element={<NewSalePage />} />
                 <Route path="/sales/margins" element={<SalesMarginPage />} />
@@ -186,7 +269,12 @@ function App() {
                 <Route path="/processing-money" element={<ProcessingMoneyPage />} />
                 <Route path="/bank-accounts" element={<BankAccountsPage />} />
                 <Route path="/attendance" element={<AttendancePage />} />
+                <Route path="/attendance/rates" element={<AttendanceRatesPage />} />
+                <Route path="/attendance/check-in" element={<AttendanceCheckInPage />} />
                 <Route path="/staff" element={<LabourPage directory="staff" />} />
+                <Route path="/staff/new" element={<StaffOnboardPage directory="staff" />} />
+                <Route path="/staff/:id/access" element={<StaffAccessPage />} />
+                <Route path="/operators/new" element={<StaffOnboardPage directory="operators" />} />
                 <Route path="/operators/:id" element={<OperatorWorkPage />} />
                 <Route path="/operators" element={<LabourPage directory="operators" />} />
                 <Route path="/labour" element={<Navigate to="/staff" replace />} />
@@ -197,9 +285,15 @@ function App() {
                 <Route path="/suppliers" element={<SuppliersPage />} />
                 <Route path="/masters" element={<MastersPage />} />
               </Route>
+              </Route>
             </Route>
+            <Route path="/:slug/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/:slug/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/:slug/login" element={<LoginPage />} />
+            <Route path="/:slug" element={<LoginPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </ErrorBoundary>
         </BrowserRouter>
       </AuthHydrator>
     </QueryClientProvider>

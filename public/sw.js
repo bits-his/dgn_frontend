@@ -1,10 +1,10 @@
-// DGN Factory Control PWA Service Worker
-const CACHE_NAME = 'dgn-control-v3';
+// Factory Manager PWA Service Worker
+const CACHE_NAME = 'factory-manager-v1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/dgn-logo.png',
+  '/factory-manager-icon.png',
   '/favicon.png',
   '/favicon-32x32.png',
   '/apple-touch-icon.png',

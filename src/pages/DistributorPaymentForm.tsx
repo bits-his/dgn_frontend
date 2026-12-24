@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { api } from '@/lib/api'
 import { Field, NairaAmountInput } from '@/components/ui'
 import { CheckCircle2, ShieldCheck, Wallet } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 export type UnpaidInvoice = {
   saleNumber: string
@@ -240,20 +241,19 @@ export function DistributorPaymentForm({
         </Field>
 
         <Field label="Payment method">
-          <select
-            className="dgn-input font-medium"
-            value={method}
-            onChange={(e) => setMethod(e.target.value as 'TRANSFER' | 'CASH' | 'POS' | 'ADVANCE')}
-          >
-            <option value="TRANSFER">Bank transfer (Default)</option>
-            <option value="CASH">Cash</option>
-            <option value="POS">POS</option>
-            {advanceBalance > 0.001 && (
-              <option value="ADVANCE">
-                Advance wallet ({money(advanceBalance)} available)
-              </option>
-            )}
-          </select>
+          <Select value={method} onValueChange={(value) => setMethod(value as 'TRANSFER' | 'CASH' | 'POS' | 'ADVANCE')}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="TRANSFER">Bank transfer (Default)</SelectItem>
+              <SelectItem value="CASH">Cash</SelectItem>
+              <SelectItem value="POS">POS</SelectItem>
+              {advanceBalance > 0.001 && (
+                <SelectItem value="ADVANCE">Advance wallet ({money(advanceBalance)} available)</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
         </Field>
 
         <Field label="When received" hint="Africa/Lagos">

@@ -277,15 +277,16 @@ const ALL_SIDEBAR_QUICK_ACTIONS: QuickActionItem[] = [
     menuKey: 'damaged',
     permission: 'batch.view',
   },
-  {
-    to: '/qc',
-    title: 'QC Inspection',
-    desc: 'Inspect dried or production batches',
-    icon: ShieldCheck,
-    tone: 'bg-teal-600 text-white',
-    menuKey: 'qc',
-    permission: 'qc.inspect',
-  },
+  // Quality control is not in use.
+  // {
+  //   to: '/qc',
+  //   title: 'QC Inspection',
+  //   desc: 'Inspect dried or production batches',
+  //   icon: ShieldCheck,
+  //   tone: 'bg-teal-600 text-white',
+  //   menuKey: 'qc',
+  //   permission: 'qc.inspect',
+  // },
   {
     to: '/inventory',
     title: 'Stock Ledger',
@@ -565,7 +566,7 @@ export function StaffDashboard() {
         (b) => !(b.batchType === 'PROD' && (b.status === 'IN_PROGRESS' || b.status === 'PENDING')),
       )
     },
-    enabled: canSeeQc,
+    enabled: false, // Quality control is not in use.
     staleTime: 60_000,
     refetchInterval: 60_000,
   })
@@ -753,17 +754,18 @@ export function StaffDashboard() {
       })
     }
 
-    if (s.qc) {
-      cards.push({
-        key: 'qc-pending',
-        label: 'QC pending',
-        value: String(s.qc.pendingQueue),
-        hint: s.qc.pendingQueue ? 'Awaiting inspection' : 'Queue clear',
-        icon: ShieldCheck,
-        tone: 'text-teal-600',
-        to: '/qc',
-      })
-    }
+    // Quality control is not in use.
+    // if (s.qc) {
+    //   cards.push({
+    //     key: 'qc-pending',
+    //     label: 'QC pending',
+    //     value: String(s.qc.pendingQueue),
+    //     hint: s.qc.pendingQueue ? 'Awaiting inspection' : 'Queue clear',
+    //     icon: ShieldCheck,
+    //     tone: 'text-teal-600',
+    //     to: '/qc',
+    //   })
+    // }
 
     if (s.expenses) {
       const total = s.expenses.periodTotal ?? s.expenses.todayTotal
@@ -1061,7 +1063,7 @@ export function StaffDashboard() {
         </div>
       )}
 
-      {canSeeQc && (qcQueueQuery.data || []).length > 0 && (
+      {false && canSeeQc && (qcQueueQuery.data || []).length > 0 && (
         <Card className="border-amber-200 bg-amber-50/40 p-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">

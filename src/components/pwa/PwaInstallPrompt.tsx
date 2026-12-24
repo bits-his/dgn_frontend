@@ -37,13 +37,13 @@ export function PwaInstallPrompt() {
             <div className="flex items-start gap-3">
               {/* Icon badge */}
               <div className="size-11 rounded-xl bg-white p-0.5 shadow-md shrink-0 flex items-center justify-center overflow-hidden">
-                <img src="/dgn-logo.png" alt="DGN" className="size-full object-contain" />
+                <img src="/factory-manager-icon.png" alt="Factory Manager" className="size-full object-contain" />
               </div>
 
               <div>
                 <div className="flex items-center gap-1.5">
                   <h4 className="text-xs sm:text-sm font-bold tracking-tight text-zinc-100">
-                    Install DGN Factory Control
+                    Install Factory Manager
                   </h4>
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">
                     App

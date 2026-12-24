@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "DGN Factory Control",
-  "short_name": "DGN Control",
-  "description": "Industrial ERP & Factory Control System for Manufacturing & Recycling Operations",
+  "name": "Factory Manager",
+  "short_name": "Factory Manager",
+  "description": "Factory Manager",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -13,24 +13,56 @@ type AuthState = {
   user: AuthUser | null
   token: string | null
   hydrated: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string, slug?: string | null) => Promise<{ requiresTwoFactor?: boolean; challengeId?: number; devCode?: string }>
+  verifyTwoFactor: (challengeId: number, code: string) => Promise<void>
   logout: () => void
-  hydrate: () => void
+  hydrate: () => Promise<void>
+  refreshSession: () => Promise<void>
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   token: null,
   hydrated: false,
-  hydrate: () => {
-    set({
-      user: getStoredUser(),
-      token: getStoredToken(),
-      hydrated: true,
-    })
+  refreshSession: async () => {
+    const token = getStoredToken()
+    if (!token) {
+      set({ user: null, token: null })
+      return
+    }
+    const { data } = await api.get('/auth/me')
+    storeSession(token, data)
+    set({ user: data, token })
   },
-  login: async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password })
+  hydrate: async () => {
+    const token = getStoredToken()
+    const cached = getStoredUser()
+    set({ user: cached, token, hydrated: false })
+    if (!token) {
+      set({ hydrated: true })
+      return
+    }
+    try {
+      const { data } = await api.get('/auth/me')
+      storeSession(token, data)
+      set({ user: data, token, hydrated: true })
+    } catch {
+      clearSession()
+      set({ user: null, token: null, hydrated: true })
+    }
+  },
+  login: async (email, password, slug) => {
+    const { data } = await api.post('/auth/login', { email, password, slug: slug || undefined })
+    if (data.requiresTwoFactor) {
+      return { requiresTwoFactor: true, challengeId: data.challengeId, devCode: data.devCode }
+    }
+    queryClient.clear()
+    storeSession(data.token, data.user)
+    set({ user: data.user, token: data.token })
+    return {}
+  },
+  verifyTwoFactor: async (challengeId, code) => {
+    const { data } = await api.post('/auth/2fa/verify', { challengeId, code })
     queryClient.clear()
     storeSession(data.token, data.user)
     set({ user: data.user, token: data.token })
