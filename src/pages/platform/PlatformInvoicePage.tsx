@@ -6,8 +6,8 @@ import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { InvoiceKindPill, InvoicePill } from './status'
-import { money, type InvoiceRow } from './types'
+import { StandardInvoiceDoc } from '@/components/StandardInvoiceDoc'
+import type { InvoiceRow } from './types'
 
 function todayInput() {
   const now = new Date()
@@ -78,50 +78,8 @@ export function PlatformInvoicePage() {
         <p className="py-6 text-sm text-red-600">Could not load this invoice.</p>
       ) : (
         <div className="space-y-4">
-          <div className={`rounded-lg border px-3 py-3 ${invoice.status === 'PAID' ? 'border-teal-100 bg-teal-50/60' : 'border-amber-100 bg-amber-50/60'}`}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-zinc-900">{invoice.factory?.name || 'Factory'}</span>
-              <InvoiceKindPill coversSubscription={invoice.coversSubscription} />
-              <InvoicePill status={invoice.status} />
-            </div>
-            <p className={`mt-2 text-sm ${invoice.status === 'PAID' ? 'text-teal-900' : 'text-amber-900'}`}>
-              {money(invoice.amount, invoice.currency)}
-              <span className="mx-2 opacity-40">·</span>
-              Issued {invoice.issuedAt}
-              {invoice.dueAt ? ` · Due ${invoice.dueAt}` : ''}
-            </p>
-            {invoice.coversSubscription && invoice.periodStart && invoice.periodEnd ? (
-              <p className={`mt-1 text-xs ${invoice.status === 'PAID' ? 'text-teal-800' : 'text-amber-800'}`}>
-                Covers {invoice.periodStart} to {invoice.periodEnd}
-                {invoice.billingMonths ? ` · ${invoice.billingMonths} ${invoice.billingMonths === 1 ? 'month' : 'months'}` : ''}
-              </p>
-            ) : null}
-          </div>
+          <StandardInvoiceDoc invoice={invoice} mode="preview" />
 
-          <div className="overflow-hidden rounded-lg border border-[var(--line)] bg-white">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--line)] text-xs text-zinc-500">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Item</th>
-                  <th className="px-3 py-2 text-right font-medium">Qty</th>
-                  <th className="px-3 py-2 text-right font-medium">Amount</th>
-                  <th className="px-3 py-2 text-right font-medium">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoice.items.map((item, index) => (
-                  <tr key={`${item.description}-${index}`} className="border-b border-[var(--line)] last:border-0">
-                    <td className="px-3 py-2">{item.description}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{item.quantity}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(item.unitAmount, invoice.currency)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(item.lineTotal, invoice.currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {invoice.notes ? <p className="text-sm text-zinc-600">{invoice.notes}</p> : null}
           {invoice.coversSubscription ? (
             <p className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900">
               This is a subscription invoice. Recording payment here also records a subscription payment and activates the plan period.
@@ -132,13 +90,7 @@ export function PlatformInvoicePage() {
             </p>
           )}
 
-          {invoice.status === 'PAID' ? (
-            <p className="rounded-lg border border-teal-100 bg-teal-50 px-3 py-2 text-sm text-teal-900">
-              Paid {invoice.paidAt || ''}
-              {invoice.method ? ` · ${invoice.method}` : ''}
-              {invoice.reference ? ` · ${invoice.reference}` : ''}
-            </p>
-          ) : (
+          {invoice.status !== 'PAID' ? (
             <section className="max-w-xl space-y-2 rounded-lg border border-amber-100 bg-amber-50/50 p-3">
               <h2 className="text-sm font-semibold">Record payment</h2>
               <p className="text-xs text-amber-900">
@@ -165,7 +117,7 @@ export function PlatformInvoicePage() {
                 {markPaid.isPending ? 'Saving…' : 'Record payment'}
               </Button>
             </section>
-          )}
+          ) : null}
         </div>
       )}
     </PageLayout>

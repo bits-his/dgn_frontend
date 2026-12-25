@@ -12,6 +12,7 @@ import CustomTable1 from '@/components/CustomTable1'
 import { BrandMark } from '@/components/BrandMark'
 import { factoryHostLabel } from '@/lib/tenantHost'
 import { BillingPill, InvoiceKindPill, InvoicePill, StatusPill } from './status'
+import { PlatformPaymentDetailsCard } from './PlatformPaymentDetailsCard'
 import { money, periodLine, type FactoryRow, type InvoiceRow, type PaymentRow } from './types'
 
 function FactoryIdentity({
@@ -46,7 +47,8 @@ function FactoryIdentity({
 
 export function PlatformBillingPage() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'invoices' ? 'invoices' : 'subscriptions'
+  const tabParam = params.get('tab')
+  const tab = tabParam === 'invoices' ? 'invoices' : tabParam === 'payment' ? 'payment' : 'subscriptions'
   const [subscriptionFilter, setSubscriptionFilter] = useState<'all' | 'paid' | 'unpaid'>('all')
   const [subscriptionView, setSubscriptionView] = useState<'factories' | 'payments'>('factories')
   const [invoiceFilter, setInvoiceFilter] = useState<'all' | 'subscription' | 'service' | 'unpaid'>('all')
@@ -294,15 +296,24 @@ export function PlatformBillingPage() {
       <Tabs
         value={tab}
         onValueChange={(value) => {
-          setParams(value === 'invoices' ? { tab: 'invoices' } : {})
+          setParams(
+            value === 'invoices'
+              ? { tab: 'invoices' }
+              : value === 'payment'
+                ? { tab: 'payment' }
+                : {},
+          )
         }}
       >
-        <TabsList className="grid h-10 w-full grid-cols-2">
+        <TabsList className="grid h-10 w-full grid-cols-3">
           <TabsTrigger value="subscriptions" className="w-full">
             Subscriptions ({(factories.data || []).length})
           </TabsTrigger>
           <TabsTrigger value="invoices" className="w-full">
             Invoices ({allInvoices.length})
+          </TabsTrigger>
+          <TabsTrigger value="payment" className="w-full">
+            Payment details
           </TabsTrigger>
         </TabsList>
 
@@ -480,6 +491,10 @@ export function PlatformBillingPage() {
               </div>
             </>
           )}
+        </TabsContent>
+
+        <TabsContent value="payment">
+          <PlatformPaymentDetailsCard />
         </TabsContent>
       </Tabs>
     </PageLayout>

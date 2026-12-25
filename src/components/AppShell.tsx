@@ -233,6 +233,7 @@ const intelligenceNav = intelligenceAll.filter((item) => item.menuKey === 'costs
 const systemNav: NavItem[] = [
   { to: '/announcements', label: 'Announcements', icon: Megaphone, menuKey: 'announcements' },
   ...operationsAll.filter((item) => item.menuKey === 'masters'),
+  { to: '/billing', label: 'Billing & invoices', icon: Receipt, permission: 'settings.manage' },
   { to: '/account', label: 'Security', icon: ShieldCheck },
 ]
 

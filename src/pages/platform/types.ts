@@ -77,6 +77,18 @@ export type InvoiceItem = {
   lineTotal: number
 }
 
+export type BillingProfile = {
+  companyName: string
+  tagline?: string
+  email?: string
+  phone?: string
+  address?: string
+  bankName?: string
+  accountName?: string
+  accountNumber?: string
+  paymentNote?: string
+}
+
 export type InvoiceRow = {
   id: number
   organizationId: number
@@ -96,6 +108,7 @@ export type InvoiceRow = {
   periodEnd: string | null
   method: string | null
   reference: string | null
+  paymentDetails?: BillingProfile
   factory: {
     id: number
     name: string

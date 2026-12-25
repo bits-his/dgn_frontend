@@ -13,6 +13,7 @@ import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { PlatformSecurityPage } from '@/pages/platform/PlatformSecurityPage'
 import { AccountSecurityPage } from '@/pages/AccountSecurityPage'
+import { FactoryBillingPage } from '@/pages/FactoryBillingPage'
 import { PlatformOverviewPage } from '@/pages/platform/PlatformOverviewPage'
 import { PlatformFactoriesPage } from '@/pages/platform/PlatformFactoriesPage'
 import { PlatformCreateFactoryPage } from '@/pages/platform/PlatformCreateFactoryPage'
@@ -203,6 +204,7 @@ function App() {
               <Route element={<AppShell />}>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/account" element={<AccountSecurityPage />} />
+                <Route path="/billing" element={<FactoryBillingPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
                 <Route path="/announcements" element={<AnnouncementsPage />} />
