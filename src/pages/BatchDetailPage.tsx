@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { SORT_COLORS } from '@/lib/sortColors'
 import { boughtAsLabel, materialKindLabel } from '@/lib/materialLabels'
 import { formatBusinessDate, formatDateTime } from '@/lib/dates'
-import { ChevronDown, ChevronUp, Pencil, Wrench } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp, Pencil, Wrench } from 'lucide-react'
 import { PhotoGallery } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
 import type { PhotoMeta } from '@/lib/photoLocation'
@@ -144,7 +144,7 @@ type ProcessRunRow = {
 export function BatchDetailPage() {
   const { batchNumber = '' } = useParams()
   const navigate = useNavigate()
-  const [stockAuditOpen, setStockAuditOpen] = useState(false)
+  const [stockAuditOpen, setStockAuditOpen] = useState(true)
 
   const detail = useQuery({
     queryKey: ['batch', batchNumber],
@@ -373,7 +373,49 @@ export function BatchDetailPage() {
     enabled: Boolean(batchNumber),
   })
 
-  if (detail.isLoading) return <p className="text-sm text-[var(--ink-muted)]">Loading…</p>
+  if (detail.isLoading) {
+    return (
+      <div className="space-y-3 animate-pulse" aria-busy="true" aria-label="Loading batch details">
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-2">
+            <div className="h-6 w-48 rounded-lg bg-zinc-200" />
+            <div className="h-3.5 w-64 rounded bg-zinc-100" />
+          </div>
+          <div className="h-8 w-32 rounded-lg bg-zinc-200" />
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-zinc-200 bg-white p-3.5">
+          <div className="space-y-2">
+            <div className="h-3 w-16 rounded bg-zinc-100" />
+            <div className="h-4 w-32 rounded bg-zinc-200" />
+          </div>
+          <div className="space-y-2">
+            <div className="h-3 w-20 rounded bg-zinc-100" />
+            <div className="h-4 w-36 rounded bg-zinc-200" />
+          </div>
+          <div className="space-y-2">
+            <div className="h-3 w-20 rounded bg-zinc-100" />
+            <div className="h-4 w-32 rounded bg-zinc-200" />
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="rounded-xl border border-zinc-200 bg-white p-3.5 space-y-2">
+              <div className="h-3 w-20 rounded bg-zinc-100" />
+              <div className="h-6 w-24 rounded bg-zinc-200" />
+            </div>
+          ))}
+        </div>
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 space-y-3">
+          <div className="h-4 w-40 rounded bg-zinc-200" />
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-10 rounded-lg bg-zinc-100" />
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (detail.isError || !detail.data) {
     return (
@@ -633,7 +675,11 @@ export function BatchDetailPage() {
       qtyCrushed?: number | null
       qtyWashed?: number | null
       qtyDried?: number | null
+      qtyAvailable?: number | null
     }) => {
+      if (item.qtyAvailable !== undefined && item.qtyAvailable !== null) {
+        return Number(item.qtyAvailable)
+      }
       if (item.qtyDried != null) return Number(item.qtyDried)
       if (item.qtyWashed != null) return Number(item.qtyWashed)
       return Number(item.qtyCrushed || 0)
@@ -1109,6 +1155,102 @@ export function BatchDetailPage() {
     >
       <div className="space-y-3">
 
+      <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-xs">
+        <div className="grid gap-2.5 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">From</p>
+            {(batch.inputs || []).length > 0 ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {(batch.inputs || []).slice(0, 3).map((link) =>
+                  link.fromBatch ? (
+                    <Link
+                      key={link.id}
+                      to={`/batches/${encodeURIComponent(link.fromBatch.batchNumber)}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                    >
+                      {link.fromBatch.batchNumber}
+                      <span className="font-sans font-normal text-zinc-500">
+                        · {kg(link.qtyConsumed)}
+                      </span>
+                    </Link>
+                  ) : null,
+                )}
+                {(batch.inputs || []).length > 3 && (
+                  <span className="text-[11px] text-zinc-500">
+                    +{(batch.inputs || []).length - 3} more
+                  </span>
+                )}
+              </div>
+            ) : receipt?.supplier?.name ? (
+              <p className="mt-0.5 text-xs font-semibold text-zinc-800 truncate">
+                {receipt.supplier.name}{' '}
+                <span className="font-normal text-zinc-500">· Scrap buy</span>
+              </p>
+            ) : (
+              <p className="mt-0.5 text-xs text-zinc-500">Origin batch</p>
+            )}
+          </div>
+
+          <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
+
+          <div className="min-w-0 sm:border-x sm:border-zinc-100 sm:px-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Current</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-zinc-900">
+                {batch.location?.name || typeLabel}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                {typeLabel}
+              </span>
+              <span className="text-xs font-bold tabular-nums text-emerald-700">
+                {kg(batch.qtyRemaining)}
+              </span>
+            </div>
+          </div>
+
+          <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
+
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Going to</p>
+            {(batch.outputs || []).length > 0 ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {(batch.outputs || []).slice(0, 3).map((link) =>
+                  link.toBatch ? (
+                    <Link
+                      key={link.id}
+                      to={`/batches/${encodeURIComponent(link.toBatch.batchNumber)}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                    >
+                      {link.toBatch.batchNumber}
+                      <span className="font-sans font-normal text-zinc-500">
+                        · {TYPE_LABEL[link.toBatch.batchType] || link.toBatch.batchType}
+                      </span>
+                    </Link>
+                  ) : null,
+                )}
+                {(batch.outputs || []).length > 3 && (
+                  <span className="text-[11px] text-zinc-500">
+                    +{(batch.outputs || []).length - 3} more
+                  </span>
+                )}
+              </div>
+            ) : Number(batch.qtyRemaining || 0) > 0.001 ? (
+              <p className="mt-0.5 text-xs font-medium text-zinc-700">
+                {batch.batchType === 'CRUSH'
+                  ? 'Ready for Washing'
+                  : batch.batchType === 'WASH'
+                    ? 'Ready for Re-crushing / Recycle store'
+                    : batch.batchType === 'DRY'
+                      ? 'Ready for Material store / Recycling'
+                      : 'Available at current location'}
+              </p>
+            ) : (
+              <p className="mt-0.5 text-xs text-zinc-500">Completed / 0 kg left</p>
+            )}
+          </div>
+        </div>
+      </div>
+
       {isNotCompleted && (
         <Card className="!p-3.5 border-l-4 !border-l-amber-500">
           <div className="flex items-center gap-3">
@@ -1551,11 +1693,12 @@ export function BatchDetailPage() {
                 <div>
                   <p className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-widest text-zinc-400">Stock moves</p>
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[480px] text-left text-sm">
+                    <table className="w-full min-w-[560px] text-left text-sm">
                       <thead>
                         <tr className="border-b border-[var(--line)] bg-zinc-50 text-xs text-[var(--ink-faint)]">
                           <th className="px-4 py-2.5 font-semibold">Date</th>
                           <th className="px-3 py-2.5 font-semibold">Direction</th>
+                          <th className="px-3 py-2.5 font-semibold">Location</th>
                           <th className="px-3 py-2.5 font-semibold">Reason</th>
                           <th className="px-4 py-2.5 font-semibold text-right">Qty</th>
                         </tr>
@@ -1563,7 +1706,7 @@ export function BatchDetailPage() {
                       <tbody>
                         {(batch.inventoryTransactions || []).map((tx) => (
                           <tr key={tx.id} className="border-b border-[var(--line)]">
-                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)]">
+                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)] whitespace-nowrap">
                               {tx.businessDate ? formatBusinessDate(tx.businessDate) : formatDateTime(tx.createdAt)}
                             </td>
                             <td className="px-3 py-2.5">
@@ -1573,8 +1716,9 @@ export function BatchDetailPage() {
                                 {tx.direction}
                               </span>
                             </td>
+                            <td className="px-3 py-2.5 text-zinc-700 whitespace-nowrap">{tx.location?.name || '—'}</td>
                             <td className="px-3 py-2.5 text-[var(--ink-muted)]">{tx.reason}</td>
-                            <td className="px-4 py-2.5 text-right tabular-nums font-medium">{tx.qty} {tx.uom}</td>
+                            <td className="px-4 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">{tx.qty} {tx.uom}</td>
                           </tr>
                         ))}
                       </tbody>

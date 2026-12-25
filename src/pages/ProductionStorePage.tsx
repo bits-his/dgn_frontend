@@ -38,7 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { SORT_COLORS } from '@/lib/sortColors'
+import { SORT_COLORS, sortColorHex } from '@/lib/sortColors'
 import { materialKindLabel } from '@/lib/materialLabels'
 
 type BatchColorItem = {
@@ -789,7 +789,13 @@ export function ProductionStorePage() {
         header: 'Color',
         accessorKey: 'color',
         cell: ({ row }) => (
-          <span className="text-xs font-medium text-zinc-800">{colorName(row.original.color)}</span>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-800 whitespace-nowrap">
+            <span
+              className="size-2.5 shrink-0 rounded-full border border-zinc-300/80"
+              style={{ backgroundColor: sortColorHex(row.original.color) }}
+            />
+            {colorName(row.original.color)}
+          </span>
         ),
       },
       {
@@ -797,7 +803,7 @@ export function ProductionStorePage() {
         header: 'Available',
         accessorKey: 'qtyRemaining',
         cell: ({ row }) => {
-          const qty = Number(row.original.qtyRemaining || 0)
+          const qty = Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0)
           if (qty <= 0.0001) {
             return (
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -821,7 +827,7 @@ export function ProductionStorePage() {
         id: 'actions',
         header: '',
         cell: ({ row }) => {
-          const isWrittenOff = Number(row.original.qtyRemaining || 0) <= 0.0001
+          const isWrittenOff = Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0) <= 0.0001
           return (
             <div className="flex items-center gap-1 justify-end">
               <Button
@@ -882,11 +888,18 @@ export function ProductionStorePage() {
       {
         id: 'color',
         header: 'Color',
-        cell: ({ row }) => (
-          <span className="text-xs text-zinc-700">
-            {colorName(row.original.batch?.sortColor || row.original.inputBatch?.sortColor)}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const code = row.original.batch?.sortColor || row.original.inputBatch?.sortColor
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-700 whitespace-nowrap">
+              <span
+                className="size-2.5 shrink-0 rounded-full border border-zinc-300/80"
+                style={{ backgroundColor: sortColorHex(code) }}
+              />
+              {colorName(code)}
+            </span>
+          )
+        },
       },
       {
         id: 'materialConsumed',
@@ -939,9 +952,18 @@ export function ProductionStorePage() {
       {
         id: 'color',
         header: 'Color',
-        cell: ({ row }) => (
-          <span className="text-xs text-zinc-700">{colorName(row.original.batch?.sortColor)}</span>
-        ),
+        cell: ({ row }) => {
+          const code = row.original.batch?.sortColor
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-700 whitespace-nowrap">
+              <span
+                className="size-2.5 shrink-0 rounded-full border border-zinc-300/80"
+                style={{ backgroundColor: sortColorHex(code) }}
+              />
+              {colorName(code)}
+            </span>
+          )
+        },
       },
       {
         id: 'qtyGood',
@@ -1057,7 +1079,7 @@ export function ProductionStorePage() {
         header: 'Available',
         cell: ({ row }) => (
           <span className="font-bold tabular-nums text-violet-700 text-xs">
-            {fmt(Number(row.original.qtyRemaining || 0), 1)} kg
+            {fmt(Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0), 1)} kg
           </span>
         ),
       },
@@ -1072,7 +1094,7 @@ export function ProductionStorePage() {
             className="h-7 px-2.5 text-xs font-semibold gap-1"
             onClick={() => {
               setIssueMixId(String(row.original.id))
-              setIssueKg(String(Number(row.original.qtyRemaining || 0)))
+              setIssueKg(String(Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0)))
               setIssueModalError('')
               setIsIssueModalOpen(true)
             }}

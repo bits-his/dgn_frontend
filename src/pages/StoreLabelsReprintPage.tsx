@@ -39,7 +39,10 @@ function colorName(code?: string | null) {
   return SORT_COLORS.find((c) => c.code === code)?.name || code
 }
 
-function lineQty(item: BatchColorItem) {
+function lineQty(item: BatchColorItem & { qtyAvailable?: number | string | null }) {
+  if (item.qtyAvailable !== undefined && item.qtyAvailable !== null) {
+    return Number(item.qtyAvailable) || 0
+  }
   return Number(
     item.qtyDried != null
       ? item.qtyDried
@@ -57,7 +60,7 @@ function toLabelData(row: StoreBatch): StoreLabelData {
   if (!colors.length && row.sortColor) {
     colors.push({
       color: row.sortColor,
-      qtyKg: Number(row.qtyRemaining || row.qtyOut || 0),
+      qtyKg: Number((row as { availableKg?: number | string | null }).availableKg ?? row.qtyRemaining ?? row.qtyOut ?? 0),
     })
   }
 
@@ -153,7 +156,7 @@ export function StoreLabelsReprintPage() {
         header: 'Stock',
         cell: ({ row }) => (
           <span className="font-mono text-xs font-bold tabular-nums text-emerald-700">
-            {Number(row.original.qtyRemaining || 0).toLocaleString()} kg
+            {Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0).toLocaleString()} kg
           </span>
         ),
       },

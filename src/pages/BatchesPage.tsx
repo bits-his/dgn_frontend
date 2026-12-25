@@ -252,14 +252,15 @@ export function BatchesPage() {
               id: 'qtyRemaining',
               header: 'Available',
               cell: ({ row }) => {
-                const rem = Number(row.original.qtyRemaining || 0)
+                const liveQty = (row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining
+                const rem = Number(liveQty || 0)
                 return (
                   <span
                     className={`tabular-nums font-semibold text-xs ${
                       rem > 0 ? 'text-emerald-700' : 'text-zinc-400'
                     }`}
                   >
-                    {fmtQty(row.original.qtyRemaining, row.original.uom)}
+                    {fmtQty(liveQty, row.original.uom)}
                   </span>
                 )
               },

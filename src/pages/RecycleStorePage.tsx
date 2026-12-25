@@ -34,6 +34,7 @@ type BatchColorItem = {
   qtyCrushed?: number | string
   qtyWashed?: number | string
   qtyDried?: number | string
+  qtyAvailable?: number | string | null
 }
 
 type BatchItem = {
@@ -47,6 +48,32 @@ type BatchItem = {
   material?: { name?: string | null } | null
   businessDate?: string | null
   createdAt?: string | null
+}
+
+function formatBizDate(raw?: string | null) {
+  if (!raw) return '—'
+  const str = String(raw).trim()
+  if (/^\d{6}$/.test(str)) {
+    const yy = Number(str.slice(0, 2))
+    const mm = Number(str.slice(2, 4))
+    const dd = Number(str.slice(4, 6))
+    const d = new Date(2000 + yy, Math.max(0, mm - 1), dd)
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    }
+  }
+  const d = new Date(str)
+  if (!Number.isNaN(d.getTime())) {
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+  }
+  return str
+}
+
+function colorItemAvailable(item: BatchColorItem) {
+  if (item.qtyAvailable !== undefined && item.qtyAvailable !== null) {
+    return Number(item.qtyAvailable) || 0
+  }
+  return Number(item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0)
 }
 
 function batchAvailable(batch?: BatchItem | null) {
@@ -132,13 +159,13 @@ export function RecycleStorePage() {
   const [sellError, setSellError] = useState('')
   const [selling, setSelling] = useState(false)
 
-  const [transferBatch, setTransferBatch] = useState<BatchItem | null>(null)
+  const [transferBatch, setTransferBatch] = useState<RecycleColorRow | null>(null)
   const [transferDest, setTransferDest] = useState<'material_store' | 'recycling'>('material_store')
   const [transferQty, setTransferQty] = useState('')
   const [transferError, setTransferError] = useState('')
   const [transferring, setTransferring] = useState(false)
 
-  const [writeOffBatch, setWriteOffBatch] = useState<BatchItem | null>(null)
+  const [writeOffBatch, setWriteOffBatch] = useState<RecycleColorRow | null>(null)
   const [writeOffQty, setWriteOffQty] = useState('')
   const [writeOffConfirm, setWriteOffConfirm] = useState(false)
   const [writeOffError, setWriteOffError] = useState('')
@@ -165,13 +192,13 @@ export function RecycleStorePage() {
       const stage = stageLabel(batch.batchType)
       const items = Array.isArray(batch.colorItems) ? batch.colorItems : []
       const activeItems = items.filter((item) => {
-        const qty = Number(item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0)
-        return item.color && qty > 0
+        const qty = colorItemAvailable(item)
+        return item.color && qty > 0.001
       })
       if (activeItems.length > 0) {
         for (const item of activeItems) {
           const code = String(item.color).trim()
-          const qty = Number(item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0)
+          const qty = colorItemAvailable(item)
           out.push({
             ...batch,
             rowKey: `${batch.id}-${code}`,
@@ -211,10 +238,10 @@ export function RecycleStorePage() {
     })
   }, [colorRows, search])
 
-  const openTransferModal = (batch: BatchItem) => {
-    setTransferBatch(batch)
+  const openTransferModal = (row: RecycleColorRow) => {
+    setTransferBatch(row)
     setTransferDest('material_store')
-    setTransferQty(String(batchAvailable(batch)))
+    setTransferQty(String(row.colorQty))
     setTransferError('')
   }
 
@@ -266,9 +293,9 @@ export function RecycleStorePage() {
     }
   }
 
-  const openWriteOffModal = (batch: BatchItem) => {
-    setWriteOffBatch(batch)
-    setWriteOffQty(String(batchAvailable(batch)))
+  const openWriteOffModal = (row: RecycleColorRow) => {
+    setWriteOffBatch(row)
+    setWriteOffQty(String(row.colorQty))
     setWriteOffConfirm(false)
     setWriteOffError('')
   }
@@ -284,14 +311,14 @@ export function RecycleStorePage() {
   const reviewWriteOff = (e: FormEvent) => {
     e.preventDefault()
     if (!writeOffBatch) return
-    const available = batchAvailable(writeOffBatch)
+    const available = writeOffBatch.colorQty
     const qty = Number(writeOffQty)
     if (!(qty > 0)) {
       setWriteOffError('Enter how many kg to write off.')
       return
     }
     if (qty > available + 0.001) {
-      setWriteOffError(`Only ${fmt(available, 1)} kg available on this lot.`)
+      setWriteOffError(`Only ${fmt(available, 1)} kg available for ${writeOffBatch.colorLabel}.`)
       return
     }
     setWriteOffError('')
@@ -342,14 +369,14 @@ export function RecycleStorePage() {
   const handleTransfer = async (e: FormEvent) => {
     e.preventDefault()
     if (!transferBatch) return
-    const available = batchAvailable(transferBatch)
+    const available = transferBatch.colorQty
     const qty = Number(transferQty)
     if (!(qty > 0)) {
       setTransferError('Enter how many kg to transfer.')
       return
     }
     if (qty > available + 0.001) {
-      setTransferError(`Only ${fmt(available, 1)} kg available on this lot.`)
+      setTransferError(`Only ${fmt(available, 1)} kg available for ${transferBatch.colorLabel}.`)
       return
     }
 
@@ -362,6 +389,7 @@ export function RecycleStorePage() {
       const { data } = await api.post('/production/store/transfer', {
         batchNumber: transferBatch.batchNumber,
         qty,
+        colorCode: transferBatch.colorCode || undefined,
         destination: toRecycling ? 'RECYCLING' : 'PROD-STORE',
       })
       setSuccessBanner(
@@ -406,12 +434,7 @@ export function RecycleStorePage() {
         header: 'Date',
         cell: ({ row }) => {
           const raw = row.original.businessDate || row.original.createdAt
-          const label = raw
-            ? String(raw).length === 10
-              ? raw
-              : new Date(raw).toLocaleDateString()
-            : '—'
-          return <span className="whitespace-nowrap text-xs text-zinc-600">{label}</span>
+          return <span className="whitespace-nowrap text-xs text-zinc-600">{formatBizDate(raw)}</span>
         },
       },
       {
@@ -474,7 +497,7 @@ export function RecycleStorePage() {
               type="button"
               size="sm"
               className="h-7 px-2.5 text-xs font-semibold gap-1 bg-teal-600 hover:bg-teal-700 text-white"
-              onClick={() => openTransferModal(row.original)}
+              onClick={() => openTransferModal(row.original as RecycleColorRow)}
             >
               <PackageCheck className="size-3" />
               Transfer
@@ -484,7 +507,7 @@ export function RecycleStorePage() {
               variant="outline"
               size="sm"
               className="h-7 px-2.5 text-xs font-semibold gap-1 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-              onClick={() => openWriteOffModal(row.original)}
+              onClick={() => openWriteOffModal(row.original as RecycleColorRow)}
             >
               <Trash2 className="size-3" />
               Write off
@@ -496,10 +519,8 @@ export function RecycleStorePage() {
     [],
   )
 
-  const availableOnModal = transferBatch
-    ? batchAvailable(transferBatch)
-    : 0
-  const writeOffAvailable = writeOffBatch ? batchAvailable(writeOffBatch) : 0
+  const availableOnModal = transferBatch ? transferBatch.colorQty : 0
+  const writeOffAvailable = writeOffBatch ? writeOffBatch.colorQty : 0
   const writeOffQtyNum = Number(writeOffQty) || 0
   const writeOffRemaining = Math.max(0, writeOffAvailable - writeOffQtyNum)
 
@@ -688,13 +709,12 @@ export function RecycleStorePage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Color</span>
-                  <span className="font-medium">
-                    {colorName(transferBatch.sortColor) ||
-                      (transferBatch.colorItems || [])
-                        .map((c) => colorName(c.color))
-                        .filter(Boolean)
-                        .join(', ') ||
-                      '—'}
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <span
+                      className="size-2.5 rounded-full border border-black/10"
+                      style={{ backgroundColor: transferBatch.colorDot }}
+                    />
+                    {transferBatch.colorLabel}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -825,13 +845,12 @@ export function RecycleStorePage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Color</span>
-                  <span className="font-medium">
-                    {colorName(writeOffBatch.sortColor) ||
-                      (writeOffBatch.colorItems || [])
-                        .map((c) => colorName(c.color))
-                        .filter(Boolean)
-                        .join(', ') ||
-                      '—'}
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <span
+                      className="size-2.5 shrink-0 rounded-full border border-zinc-300/80"
+                      style={{ backgroundColor: writeOffBatch.colorDot }}
+                    />
+                    {writeOffBatch.colorLabel}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -902,11 +921,12 @@ export function RecycleStorePage() {
               <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs space-y-1.5 text-red-900">
                 <p>
                   Write off{' '}
-                  <span className="font-bold tabular-nums">{fmt(writeOffQtyNum, 1)} kg</span> from
-                  lot <span className="font-mono font-bold">{writeOffBatch.batchNumber}</span>?
+                  <span className="font-bold tabular-nums">{fmt(writeOffQtyNum, 1)} kg</span> of{' '}
+                  <span className="font-semibold">{writeOffBatch.colorLabel}</span> from lot{' '}
+                  <span className="font-mono font-bold">{writeOffBatch.batchNumber}</span>?
                 </p>
                 <p className="tabular-nums text-red-700">
-                  {fmt(writeOffRemaining, 1)} kg will remain on this lot in the Recycle Store.
+                  {fmt(writeOffRemaining, 1)} kg will remain for this color in the Recycle Store.
                 </p>
               </div>
 
