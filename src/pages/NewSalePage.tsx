@@ -194,7 +194,10 @@ export function NewSalePage() {
   const user = useAuthStore((s) => s.user)
   const isAdminUser = user?.roleCode === 'ADMIN' || Boolean(user?.isPlatformAdmin)
   const canGiveDiscount = isAdminUser || Boolean(user?.organization?.allowSalesDiscount)
+  const allowRawMaterialSale =
+    Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
+  const [saleTab, setSaleTab] = useState<'finished' | 'recycled'>('finished')
   const [searchParams] = useSearchParams()
   const initialCustomerParam = searchParams.get('distributor') || searchParams.get('customer') || ''
 
@@ -634,6 +637,32 @@ export function NewSalePage() {
       backLabel="Back to sales"
       onBack={() => navigate('/sales')}
     >
+      {allowRawMaterialSale && !isShopIssue ? (
+        <div className="mb-4 inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-1">
+          <button
+            type="button"
+            onClick={() => setSaleTab('finished')}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              saleTab === 'finished' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
+            }`}
+          >
+            Finished goods
+          </button>
+          <button
+            type="button"
+            onClick={() => setSaleTab('recycled')}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              saleTab === 'recycled' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
+            }`}
+          >
+            Recycled stock
+          </button>
+        </div>
+      ) : null}
+
+      {saleTab === 'recycled' && allowRawMaterialSale && !isShopIssue ? (
+        <RecycledSaleForm />
+      ) : (
       <div className="grid gap-6 grid-cols-1 lg:grid-cols-12">
         {/* Left Column: Goods for Sale with Direct Quantity & Price Input */}
         <div className="order-2 lg:order-1 lg:col-span-7 xl:col-span-8 space-y-4">
@@ -654,7 +683,7 @@ export function NewSalePage() {
                 )}
               </div>
               <p className="text-[11px] text-zinc-500">
-                QC-accepted finished goods, added together by product
+                Available finished goods, added together by product
               </p>
             </div>
             <div className="relative w-full sm:w-64">
@@ -1215,6 +1244,174 @@ export function NewSalePage() {
           </div>
         </div>
       </div>
+      )}
     </PageLayout>
+  )
+}
+
+function RecycledSaleForm() {
+  const queryClient = useQueryClient()
+  const [selectedBatch, setSelectedBatch] = useState('')
+  const [qty, setQty] = useState('')
+  const [unitPrice, setUnitPrice] = useState('')
+  const [buyerName, setBuyerName] = useState('')
+  const [notes, setNotes] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
+
+  const lotsQuery = useQuery({
+    queryKey: ['recycle-store'],
+    queryFn: async () => {
+      const { data } = await api.get('/production/recycle-store')
+      return (Array.isArray(data?.data) ? data.data : []) as Array<{
+        id: number
+        batchNumber: string
+        batchType: string
+        sortColor?: string | null
+        availableKg?: number | string | null
+        qtyRemaining?: number | string | null
+      }>
+    },
+  })
+
+  const lots = (lotsQuery.data || []).filter(
+    (b) => Number(b.availableKg ?? b.qtyRemaining ?? 0) > 0,
+  )
+  const activeLot = lots.find((b) => b.batchNumber === selectedBatch)
+  const avail = activeLot ? Number(activeLot.availableKg ?? activeLot.qtyRemaining ?? 0) : 0
+  const total = (Number(qty) || 0) * (Number(unitPrice) || 0)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErr('')
+    setOk('')
+    if (!activeLot) {
+      setErr('Choose a recycled lot first.')
+      return
+    }
+    const q = Number(qty)
+    if (!(q > 0)) {
+      setErr('Enter how many kg to sell.')
+      return
+    }
+    if (q > avail + 0.001) {
+      setErr(`Only ${avail} kg available on ${activeLot.batchNumber}.`)
+      return
+    }
+    setSaving(true)
+    try {
+      const { data } = await api.post(
+        `/production/recycle-store/${encodeURIComponent(activeLot.batchNumber)}/sell`,
+        {
+          qty: q,
+          unitPrice: Number(unitPrice) || 0,
+          buyerName: buyerName.trim() || 'Cash buyer',
+          colorCode: activeLot.sortColor || undefined,
+          notes: notes.trim() || undefined,
+        },
+      )
+      setOk(data.message || `Sold ${q} kg from ${activeLot.batchNumber}.`)
+      setQty('')
+      setUnitPrice('')
+      setBuyerName('')
+      setNotes('')
+      setSelectedBatch('')
+      await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
+    } catch (error: unknown) {
+      setErr(
+        (error as { response?: { data?: { err?: string } } })?.response?.data?.err ||
+          'Could not record recycled sale.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="max-w-xl space-y-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs"
+    >
+      <div>
+        <h2 className="text-sm font-semibold text-zinc-900">Sell recycled stock</h2>
+        <p className="text-xs text-zinc-500">
+          Sell washed, re-crushed, or pelletized stock straight from Recycle Store.
+        </p>
+      </div>
+      <div className="space-y-1">
+        <label className="text-xs font-medium text-zinc-700">Recycled lot</label>
+        <select
+          value={selectedBatch}
+          onChange={(e) => {
+            const next = e.target.value
+            setSelectedBatch(next)
+            const found = lots.find((l) => l.batchNumber === next)
+            if (found) setQty(String(Number(found.availableKg ?? found.qtyRemaining ?? 0)))
+          }}
+          className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
+        >
+          <option value="">Choose a lot…</option>
+          {lots.map((l) => {
+            const kg = Number(l.availableKg ?? l.qtyRemaining ?? 0)
+            return (
+              <option key={l.id} value={l.batchNumber}>
+                {l.batchNumber} · {l.batchType}{l.sortColor ? ` · ${l.sortColor}` : ''} ({kg} kg)
+              </option>
+            )
+          })}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-zinc-700">kg to sell</label>
+          <Input
+            type="number"
+            min="0.01"
+            step="any"
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            className="h-9 text-xs"
+            required
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-zinc-700">Price / kg (₦)</label>
+          <Input
+            type="number"
+            min="0"
+            step="any"
+            value={unitPrice}
+            onChange={(e) => setUnitPrice(e.target.value)}
+            placeholder="0"
+            className="h-9 text-xs"
+          />
+        </div>
+      </div>
+      <div className="space-y-1">
+        <label className="text-xs font-medium text-zinc-700">Buyer name</label>
+        <Input
+          value={buyerName}
+          onChange={(e) => setBuyerName(e.target.value)}
+          placeholder="Cash buyer"
+          className="h-9 text-xs"
+        />
+      </div>
+      <div className="space-y-1">
+        <label className="text-xs font-medium text-zinc-700">Notes (optional)</label>
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} className="h-9 text-xs" />
+      </div>
+      {total > 0 ? (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+          Total: <strong>₦{total.toLocaleString()}</strong>
+        </p>
+      ) : null}
+      {err ? <p className="text-xs text-red-600">{err}</p> : null}
+      {ok ? <p className="text-xs font-medium text-emerald-700">{ok}</p> : null}
+      <Button type="submit" disabled={saving || !selectedBatch}>
+        {saving ? 'Recording…' : 'Record recycled sale'}
+      </Button>
+    </form>
   )
 }

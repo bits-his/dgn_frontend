@@ -346,11 +346,13 @@ export function ProcessStageForm({
     enabled: Boolean(STAGE_META[stage]?.showMachine),
   })
 
+  const transferredBatch = isRecycling ? searchParams.get('batch') : null
   const inputs = useQuery({
-    queryKey: ['process-inputs', stage],
+    queryKey: ['process-inputs', stage, transferredBatch || 'all'],
     queryFn: async () => {
       const { data } = await api.get(`/process/${stage}/inputs`)
-      return data.data as InputBatch[]
+      const list = (data.data || []) as InputBatch[]
+      return transferredBatch ? list.filter((b) => b.batchNumber === transferredBatch) : list
     },
   })
 

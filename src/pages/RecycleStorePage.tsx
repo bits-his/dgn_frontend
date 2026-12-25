@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
@@ -44,6 +45,8 @@ type BatchItem = {
   sortColor?: string | null
   colorItems?: BatchColorItem[]
   material?: { name?: string | null } | null
+  businessDate?: string | null
+  createdAt?: string | null
 }
 
 function batchAvailable(batch?: BatchItem | null) {
@@ -53,6 +56,56 @@ function batchAvailable(batch?: BatchItem | null) {
 function colorName(code?: string | null) {
   if (!code) return ''
   return SORT_COLORS.find((c) => c.code === code)?.name || code
+}
+
+const COLOR_HEX: Record<string, string> = {
+  WHITE: '#f8fafc',
+  CLEAR: '#e2e8f0',
+  TRANSPARENT: '#e2e8f0',
+  BLACK: '#18181b',
+  BLUE: '#2563eb',
+  SKY_BLUE: '#38bdf8',
+  LIGHT_BLUE: '#60a5fa',
+  DARK_BLUE: '#1e3a8a',
+  NAVY: '#1e3a8a',
+  RED: '#dc2626',
+  GREEN: '#16a34a',
+  LIGHT_GREEN: '#4ade80',
+  DARK_GREEN: '#166534',
+  YELLOW: '#eab308',
+  ORANGE: '#f97316',
+  PURPLE: '#9333ea',
+  PINK: '#ec4899',
+  BROWN: '#92400e',
+  GREY: '#6b7280',
+  GRAY: '#6b7280',
+  SILVER: '#cbd5e1',
+  GOLD: '#ca8a04',
+}
+
+function colorHex(code?: string | null) {
+  const key = String(code || '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+  return COLOR_HEX[key] || '#94a3b8'
+}
+
+function stageLabel(batchType?: string | null) {
+  const t = String(batchType || '').toUpperCase()
+  if (t === 'WASH' || t === 'WASHED') return 'Washed'
+  if (t === 'RECRUSH' || t === 'RECRUSHED') return 'Re-crushed'
+  if (t === 'CRUSH' || t === 'CRUSHED') return 'Crushed'
+  if (t === 'DRY' || t === 'DRIED') return 'Dried'
+  if (t === 'RECYCLE' || t === 'RECYCLED') return 'Recycled'
+  if (t === 'PELLET' || t === 'PELLETS') return 'Pellets'
+  return materialKindLabel({ batchType }) || batchType || '—'
+}
+
+type RecycleColorRow = BatchItem & {
+  rowKey: string
+  colorCode: string
+  colorLabel: string
+  colorDot: string
+  stage: string
+  colorQty: number
 }
 
 function fmt(n: number, digits = 1) {
@@ -65,11 +118,22 @@ function fmt(n: number, digits = 1) {
 export function RecycleStorePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const canSellDirect = Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const [search, setSearch] = useState('')
   const [successBanner, setSuccessBanner] = useState('')
   const [errorBanner, setErrorBanner] = useState('')
 
+  const [sellRow, setSellRow] = useState<RecycleColorRow | null>(null)
+  const [sellQty, setSellQty] = useState('')
+  const [sellPrice, setSellPrice] = useState('')
+  const [sellBuyer, setSellBuyer] = useState('')
+  const [sellNotes, setSellNotes] = useState('')
+  const [sellError, setSellError] = useState('')
+  const [selling, setSelling] = useState(false)
+
   const [transferBatch, setTransferBatch] = useState<BatchItem | null>(null)
+  const [transferDest, setTransferDest] = useState<'material_store' | 'recycling'>('material_store')
   const [transferQty, setTransferQty] = useState('')
   const [transferError, setTransferError] = useState('')
   const [transferring, setTransferring] = useState(false)
@@ -94,29 +158,112 @@ export function RecycleStorePage() {
     [recycleBatches],
   )
 
+  const colorRows = useMemo<RecycleColorRow[]>(() => {
+    const out: RecycleColorRow[] = []
+    for (const batch of recycleBatches) {
+      const avail = batchAvailable(batch)
+      const stage = stageLabel(batch.batchType)
+      const items = Array.isArray(batch.colorItems) ? batch.colorItems : []
+      const activeItems = items.filter((item) => {
+        const qty = Number(item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0)
+        return item.color && qty > 0
+      })
+      if (activeItems.length > 0) {
+        for (const item of activeItems) {
+          const code = String(item.color).trim()
+          const qty = Number(item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0)
+          out.push({
+            ...batch,
+            rowKey: `${batch.id}-${code}`,
+            colorCode: code,
+            colorLabel: colorName(code),
+            colorDot: colorHex(code),
+            stage,
+            colorQty: qty,
+          })
+        }
+      } else {
+        const code = String(batch.sortColor || '').trim()
+        out.push({
+          ...batch,
+          rowKey: `${batch.id}-single`,
+          colorCode: code,
+          colorLabel: colorName(code) || 'Unspecified',
+          colorDot: colorHex(code),
+          stage,
+          colorQty: avail,
+        })
+      }
+    }
+    return out
+  }, [recycleBatches])
+
   const filteredBatches = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return recycleBatches
-    return recycleBatches.filter((b) => {
-      const color =
-        colorName(b.sortColor) ||
-        (b.colorItems || []).map((c) => colorName(c.color)).join(' ')
-      const kind = materialKindLabel({ batchType: b.batchType })
+    if (!q) return colorRows
+    return colorRows.filter((b) => {
       return (
         b.batchNumber.toLowerCase().includes(q) ||
-        color.toLowerCase().includes(q) ||
-        kind.toLowerCase().includes(q) ||
-        String(b.batchType || '')
-          .toLowerCase()
-          .includes(q)
+        b.colorLabel.toLowerCase().includes(q) ||
+        b.stage.toLowerCase().includes(q) ||
+        String(b.material?.name || '').toLowerCase().includes(q)
       )
     })
-  }, [recycleBatches, search])
+  }, [colorRows, search])
 
   const openTransferModal = (batch: BatchItem) => {
     setTransferBatch(batch)
+    setTransferDest('material_store')
     setTransferQty(String(batchAvailable(batch)))
     setTransferError('')
+  }
+
+  const openSellModal = (row: RecycleColorRow) => {
+    setSellRow(row)
+    setSellQty(String(row.colorQty))
+    setSellPrice('')
+    setSellBuyer('')
+    setSellNotes('')
+    setSellError('')
+  }
+
+  const handleSell = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!sellRow) return
+    const qty = Number(sellQty)
+    if (!(qty > 0)) {
+      setSellError('Enter how many kg to sell.')
+      return
+    }
+    if (qty > sellRow.colorQty + 0.001) {
+      setSellError(`Only ${fmt(sellRow.colorQty, 1)} kg available for this color.`)
+      return
+    }
+    setSelling(true)
+    setSellError('')
+    try {
+      const { data } = await api.post(
+        `/production/recycle-store/${encodeURIComponent(sellRow.batchNumber)}/sell`,
+        {
+          qty,
+          unitPrice: Number(sellPrice) || 0,
+          buyerName: sellBuyer.trim() || 'Cash buyer',
+          colorCode: sellRow.colorCode || undefined,
+          notes: sellNotes.trim() || undefined,
+        },
+      )
+      setSuccessBanner(data.message || `Sold ${fmt(qty, 1)} kg from ${sellRow.batchNumber}.`)
+      setSellRow(null)
+      await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
+      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
+    } catch (err: unknown) {
+      setSellError(
+        (err as { response?: { data?: { err?: string } } })?.response?.data?.err ||
+          'Could not record sale.',
+      )
+    } finally {
+      setSelling(false)
+    }
   }
 
   const openWriteOffModal = (batch: BatchItem) => {
@@ -206,6 +353,7 @@ export function RecycleStorePage() {
       return
     }
 
+    const toRecycling = transferDest === 'recycling'
     setTransferring(true)
     setTransferError('')
     setErrorBanner('')
@@ -214,15 +362,17 @@ export function RecycleStorePage() {
       const { data } = await api.post('/production/store/transfer', {
         batchNumber: transferBatch.batchNumber,
         qty,
+        destination: toRecycling ? 'RECYCLING' : 'PROD-STORE',
       })
       setSuccessBanner(
         data.message ||
-          `Moved ${fmt(qty, 1)} kg from ${transferBatch.batchNumber} to Material store`,
+          `Moved ${fmt(qty, 1)} kg from ${transferBatch.batchNumber} to ${toRecycling ? 'Recycling' : 'Material store'}`,
       )
       setTransferBatch(null)
       setTransferQty('')
       await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
       await queryClient.invalidateQueries({ queryKey: ['production-store'] })
+      await queryClient.invalidateQueries({ queryKey: ['process-inputs', 'recycling'] })
       await queryClient.invalidateQueries({ queryKey: ['inventory'] })
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { err?: string; message?: string } } }
@@ -252,43 +402,74 @@ export function RecycleStorePage() {
         ),
       },
       {
+        id: 'date',
+        header: 'Date',
+        cell: ({ row }) => {
+          const raw = row.original.businessDate || row.original.createdAt
+          const label = raw
+            ? String(raw).length === 10
+              ? raw
+              : new Date(raw).toLocaleDateString()
+            : '—'
+          return <span className="whitespace-nowrap text-xs text-zinc-600">{label}</span>
+        },
+      },
+      {
         id: 'material',
-        header: 'Material',
-        cell: ({ row }) => (
-          <span className="font-semibold text-xs text-zinc-900">
-            {materialKindLabel({ batchType: row.original.batchType }) ||
-              row.original.batchType}
-          </span>
-        ),
+        header: 'Stage',
+        cell: ({ row }) => {
+          const item = row.original as RecycleColorRow
+          return (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+              {item.stage}
+            </span>
+          )
+        },
       },
       {
         id: 'color',
         header: 'Color',
-        cell: ({ row }) => (
-          <span className="text-xs font-medium text-zinc-800">
-            {colorName(row.original.sortColor) ||
-              (row.original.colorItems || [])
-                .map((c) => colorName(c.color))
-                .filter(Boolean)
-                .join(', ') ||
-              '—'}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const item = row.original as RecycleColorRow
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+              <span
+                className="size-2.5 shrink-0 rounded-full border border-black/10"
+                style={{ backgroundColor: item.colorDot }}
+              />
+              {item.colorLabel}
+            </span>
+          )
+        },
       },
       {
         id: 'qtyRemaining',
         header: 'Available',
-        cell: ({ row }) => (
-          <span className="font-bold tabular-nums text-emerald-700 text-xs">
-            {fmt(batchAvailable(row.original), 1)} kg
-          </span>
-        ),
+        cell: ({ row }) => {
+          const item = row.original as RecycleColorRow
+          return (
+            <span className="font-bold tabular-nums text-emerald-700 text-xs">
+              {fmt(item.colorQty, 1)} kg
+            </span>
+          )
+        },
       },
       {
         id: 'actions',
         header: '',
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-1.5">
+            {canSellDirect ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-xs font-semibold border-emerald-300 text-emerald-800 hover:bg-emerald-50"
+                onClick={() => openSellModal(row.original as RecycleColorRow)}
+              >
+                Sell
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
@@ -351,9 +532,9 @@ export function RecycleStorePage() {
             tone="success"
           />
           <StatPill
-            label="Lots"
-            value={String(recycleBatches.length)}
-            tone={recycleBatches.length > 0 ? 'accent' : 'default'}
+            label="Color rows"
+            value={String(colorRows.length)}
+            tone={colorRows.length > 0 ? 'accent' : 'default'}
           />
         </div>
 
@@ -421,6 +602,68 @@ export function RecycleStorePage() {
       </div>
 
       <Dialog
+        open={Boolean(sellRow)}
+        onOpenChange={(open) => {
+          if (!open && !selling) setSellRow(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sell recycled stock</DialogTitle>
+            <DialogDescription>
+              Sell directly from Recycle Store without moving through finished goods.
+            </DialogDescription>
+          </DialogHeader>
+          {sellRow ? (
+            <form onSubmit={handleSell} className="space-y-3">
+              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-zinc-500">Batch</span>
+                  <span className="font-mono font-semibold">{sellRow.batchNumber}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-500">Color / Stage</span>
+                  <span className="font-medium">{sellRow.colorLabel} · {sellRow.stage}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-500">Available</span>
+                  <span className="font-bold text-emerald-700">{fmt(sellRow.colorQty, 1)} kg</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">kg to sell</label>
+                  <Input type="number" min="0.01" step="any" value={sellQty} onChange={(e) => setSellQty(e.target.value)} required />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Price / kg (₦)</label>
+                  <Input type="number" min="0" step="any" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} placeholder="0" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Buyer name</label>
+                <Input value={sellBuyer} onChange={(e) => setSellBuyer(e.target.value)} placeholder="Cash buyer" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Notes (optional)</label>
+                <Input value={sellNotes} onChange={(e) => setSellNotes(e.target.value)} />
+              </div>
+              {(Number(sellQty) || 0) * (Number(sellPrice) || 0) > 0 ? (
+                <p className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
+                  Total: <strong>₦{((Number(sellQty) || 0) * (Number(sellPrice) || 0)).toLocaleString()}</strong>
+                </p>
+              ) : null}
+              {sellError ? <p className="text-xs text-red-600">{sellError}</p> : null}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setSellRow(null)} disabled={selling}>Cancel</Button>
+                <Button type="submit" disabled={selling}>{selling ? 'Saving…' : 'Record sale'}</Button>
+              </div>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
         open={Boolean(transferBatch)}
         onOpenChange={(open) => {
           if (!open) closeTransferModal()
@@ -429,10 +672,10 @@ export function RecycleStorePage() {
         <DialogContent className="max-h-[92vh] w-[min(90vw,28rem)] max-w-[min(90vw,28rem)] overflow-y-auto p-4 sm:p-5 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:w-full max-sm:max-w-none max-sm:pt-[max(1.25rem,env(safe-area-inset-top))] max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <DialogHeader className="mb-0 pb-2 border-b border-zinc-100 dark:border-zinc-800">
             <DialogTitle className="text-base font-bold tracking-tight text-foreground">
-              Transfer to Material store
+              {transferDest === 'recycling' ? 'Send to Recycling (pellets)' : 'Transfer to Material store'}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-              Enter how many kg to move. Leave a portion in Recycle store if needed.
+              Choose whether to move straight to Material store or send to Recycling to turn into pellets.
             </DialogDescription>
           </DialogHeader>
 
@@ -467,6 +710,36 @@ export function RecycleStorePage() {
                   {transferError}
                 </div>
               )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                  Destination
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTransferDest('material_store')}
+                    className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                      transferDest === 'material_store'
+                        ? 'border-teal-600 bg-teal-50 text-teal-900'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                    }`}
+                  >
+                    Material store
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTransferDest('recycling')}
+                    className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                      transferDest === 'recycling'
+                        ? 'border-teal-600 bg-teal-50 text-teal-900'
+                        : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
+                    }`}
+                  >
+                    Recycling (pellets)
+                  </button>
+                </div>
+              </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-zinc-600 mb-1">

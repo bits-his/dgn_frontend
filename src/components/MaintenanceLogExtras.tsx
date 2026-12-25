@@ -356,9 +356,13 @@ export function MaintenancePhotoPicker({
                 >
                   <img
                     src={mediaUrl(src)}
-                    alt=""
+                    alt="Uploaded photo"
                     className="size-full cursor-zoom-in object-cover"
                     onClick={() => lb.open(idx)}
+                    onError={(e) => {
+                      e.currentTarget.style.opacity = '0.2'
+                      e.currentTarget.title = 'Could not preview image — check connection or reload'
+                    }}
                   />
                   {trackMeta && <GpsBadge meta={metaFor(meta, src)} />}
                   <button
@@ -384,9 +388,13 @@ export function MaintenancePhotoPicker({
               >
                 <img
                   src={mediaUrl(src)}
-                  alt=""
+                  alt="Uploaded photo"
                   className="size-full cursor-zoom-in object-cover"
                   onClick={() => lb.open(idx)}
+                  onError={(e) => {
+                    e.currentTarget.style.opacity = '0.2'
+                    e.currentTarget.title = 'Could not preview image — check connection or reload'
+                  }}
                 />
                 {trackMeta && <GpsBadge meta={metaFor(meta, src)} small />}
                 <button

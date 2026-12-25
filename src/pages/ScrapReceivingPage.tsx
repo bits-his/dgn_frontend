@@ -14,7 +14,7 @@ import { ColorCombobox } from '@/components/ui/color-combobox'
 import { ProcessingWalletPayBox } from '@/components/ProcessingWalletPayBox'
 import { MaintenancePhotoPicker } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
-import { hasCoords, metaFor, parsePhotoMeta, type PhotoMeta } from '@/lib/photoLocation'
+import { hasCoords, metaFor, parsePhotoMeta, getDeviceLocation, type PhotoMeta } from '@/lib/photoLocation'
 
 type MasterItem = { id: number; name: string; code?: string }
 type ColorLine = { color: string; qtyKg: number }
@@ -61,6 +61,29 @@ export function ScrapReceivingPage() {
   const [photos, setPhotos] = useState<string[]>([])
   const [photoMeta, setPhotoMeta] = useState<PhotoMeta[]>([])
   const [initialPhotos, setInitialPhotos] = useState<string[]>([])
+  const [gpsStatus, setGpsStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setGpsStatus('loading')
+    getDeviceLocation()
+      .then((loc) => {
+        if (!active) return
+        if (loc && typeof loc.latitude === 'number' && typeof loc.longitude === 'number') {
+          setGpsStatus('ready')
+          setGpsAccuracy(typeof loc.accuracy === 'number' ? Math.round(loc.accuracy) : null)
+        } else {
+          setGpsStatus('error')
+        }
+      })
+      .catch(() => {
+        if (active) setGpsStatus('error')
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const suppliers = useQuery({
     queryKey: ['suppliers'],
@@ -761,17 +784,36 @@ export function ScrapReceivingPage() {
             />
           </Field>
 
-          <MaintenancePhotoPicker
-            label="Photos (scale ticket, load, truck)"
-            photos={photos}
-            onChange={setPhotos}
-            meta={photoMeta}
-            onMetaChange={setPhotoMeta}
-            requireGps
-            required
-            variant="phone"
-            kind="scrap"
-          />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span
+                className={
+                  gpsStatus === 'ready'
+                    ? 'font-medium text-emerald-700'
+                    : gpsStatus === 'error'
+                      ? 'font-medium text-amber-700'
+                      : 'text-zinc-500'
+                }
+              >
+                {gpsStatus === 'ready'
+                  ? `GPS ready automatically${gpsAccuracy != null ? ` (±${gpsAccuracy}m)` : ''}`
+                  : gpsStatus === 'error'
+                    ? 'GPS unavailable — enable location permission for photos'
+                    : 'Getting GPS location automatically…'}
+              </span>
+            </div>
+            <MaintenancePhotoPicker
+              label="Photos (scale ticket, load, truck)"
+              photos={photos}
+              onChange={setPhotos}
+              meta={photoMeta}
+              onMetaChange={setPhotoMeta}
+              requireGps
+              required
+              variant="phone"
+              kind="scrap"
+            />
+          </div>
 
           {/* Live Calculation Box - White & Collapsible by default */}
           <div className="rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 shadow-xs">

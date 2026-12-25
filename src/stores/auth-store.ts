@@ -46,9 +46,16 @@ export const useAuthStore = create<AuthState>((set) => ({
       const { data } = await api.get('/auth/me')
       storeSession(token, data)
       set({ user: data, token, hydrated: true })
-    } catch {
-      clearSession()
-      set({ user: null, token: null, hydrated: true })
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status
+      // Only log out when the server explicitly says the token is invalid/expired (401).
+      // Keep the session on temporary network blips, 502s, or backend restarts.
+      if (status === 401) {
+        clearSession()
+        set({ user: null, token: null, hydrated: true })
+      } else {
+        set({ user: cached, token, hydrated: true })
+      }
     }
   },
   login: async (email, password, slug) => {
