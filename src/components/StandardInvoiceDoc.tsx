@@ -21,8 +21,8 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
     <article
       className={`dgn-doc mx-auto w-full bg-white text-zinc-900 ${
         mode === 'print'
-          ? 'max-w-[210mm] rounded-xl border border-zinc-200 p-6 sm:p-10 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none'
-          : 'rounded-xl border border-zinc-200 p-5 sm:p-7'
+          ? 'max-w-[210mm] rounded border border-zinc-200 p-6 sm:p-10 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none'
+          : 'rounded border border-zinc-200 p-5 sm:p-7'
       }`}
     >
       {/* Top brand + invoice meta header */}
@@ -31,7 +31,7 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
           <img
             src="/factory-manager-icon.png"
             alt={companyName}
-            className="size-12 shrink-0 rounded-xl border border-zinc-200 object-contain bg-white p-1"
+            className="size-12 shrink-0 rounded border border-zinc-200 object-contain bg-white p-1"
           />
           <div className="min-w-0">
             <p className="text-xl font-bold tracking-tight text-zinc-950">{companyName}</p>
@@ -55,7 +55,7 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
           </p>
           <div className="mt-2 flex sm:justify-end">
             <span
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+              className={`inline-flex items-center rounded px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
                 isPaid
                   ? 'bg-emerald-100 text-emerald-800'
                   : 'bg-amber-100 text-amber-800'
@@ -111,7 +111,7 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
       </section>
 
       {/* Items table: Service invoices hide Qty column */}
-      <div className="mt-7 overflow-hidden rounded-lg border border-zinc-200">
+      <div className="mt-7 overflow-hidden rounded border border-zinc-200">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-zinc-200 bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
             <tr>
@@ -159,7 +159,7 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
               {money(invoice.amount, invoice.currency)}
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-lg bg-zinc-950 px-4 py-2.5 text-white">
+          <div className="flex items-center justify-between rounded bg-zinc-950 px-4 py-2.5 text-white">
             <span className="text-xs font-bold uppercase tracking-wider">
               {isPaid ? 'Total paid' : 'Total due'}
             </span>
@@ -170,34 +170,28 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
         </div>
       </div>
 
-      {/* Bank transfer / Payment details */}
-      {!isPaid && (
-        <section className="mt-7 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+      {/* Bank transfer / Payment details — only shown when configured */}
+      {!isPaid && hasBank && (
+        <section className="mt-7 rounded border border-zinc-200 bg-zinc-50 p-4">
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500">
             Payment details — Bank transfer
           </p>
-          {hasBank ? (
-            <div className="mt-2.5 grid gap-3 sm:grid-cols-3 text-sm">
-              <div>
-                <p className="text-[11px] text-zinc-500">Bank name</p>
-                <p className="font-semibold text-zinc-950">{details?.bankName || '—'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-zinc-500">Account name</p>
-                <p className="font-semibold text-zinc-950">{details?.accountName || '—'}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-zinc-500">Account number</p>
-                <p className="font-mono text-base font-bold tracking-wide text-zinc-950">
-                  {details?.accountNumber || '—'}
-                </p>
-              </div>
+          <div className="mt-2.5 grid gap-3 sm:grid-cols-3 text-sm">
+            <div>
+              <p className="text-[11px] text-zinc-500">Bank name</p>
+              <p className="font-semibold text-zinc-950">{details?.bankName || '—'}</p>
             </div>
-          ) : (
-            <p className="mt-1.5 text-xs text-zinc-500">
-              Bank account details have not been added yet. Set them in Platform → Billing → Payment details.
-            </p>
-          )}
+            <div>
+              <p className="text-[11px] text-zinc-500">Account name</p>
+              <p className="font-semibold text-zinc-950">{details?.accountName || '—'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-zinc-500">Account number</p>
+              <p className="font-mono text-base font-bold tracking-wide text-zinc-950">
+                {details?.accountNumber || '—'}
+              </p>
+            </div>
+          </div>
           {details?.paymentNote ? (
             <p className="mt-2.5 text-xs text-zinc-600">{details.paymentNote}</p>
           ) : null}
@@ -205,7 +199,7 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
       )}
 
       {isPaid && (
-        <section className="mt-7 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+        <section className="mt-7 rounded border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900">
           <p className="font-semibold">Payment received</p>
           <p className="mt-0.5 text-xs text-emerald-800">
             Paid on {invoice.paidAt || '—'}
