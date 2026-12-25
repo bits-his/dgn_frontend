@@ -21,8 +21,8 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
     <article
       className={`dgn-doc mx-auto w-full bg-white text-zinc-900 ${
         mode === 'print'
-          ? 'max-w-[210mm] rounded border border-zinc-200 p-6 sm:p-10 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none'
-          : 'rounded border border-zinc-200 p-5 sm:p-7'
+          ? 'max-w-[210mm] p-6 sm:p-10 print:max-w-none print:border-0 print:p-0 print:shadow-none'
+          : 'rounded border border-zinc-200 p-5 sm:p-7 print:rounded-none print:border-0 print:p-0 print:shadow-none'
       }`}
     >
       {/* Top brand + invoice meta header */}
@@ -159,7 +159,7 @@ export function StandardInvoiceDoc({ invoice, mode = 'print' }: Props) {
               {money(invoice.amount, invoice.currency)}
             </span>
           </div>
-          <div className="flex items-center justify-between rounded bg-zinc-950 px-4 py-2.5 text-white">
+          <div className="flex items-center justify-between rounded bg-zinc-950 px-4 py-2.5 text-white print:rounded-none print:border-t-2 print:border-zinc-950 print:bg-transparent print:px-0 print:pt-2.5 print:text-zinc-950">
             <span className="text-xs font-bold uppercase tracking-wider">
               {isPaid ? 'Total paid' : 'Total due'}
             </span>

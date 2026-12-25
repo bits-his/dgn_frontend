@@ -68,7 +68,7 @@ export function PlatformPaymentDetailsCard() {
   return (
     <form
       onSubmit={onSubmit}
-      className="max-w-2xl space-y-4 rounded-xl border border-[var(--line)] bg-white p-4 sm:p-5"
+      className="w-full space-y-4 rounded border border-[var(--line)] bg-white p-4 sm:p-5"
     >
       <div>
         <h2 className="text-sm font-semibold text-zinc-900">Invoice &amp; bank details</h2>

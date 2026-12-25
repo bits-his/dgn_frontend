@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Printer } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -57,11 +58,12 @@ export function PlatformInvoicePage() {
       backTo="/platform/billing?tab=invoices"
       backLabel="Billing"
       title={invoice ? invoice.invoiceNumber : 'Invoice'}
+      printHideHeader
       actions={
         invoice ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" asChild>
-              <Link to={`/platform/billing/invoices/${invoice.id}/print`}>Print invoice</Link>
+            <Button size="sm" variant="outline" onClick={() => window.print()}>
+              <Printer className="size-4" /> Print invoice
             </Button>
             {invoice.status === 'PAID' ? (
               <Button size="sm" asChild>
@@ -81,17 +83,17 @@ export function PlatformInvoicePage() {
           <StandardInvoiceDoc invoice={invoice} mode="preview" />
 
           {invoice.coversSubscription ? (
-            <p className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            <p className="rounded border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900 print:hidden">
               This is a subscription invoice. Recording payment here also records a subscription payment and activates the plan period.
             </p>
           ) : (
-            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+            <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 print:hidden">
               This is a service invoice. Recording payment settles this charge only. The subscription stays as it is.
             </p>
           )}
 
           {invoice.status !== 'PAID' ? (
-            <section className="max-w-xl space-y-2 rounded-lg border border-amber-100 bg-amber-50/50 p-3">
+            <section className="max-w-xl space-y-2 rounded border border-amber-100 bg-amber-50/50 p-3 print:hidden">
               <h2 className="text-sm font-semibold">Record payment</h2>
               <p className="text-xs text-amber-900">
                 {invoice.coversSubscription
