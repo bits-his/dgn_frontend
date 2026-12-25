@@ -26,6 +26,46 @@ function kg(n: number | null | undefined) {
   return `${Number(n).toLocaleString()} kg`
 }
 
+const TX_REASON_LABEL: Record<string, string> = {
+  RECEIVE: 'Received',
+  RECEIPT: 'Scrap received',
+  TRANSFER: 'Transfer',
+  CONSUME: 'Used in process',
+  PROCESS_CONSUME: 'Used in process',
+  PROCESS_OUTPUT: 'Produced',
+  OUTPUT: 'Produced',
+  PRODUCTION_ISSUE: 'Issued to machine',
+  PRODUCTION_OUTPUT: 'Finished goods',
+  SALE: 'Sold',
+  RETURN: 'Returned',
+  WRITEOFF: 'Written off',
+  WRITE_OFF: 'Written off',
+  ADJUSTMENT: 'Adjustment',
+  RECYCLE: 'Moved to recycling',
+  REWORK: 'Rework',
+  SCRAP: 'Scrapped',
+}
+
+function txReasonLabel(reason?: string | null) {
+  if (!reason) return 'Stock move'
+  const key = String(reason).trim().toUpperCase().replace(/[\s-]+/g, '_')
+  if (TX_REASON_LABEL[key]) return TX_REASON_LABEL[key]
+  return String(reason)
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase())
+}
+
+function formatAuditAction(action?: string | null) {
+  if (!action) return 'Updated'
+  return String(action)
+    .toLowerCase()
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\w/, (c) => c.toUpperCase())
+}
+
 function formatMinutes(mins: number | null | undefined) {
   if (mins == null || !Number.isFinite(mins) || mins <= 0) return '0 min'
   const h = Math.floor(mins / 60)
@@ -298,6 +338,9 @@ export function BatchDetailPage() {
             id: number
             direction: string
             reason: string
+            notes?: string | null
+            referenceType?: string | null
+            referenceId?: string | number | null
             qty: number
             uom: string
             businessDate?: string | null
@@ -954,8 +997,13 @@ export function BatchDetailPage() {
       </div>
     )
 
+    const txList = batch.inventoryTransactions || []
+    const inputLinks = (batch.inputs || []).filter((l) => Boolean(l.fromBatch))
+    const outputLinks = (batch.outputs || []).filter((l) => Boolean(l.toBatch))
+    const hasLinkRows = inputLinks.length > 0 || outputLinks.length > 0
+
     const movementsCard =
-      (batch.inventoryTransactions || []).length > 0 || detail.data.auditLogs.length > 0 ? (
+      hasLinkRows || txList.length > 0 || detail.data.auditLogs.length > 0 ? (
         <Card className="!overflow-hidden !p-0">
           <button
             type="button"
@@ -965,8 +1013,10 @@ export function BatchDetailPage() {
             <div>
               <h2 className="text-sm font-semibold sm:text-base">Batch movements &amp; audit</h2>
               <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-                {(batch.inventoryTransactions || []).length} stock move
-                {(batch.inventoryTransactions || []).length !== 1 ? 's' : ''}
+                {inputLinks.length + outputLinks.length} batch link
+                {inputLinks.length + outputLinks.length !== 1 ? 's' : ''}
+                {' · '}
+                {txList.length} stock move{txList.length !== 1 ? 's' : ''}
                 {' · '}
                 {detail.data.auditLogs.length} audit event
                 {detail.data.auditLogs.length !== 1 ? 's' : ''}
@@ -981,9 +1031,51 @@ export function BatchDetailPage() {
 
           {stockAuditOpen && (
             <div className="border-t border-[var(--line)]">
-              {(batch.inventoryTransactions || []).length > 0 && (
+              {hasLinkRows && (
+                <div className="px-3 sm:px-4 py-2.5 space-y-1.5 border-b border-[var(--line)] bg-zinc-50/40">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
+                    Batch links
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {inputLinks.map((link) => (
+                      <Link
+                        key={`in-${link.id}`}
+                        to={`/batches/${encodeURIComponent(link.fromBatch!.batchNumber)}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/70 px-2 py-1 text-[11px] text-blue-900 hover:bg-blue-100/70 transition-colors"
+                      >
+                        <span className="font-bold uppercase text-[9px] tracking-wider text-blue-600">
+                          From
+                        </span>
+                        <span className="font-mono font-semibold">{link.fromBatch!.batchNumber}</span>
+                        <span className="text-blue-700/80">
+                          {TYPE_LABEL[link.fromBatch!.batchType] || link.fromBatch!.batchType}
+                        </span>
+                        <span className="font-semibold tabular-nums">· {kg(link.qtyConsumed)}</span>
+                      </Link>
+                    ))}
+                    {outputLinks.map((link) => (
+                      <Link
+                        key={`out-${link.id}`}
+                        to={`/batches/${encodeURIComponent(link.toBatch!.batchNumber)}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2 py-1 text-[11px] text-emerald-900 hover:bg-emerald-100/70 transition-colors"
+                      >
+                        <span className="font-bold uppercase text-[9px] tracking-wider text-emerald-600">
+                          To
+                        </span>
+                        <span className="font-mono font-semibold">{link.toBatch!.batchNumber}</span>
+                        <span className="text-emerald-700/80">
+                          {TYPE_LABEL[link.toBatch!.batchType] || link.toBatch!.batchType}
+                        </span>
+                        <span className="font-semibold tabular-nums">· {kg(link.qtyConsumed)}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {txList.length > 0 && (
                 <div>
-                  <p className="px-3 sm:px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-widest text-zinc-400">
+                  <p className="px-3 sm:px-4 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
                     Stock moves
                   </p>
                   <div className="overflow-x-auto">
@@ -993,12 +1085,12 @@ export function BatchDetailPage() {
                           <th className="px-3 sm:px-4 py-2 font-semibold">Date</th>
                           <th className="px-3 py-2 font-semibold">Direction</th>
                           <th className="px-3 py-2 font-semibold">Location</th>
-                          <th className="px-3 py-2 font-semibold">Reason</th>
+                          <th className="px-3 py-2 font-semibold">Details</th>
                           <th className="px-3 sm:px-4 py-2 font-semibold text-right">Qty</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {(batch.inventoryTransactions || []).map((tx) => (
+                        {txList.map((tx) => (
                           <tr key={tx.id} className="border-b border-[var(--line)] last:border-b-0">
                             <td className="px-3 sm:px-4 py-2 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
                               {tx.businessDate
@@ -1019,8 +1111,15 @@ export function BatchDetailPage() {
                             <td className="px-3 py-2 text-xs text-zinc-700 whitespace-nowrap">
                               {tx.location?.name || '—'}
                             </td>
-                            <td className="px-3 py-2 text-xs text-[var(--ink-muted)]">{tx.reason}</td>
-                            <td className="px-3 sm:px-4 py-2 text-right tabular-nums font-medium text-xs whitespace-nowrap">
+                            <td className="px-3 py-2 text-xs">
+                              <p className="font-medium text-zinc-800">{txReasonLabel(tx.reason)}</p>
+                              {tx.notes && (
+                                <p className="text-[11px] text-[var(--ink-muted)] leading-snug mt-0.5">
+                                  {tx.notes}
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-3 sm:px-4 py-2 text-right tabular-nums font-semibold text-xs whitespace-nowrap">
                               {tx.qty} {tx.uom}
                             </td>
                           </tr>
@@ -1032,14 +1131,8 @@ export function BatchDetailPage() {
               )}
 
               {detail.data.auditLogs.length > 0 && (
-                <div
-                  className={
-                    (batch.inventoryTransactions || []).length > 0
-                      ? 'border-t border-[var(--line)]'
-                      : ''
-                  }
-                >
-                  <p className="px-3 sm:px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-widest text-zinc-400">
+                <div className={txList.length > 0 ? 'border-t border-[var(--line)]' : ''}>
+                  <p className="px-3 sm:px-4 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
                     Audit log
                   </p>
                   <div className="overflow-x-auto">
@@ -1056,7 +1149,9 @@ export function BatchDetailPage() {
                             <td className="px-3 sm:px-4 py-2 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
                               {formatDateTime(log.createdAt)}
                             </td>
-                            <td className="px-3 sm:px-4 py-2 text-xs">{log.action}</td>
+                            <td className="px-3 sm:px-4 py-2 text-xs">
+                              {formatAuditAction(log.action)}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1917,26 +2012,31 @@ export function BatchDetailPage() {
                           <th className="px-4 py-2.5 font-semibold">Date</th>
                           <th className="px-3 py-2.5 font-semibold">Direction</th>
                           <th className="px-3 py-2.5 font-semibold">Location</th>
-                          <th className="px-3 py-2.5 font-semibold">Reason</th>
+                          <th className="px-3 py-2.5 font-semibold">Details</th>
                           <th className="px-4 py-2.5 font-semibold text-right">Qty</th>
                         </tr>
                       </thead>
                       <tbody>
                         {(batch.inventoryTransactions || []).map((tx) => (
                           <tr key={tx.id} className="border-b border-[var(--line)]">
-                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)] whitespace-nowrap">
+                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
                               {tx.businessDate ? formatBusinessDate(tx.businessDate) : formatDateTime(tx.createdAt)}
                             </td>
                             <td className="px-3 py-2.5">
-                              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                                 tx.direction === 'IN' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
                               }`}>
                                 {tx.direction}
                               </span>
                             </td>
-                            <td className="px-3 py-2.5 text-zinc-700 whitespace-nowrap">{tx.location?.name || '—'}</td>
-                            <td className="px-3 py-2.5 text-[var(--ink-muted)]">{tx.reason}</td>
-                            <td className="px-4 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">{tx.qty} {tx.uom}</td>
+                            <td className="px-3 py-2.5 text-zinc-700 whitespace-nowrap text-xs">{tx.location?.name || '—'}</td>
+                            <td className="px-3 py-2.5 text-xs">
+                              <p className="font-medium text-zinc-800">{txReasonLabel(tx.reason)}</p>
+                              {tx.notes && (
+                                <p className="text-[11px] text-[var(--ink-muted)] leading-snug mt-0.5">{tx.notes}</p>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 text-right tabular-nums font-semibold whitespace-nowrap text-xs">{tx.qty} {tx.uom}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1960,10 +2060,10 @@ export function BatchDetailPage() {
                       <tbody>
                         {detail.data.auditLogs.map((log) => (
                           <tr key={log.id} className="border-b border-[var(--line)]">
-                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)] whitespace-nowrap">
+                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
                               {formatDateTime(log.createdAt)}
                             </td>
-                            <td className="px-4 py-2.5 text-sm">{log.action}</td>
+                            <td className="px-4 py-2.5 text-xs">{formatAuditAction(log.action)}</td>
                           </tr>
                         ))}
                       </tbody>
