@@ -6,6 +6,7 @@ import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { MenuGrantPicker } from './MenuGrantPicker'
 import { BillingPill, StatusPill } from './status'
 import { mediaUrl } from '@/lib/maintenanceForm'
@@ -41,6 +42,11 @@ export function PlatformFactoryDetailPage() {
     country: '',
   })
   const [menuAccess, setMenuAccess] = useState<string[]>([])
+  const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
+  const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
+  const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
+  const [enableWorkTargets, setEnableWorkTargets] = useState(false)
+  const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
   const [logo, setLogo] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -57,6 +63,11 @@ export function PlatformFactoryDetailPage() {
       country: factory.country || '',
     })
     setMenuAccess(factory.menuAccess || [])
+    setAllowSalesDiscount(Boolean(factory.allowSalesDiscount))
+    setMaxDiscountPercent(String(factory.maxDiscountPercent ?? 0))
+    setAllowRawMaterialSale(Boolean(factory.allowRawMaterialSale))
+    setEnableWorkTargets(Boolean(factory.enableWorkTargets))
+    setApprovalMode(factory.approvalMode || 'ADMIN_OR_MANAGER')
     setLogo('')
   }, [factory])
 
@@ -71,6 +82,11 @@ export function PlatformFactoryDetailPage() {
       await api.patch(`/platform/organizations/${id}`, {
         ...form,
         menuAccess,
+        allowSalesDiscount,
+        maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
+        allowRawMaterialSale,
+        enableWorkTargets,
+        approvalMode,
         logo: logo || undefined,
       })
     },
@@ -184,6 +200,76 @@ export function PlatformFactoryDetailPage() {
                 <p className="text-xs font-medium">Admin</p>
                 <p className="mt-2 text-sm">{factory.admin?.name || '—'}</p>
                 <p className="text-xs text-zinc-500">{factory.admin?.email || 'No admin'}</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+            <div>
+              <h2 className="text-sm font-semibold">Factory rules & approval flow</h2>
+              <p className="text-xs text-zinc-500">
+                Control discounts, optional shift/daily targets, and who approves sensitive actions.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowSalesDiscount}
+                    onChange={(e) => setAllowSalesDiscount(e.target.checked)}
+                    className="size-4 rounded border-slate-300 accent-slate-900"
+                  />
+                  Allow sales staff to give discounts
+                </label>
+                {allowSalesDiscount ? (
+                  <div className="max-w-xs space-y-1 pl-6">
+                    <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      className="h-8 text-xs"
+                      value={maxDiscountPercent}
+                      onChange={(e) => setMaxDiscountPercent(e.target.value)}
+                    />
+                  </div>
+                ) : null}
+                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowRawMaterialSale}
+                    onChange={(e) => setAllowRawMaterialSale(e.target.checked)}
+                    className="size-4 rounded border-slate-300 accent-slate-900"
+                  />
+                  Allow selling raw materials directly
+                </label>
+                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={enableWorkTargets}
+                    onChange={(e) => setEnableWorkTargets(e.target.checked)}
+                    className="size-4 rounded border-slate-300 accent-slate-900"
+                  />
+                  Enable shift / daily targets & bonuses
+                </label>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Approval flow</Label>
+                <Select value={approvalMode} onValueChange={setApprovalMode}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ADMIN_OR_MANAGER">Admin or Manager (single step)</SelectItem>
+                    <SelectItem value="MANAGER_THEN_ADMIN">Manager first, then Admin (two step)</SelectItem>
+                    <SelectItem value="ADMIN_ONLY">Admin only</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-zinc-500">
+                  Applies to approvals like payment vouchers, expenses, and payroll actions.
+                </p>
               </div>
             </div>
           </section>

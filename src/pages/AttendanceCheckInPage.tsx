@@ -27,10 +27,11 @@ export function AttendanceCheckInPage() {
   const nativeReady = webauthnAvailable()
 
   const workers = useQuery({
-    queryKey: ['labour-employees'],
+    queryKey: ['attendance-checkin-workers'],
     queryFn: async () => {
       const { data } = await api.get('/labour/employees')
-      return (data.data as Worker[]).filter((row) => row.isActive)
+      const rows = Array.isArray(data?.data) ? (data.data as Worker[]) : []
+      return rows.filter((row) => row.isActive)
     },
   })
 
@@ -100,8 +101,9 @@ export function AttendanceCheckInPage() {
     }
   }
 
-  const enrolled = (workers.data || []).filter((row) => row.fingerprintEnrolled).length
-  const chosen = (workers.data || []).find((row) => String(row.id) === workerId)
+  const workerList = Array.isArray(workers.data) ? workers.data : []
+  const enrolled = workerList.filter((row) => row.fingerprintEnrolled).length
+  const chosen = workerList.find((row) => String(row.id) === workerId)
 
   return (
     <PageLayout

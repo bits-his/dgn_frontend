@@ -6,40 +6,47 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BrandMark } from '@/components/BrandMark'
 import { currentFactorySlug, factoryLoginPath, factorySlugFromHost } from '@/lib/tenantHost'
-
-type FactoryBrand = {
-  name: string
-  slug: string
-  logoUrl: string | null
-  isActive: boolean
-}
+import { cacheFactoryBrand, clearCachedFactoryBrand, getCachedFactoryBrand, type FactoryBrand } from '@/lib/factoryBrand'
 
 export function ForgotPasswordPage() {
   const { slug: routeSlug } = useParams()
   const [params] = useSearchParams()
   const slug = currentFactorySlug(routeSlug || params.get('slug'))
-  const [factory, setFactory] = useState<FactoryBrand | null>(null)
+  const [factory, setFactory] = useState<FactoryBrand | null>(() => getCachedFactoryBrand(slug))
   const [factoryError, setFactoryError] = useState('')
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setFactory(null)
     setFactoryError('')
     if (routeSlug && !slug && !factorySlugFromHost()) {
+      setFactory(null)
       setFactoryError('This factory address is not available.')
       return
     }
-    if (!slug) return
+    if (!slug) {
+      setFactory(null)
+      return
+    }
+    const cached = getCachedFactoryBrand(slug)
+    setFactory(cached)
     let cancelled = false
     api
       .get(`/public/factories/${slug}`)
       .then(({ data }) => {
-        if (!cancelled) setFactory(data.data as FactoryBrand)
+        if (cancelled) return
+        const next = data.data as FactoryBrand
+        cacheFactoryBrand(next)
+        setFactory(next)
       })
       .catch(() => {
-        if (!cancelled) setFactoryError('This factory address is not available.')
+        if (cancelled) return
+        if (!cached) {
+          clearCachedFactoryBrand(slug)
+          setFactory(null)
+          setFactoryError('This factory address is not available.')
+        }
       })
     return () => {
       cancelled = true
@@ -65,7 +72,9 @@ export function ForgotPasswordPage() {
           }
         }}
       >
-        {factory && !factory.logoUrl ? (
+        {slug && !factory && !factoryError ? (
+          <div className="mx-auto mb-3 size-14 rounded-full bg-zinc-100 animate-pulse" />
+        ) : factory && !factory.logoUrl ? (
           <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-zinc-100 text-lg font-semibold text-zinc-700">
             {factory.name.slice(0, 1)}
           </div>

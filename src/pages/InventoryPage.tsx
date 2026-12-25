@@ -141,10 +141,13 @@ function qtyLabel(qty: number, uom?: string | null) {
 export function InventoryPage() {
   const user = useAuthStore((s) => s.user)
   const canAdjust = hasPermission(user, 'inventory.adjust')
+  const allowRawMaterialSale =
+    Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<TabKey>('finished')
   const [search, setSearch] = useState('')
   const [addOpen, setAddOpen] = useState(false)
+  const [sellRmOpen, setSellRmOpen] = useState(false)
 
   const overview = useQuery({
     queryKey: ['inventory-overview'],
@@ -169,7 +172,7 @@ export function InventoryPage() {
       const { data } = await api.get('/masters/materials')
       return (data.data || []) as MaterialOption[]
     },
-    enabled: canAdjust && tab === 'raw',
+    enabled: canAdjust && (tab === 'raw' || sellRmOpen),
   })
 
   const refresh = async () => {
@@ -216,6 +219,17 @@ export function InventoryPage() {
       description="Finished = recorded product stock · Raw = material on hand"
       actions={
         <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {canAdjust && allowRawMaterialSale ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 text-xs font-semibold"
+              onClick={() => setSellRmOpen(true)}
+            >
+              Sell raw material
+            </Button>
+          ) : null}
           {canAdjust ? (
             <Button
               type="button"
@@ -740,7 +754,147 @@ export function InventoryPage() {
           }}
         />
       )}
+      {sellRmOpen ? (
+        <RawMaterialSaleDialog
+          open={sellRmOpen}
+          materials={materials.data || []}
+          onClose={() => setSellRmOpen(false)}
+          onDone={async () => {
+            setSellRmOpen(false)
+            await refresh()
+          }}
+        />
+      ) : null}
     </PageLayout>
+  )
+}
+
+export function InventoryPagePlaceholder() { return null }
+
+function RawMaterialSaleDialog({
+  open,
+  materials,
+  onClose,
+  onDone,
+}: {
+  open: boolean
+  materials: MaterialOption[]
+  onClose: () => void
+  onDone: () => Promise<void>
+}) {
+  const [materialId, setMaterialId] = useState('')
+  const [locationId, setLocationId] = useState('')
+  const [qty, setQty] = useState('')
+  const [unitPrice, setUnitPrice] = useState('')
+  const [buyerName, setBuyerName] = useState('')
+  const [notes, setNotes] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+
+  const locationsQuery = useQuery({
+    queryKey: ['masters-locations'],
+    queryFn: async () => {
+      const { data } = await api.get('/masters/locations')
+      return (data.data || []) as Array<{ id: number; name: string; code: string }>
+    },
+    enabled: open,
+  })
+
+  const total = (Number(qty) || 0) * (Number(unitPrice) || 0)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErr('')
+    if (!materialId || !locationId || Number(qty) <= 0) {
+      setErr('Choose a material, store location, and enter a positive quantity.')
+      return
+    }
+    setSaving(true)
+    try {
+      await api.post('/inventory/raw-material-sale', {
+        materialId: Number(materialId),
+        locationId: Number(locationId),
+        qty: Number(qty),
+        unitPrice: Number(unitPrice) || 0,
+        buyerName: buyerName.trim() || 'Cash buyer',
+        notes: notes.trim() || undefined,
+      })
+      await onDone()
+    } catch (error: unknown) {
+      setErr(
+        (error as { response?: { data?: { err?: string } } })?.response?.data?.err ||
+          'Could not record raw material sale.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Sell raw material</DialogTitle>
+          <DialogDescription>
+            Sell directly from raw/recycle stock without moving through finished goods.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Material</Label>
+            <Select value={materialId} onValueChange={setMaterialId}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Choose material" /></SelectTrigger>
+              <SelectContent>
+                {materials.map((m) => (
+                  <SelectItem key={m.id} value={String(m.id)}>{m.name} ({m.uom || 'kg'})</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Store location</Label>
+            <Select value={locationId} onValueChange={setLocationId}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Choose location" /></SelectTrigger>
+              <SelectContent>
+                {(locationsQuery.data || []).map((loc) => (
+                  <SelectItem key={loc.id} value={String(loc.id)}>{loc.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Quantity</Label>
+              <Input className="h-9 text-xs" type="number" min="0.01" step="any" value={qty} onChange={(e) => setQty(e.target.value)} required />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Price per unit (₦)</Label>
+              <Input className="h-9 text-xs" type="number" min="0" step="any" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Buyer name</Label>
+            <Input className="h-9 text-xs" placeholder="Cash buyer" value={buyerName} onChange={(e) => setBuyerName(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Notes (optional)</Label>
+            <Input className="h-9 text-xs" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </div>
+          {total > 0 ? (
+            <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+              Total: <strong>₦{total.toLocaleString()}</strong>
+            </p>
+          ) : null}
+          {err ? <p className="text-xs text-red-600">{err}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving…' : 'Record sale'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

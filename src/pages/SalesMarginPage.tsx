@@ -42,7 +42,7 @@ function fmt(n: number) {
   return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 3 })
 }
 
-export function SalesMarginPage() {
+export function SalesMarginPage({ embedded = false }: { embedded?: boolean }) {
   const overview = useQuery({
     queryKey: ['sales-overview'],
     queryFn: async () => {
@@ -62,14 +62,7 @@ export function SalesMarginPage() {
 
   const t = d.totals
 
-  return (
-    <PageLayout
-      title="Sales margin"
-      description="Revenue vs cost · by product, customer, and batch"
-      back
-      backTo="/sales"
-      backLabel="Sales"
-    >
+  const content = (
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
           <Kpi label="Revenue" value={money(t.revenue)} hint={`${fmt(t.qtyNet)} net units`} />
@@ -150,6 +143,17 @@ export function SalesMarginPage() {
           </div>
         </section>
       </div>
+  )
+  if (embedded) return content
+  return (
+    <PageLayout
+      title="Sales margin"
+      description="Revenue vs cost · by product, customer, and batch"
+      back
+      backTo="/sales"
+      backLabel="Sales"
+    >
+      {content}
     </PageLayout>
   )
 }

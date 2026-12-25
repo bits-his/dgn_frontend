@@ -42,6 +42,7 @@ type PreviewLine = {
   deductions: number
   advanceBalance: number
   advanceRecovery: number
+  loanDeduction?: number
   netPay: number
   attendanceDays: number
   overtimeUnpaid: boolean
@@ -486,13 +487,20 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         ),
       },
       {
-        accessorKey: 'piecesProduced',
-        header: 'Pieces',
-        cell: ({ row }) => (
-          <span className="tabular-nums text-xs text-zinc-800">
-            {row.original.piecesProduced > 0 ? fmt(row.original.piecesProduced) : '—'}
-          </span>
-        ),
+        id: 'deductions',
+        header: 'Deductions',
+        cell: ({ row }) => {
+          const loan = Number(row.original.loanDeduction || 0)
+          const total = Number(row.original.deductions ?? (row.original.advanceRecovery + loan))
+          return total > 0 ? (
+            <div className="tabular-nums text-xs">
+              <span className="font-medium text-rose-700">−{money(total)}</span>
+              {loan > 0 ? <p className="text-[10px] text-zinc-500">Loan {money(loan)}</p> : null}
+            </div>
+          ) : (
+            <span className="text-xs text-zinc-400">—</span>
+          )
+        },
       },
       {
         id: 'advance',

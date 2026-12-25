@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { factoryLoginPath } from '@/lib/tenantHost'
 import { useQuery } from '@tanstack/react-query'
@@ -24,6 +24,8 @@ import {
   Wallet,
   Layers,
   Bell,
+  BellRing,
+  Megaphone,
   X,
   PackagePlus,
   Hammer,
@@ -39,12 +41,19 @@ import {
   GitBranch,
 } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
+import {
+  enableNotifications,
+  getNotificationPermission,
+  notificationsSupported,
+  showBrowserNotification,
+} from '@/lib/notifications'
 import { hasPermission } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { api } from '@/lib/api'
 import { isOutletScoped, outletHomePath, outletNavLabel, shopCustomersPath } from '@/lib/outlet'
 import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
+import { AnnouncementBanner } from '@/components/AnnouncementBanner'
 import { BrandMark } from '@/components/BrandMark'
 import { MENU_PAGES, userHasMenuKey, type MenuPage } from '@/lib/menuAccess'
 
@@ -201,15 +210,31 @@ function navItemsFor(slot: MenuPage['nav']): NavItem[] {
 
 const mainNavTop: NavItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/requisitions', label: 'Payment requisition', icon: FileText },
 ]
 
 const processingNav = navItemsFor('processing')
 const recyclingNav = navItemsFor('processingMore')
 const productionNav = navItemsFor('production')
-const mainNavRest = navItemsFor('operations')
-const financeNav = navItemsFor('finance')
-const intelligenceNav = navItemsFor('intelligence')
+const operationsAll = navItemsFor('operations')
+const productionOpsNav = operationsAll.filter((item) => item.menuKey === 'batches' || item.menuKey === 'security')
+const salesStockNav = operationsAll.filter((item) =>
+  ['inventory', 'pricing', 'sales', 'distributors'].includes(item.menuKey || ''),
+)
+const financeAll = navItemsFor('finance')
+const financeOnlyNav: NavItem[] = [
+  { to: '/requisitions', label: 'Payment requisition', icon: FileText },
+  ...financeAll.filter((item) =>
+    ['payment_vouchers', 'processing_money', 'expenses', 'bank_accounts'].includes(item.menuKey || ''),
+  ),
+]
+const intelligenceAll = navItemsFor('intelligence')
+const overviewExtraNav = intelligenceAll.filter((item) => item.menuKey === 'dashboard' || item.menuKey === 'alerts')
+const intelligenceNav = intelligenceAll.filter((item) => item.menuKey === 'costs' || item.menuKey === 'machines')
+const systemNav: NavItem[] = [
+  { to: '/announcements', label: 'Announcements', icon: Megaphone, menuKey: 'announcements' },
+  ...operationsAll.filter((item) => item.menuKey === 'masters'),
+  { to: '/account', label: 'Security', icon: ShieldCheck },
+]
 
 function NavList({
   items,
@@ -280,7 +305,12 @@ export function AppShell() {
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission(),
+  )
   const { isInstallable, isInstalled, promptInstall } = usePwaInstall()
+  const prevOpenAlerts = useRef<number | null>(null)
+  const prevPvActions = useRef<number | null>(null)
 
   const canSeeAlerts = hasPermission(user, 'alert.view')
   const alertSummary = useQuery({
@@ -316,17 +346,76 @@ export function AppShell() {
   const requisitionActionCount = pvSummary.data?.requisitionActionCount ?? 0
   const pvActionCount = pvSummary.data?.voucherActionCount ?? pvSummary.data?.myActionCount ?? 0
 
-  const topItems: NavItem[] = mainNavTop.map((item) =>
-    item.to === '/requisitions' ? { ...item, badge: requisitionActionCount } : item,
+  useEffect(() => {
+    if (notifPermission !== 'granted') return
+    if (canSeeAlerts && alertSummary.data) {
+      const next = alertSummary.data.total ?? 0
+      if (prevOpenAlerts.current !== null && next > prevOpenAlerts.current) {
+        const added = next - prevOpenAlerts.current
+        showBrowserNotification({
+          title: 'New factory alert',
+          body: `${added} new alert${added === 1 ? '' : 's'} need attention.`,
+          url: '/alerts',
+          tag: 'fm-alert-summary',
+        })
+      }
+      prevOpenAlerts.current = next
+    }
+  }, [alertSummary.data, canSeeAlerts, notifPermission])
+
+  useEffect(() => {
+    if (notifPermission !== 'granted') return
+    if (pvSummary.data) {
+      const next = pvActionCount
+      if (prevPvActions.current !== null && next > prevPvActions.current) {
+        const added = next - prevPvActions.current
+        showBrowserNotification({
+          title: 'Payment voucher needs attention',
+          body: `${added} payment voucher${added === 1 ? '' : 's'} waiting for your review.`,
+          url: '/payment-vouchers',
+          tag: 'fm-pv-summary',
+        })
+      }
+      prevPvActions.current = next
+    }
+  }, [pvSummary.data, pvActionCount, notifPermission])
+
+  const handleEnableNotifications = async () => {
+    const result = await enableNotifications()
+    setNotifPermission(result.permission)
+    if (result.permission === 'granted') {
+      showBrowserNotification({
+        title: 'Notifications enabled',
+        body: result.pushSubscribed
+          ? 'You will receive alerts, approvals, sales, and memos even when the app is closed.'
+          : 'You will receive alerts, approvals, sales, and memos in your browser.',
+        url: '/alerts',
+        tag: 'fm-notif-enabled',
+      })
+    }
+  }
+
+  const overviewItems: NavItem[] = [
+    ...mainNavTop,
+    ...overviewExtraNav.map((item) =>
+      item.menuKey === 'alerts' ? { ...item, badge: openCount } : item,
+    ),
+  ]
+
+  const financeItems: NavItem[] = financeOnlyNav.map((item) =>
+    item.to === '/requisitions'
+      ? { ...item, badge: requisitionActionCount }
+      : item.menuKey === 'payment_vouchers'
+        ? { ...item, badge: pvActionCount }
+        : item,
   )
 
-  const financeItems: NavItem[] = financeNav.map((item) =>
-    item.menuKey === 'payment_vouchers' ? { ...item, badge: pvActionCount } : item,
-  )
-
-  const intelligenceItems: NavItem[] = intelligenceNav.map((item) =>
-    item.menuKey === 'alerts' ? { ...item, badge: openCount } : item,
-  )
+  const intelligenceItems: NavItem[] = intelligenceNav
+  const peopleNav: NavItem[] = [
+    ...financeAll.filter((item) => ['staff', 'operators', 'attendance'].includes(item.menuKey || '')),
+    { to: '/staff-loans', label: 'Loans & advances', icon: Wallet, permission: 'labour.view' },
+    ...financeAll.filter((item) => item.menuKey === 'payroll'),
+  ]
 
   const sidebar = (
     <div className="flex h-full min-h-0 flex-col bg-[var(--bg-sidebar)] text-white">
@@ -347,7 +436,7 @@ export function AppShell() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
         <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-          {isOutletScoped(user) ? 'Shop' : 'Operations'}
+          {isOutletScoped(user) ? 'Shop' : 'Overview'}
         </p>
         {isOutletScoped(user) ? (
           <NavList
@@ -364,7 +453,6 @@ export function AppShell() {
                 to: outletHomePath(user),
                 label: 'Book',
                 icon: Store,
-                // Shop book always available to assigned sellers (menuAccess may omit distributors).
                 permission: 'sales.view',
               },
             ]}
@@ -372,43 +460,65 @@ export function AppShell() {
             onNavigate={() => setMobileOpen(false)}
           />
         ) : (
-          <div className="space-y-1">
-            <NavList items={topItems} user={user} onNavigate={() => setMobileOpen(false)} />
-            <NavList items={processingNav} user={user} onNavigate={() => setMobileOpen(false)} />
-            <NavList items={recyclingNav} user={user} onNavigate={() => setMobileOpen(false)} />
-            <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
-            <NavList items={mainNavRest} user={user} onNavigate={() => setMobileOpen(false)} />
+          <div className="space-y-4">
+            <NavList items={overviewItems} user={user} onNavigate={() => setMobileOpen(false)} />
+
+            <div>
+              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                Production flow
+              </p>
+              <div className="space-y-1">
+                <NavList items={processingNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                <NavList items={recyclingNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                <NavList items={productionOpsNav} user={user} onNavigate={() => setMobileOpen(false)} />
+              </div>
+            </div>
+
+            {salesStockNav.some((i) => canAccessNavItem(user, i)) && (
+              <div>
+                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                  Sales &amp; stock
+                </p>
+                <NavList items={salesStockNav} user={user} onNavigate={() => setMobileOpen(false)} />
+              </div>
+            )}
+
+            {financeItems.some((i) => canAccessNavItem(user, i)) && (
+              <div>
+                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                  Finance
+                </p>
+                <NavList items={financeItems} user={user} onNavigate={() => setMobileOpen(false)} />
+              </div>
+            )}
+
+            {peopleNav.some((i) => canAccessNavItem(user, i)) && (
+              <div>
+                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                  People &amp; payroll
+                </p>
+                <NavList items={peopleNav} user={user} onNavigate={() => setMobileOpen(false)} />
+              </div>
+            )}
+
+            {intelligenceItems.some((i) => canAccessNavItem(user, i)) && (
+              <div>
+                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                  Intelligence
+                </p>
+                <NavList items={intelligenceItems} user={user} onNavigate={() => setMobileOpen(false)} />
+              </div>
+            )}
+
+            <div>
+              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                System
+              </p>
+              <NavList items={systemNav} user={user} onNavigate={() => setMobileOpen(false)} />
+            </div>
           </div>
         )}
-
-        {!isOutletScoped(user) && financeItems.some((i) => canAccessNavItem(user, i)) && (
-          <div className="mt-4 pb-1">
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-              Money &amp; people
-            </p>
-            <NavList items={financeItems} user={user} onNavigate={() => setMobileOpen(false)} />
-          </div>
-        )}
-
-        {!isOutletScoped(user) && intelligenceItems.some((i) => canAccessNavItem(user, i)) && (
-          <div className="mt-4 pb-1">
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-              Intelligence
-            </p>
-            <NavList items={intelligenceItems} user={user} onNavigate={() => setMobileOpen(false)} />
-          </div>
-        )}
-
-        <div className="mt-4 pb-1">
-          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-            Account
-          </p>
-          <NavList
-            items={[{ to: '/account', label: 'Security', icon: ShieldCheck }]}
-            user={user}
-            onNavigate={() => setMobileOpen(false)}
-          />
-        </div>
       </div>
 
       <div className="shrink-0 border-t border-white/10 p-3">
@@ -477,6 +587,17 @@ export function AppShell() {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {notificationsSupported() && notifPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={handleEnableNotifications}
+                  className="flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100"
+                  title="Turn on browser & PWA notifications"
+                >
+                  <BellRing className="size-3.5" />
+                  <span className="hidden sm:inline">Enable alerts</span>
+                </button>
+              )}
               {!isInstalled && isInstallable && (
                 <button
                   type="button"
@@ -517,6 +638,7 @@ export function AppShell() {
           </div>
         ) : null}
         <main className="px-0 py-0">
+          <AnnouncementBanner />
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

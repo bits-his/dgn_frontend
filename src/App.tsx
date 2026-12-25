@@ -45,7 +45,7 @@ import { MastersPage } from '@/pages/MastersPage'
 import { SecondGradePage } from '@/pages/SecondGradePage'
 import { ProcessStageListPage } from '@/pages/ProcessStageListPage'
 import { ProcessStagePage } from '@/pages/ProcessStagePage'
-import { CostIntelligencePage } from '@/pages/CostIntelligencePage'
+import { IntelligencePage } from '@/pages/IntelligencePage'
 import { ProductionPage } from '@/pages/ProductionPage'
 import { MachineProductionPage } from '@/pages/MachineProductionPage'
 import { MachineWorkLogPage } from '@/pages/MachineWorkLogPage'
@@ -85,7 +85,6 @@ import {
 } from '@/pages/ShopSaleDocumentPage'
 import { ShopBuyerDetailPage } from '@/pages/ShopBuyerDetailPage'
 import { ShopCustomersPage } from '@/pages/ShopCustomersPage'
-import { SalesMarginPage } from '@/pages/SalesMarginPage'
 import { ProductPricingPage } from '@/pages/ProductPricingPage'
 import { ProcessingMoneyPage } from '@/pages/ProcessingMoneyPage'
 import { PaymentRequisitionsPage } from '@/pages/PaymentRequisitionsPage'
@@ -93,15 +92,16 @@ import { PaymentVouchersPage } from '@/pages/PaymentVouchersPage'
 import { BankAccountsPage } from '@/pages/BankAccountsPage'
 import { ExpensesPage } from '@/pages/ExpensesPage'
 import { LabourPage } from '@/pages/LabourPage'
-import { StaffOnboardPage } from '@/pages/StaffOnboardPage'
-import { StaffAccessPage } from '@/pages/StaffAccessPage'
+import { StaffFormPage } from '@/pages/StaffFormPage'
 import { AttendancePage } from '@/pages/AttendancePage'
 import { AttendanceRatesPage } from '@/pages/AttendanceRatesPage'
 import { AttendanceCheckInPage } from '@/pages/AttendanceCheckInPage'
 import { OperatorWorkPage } from '@/pages/OperatorWorkPage'
 import { PayrollPage, PayrollRunPage } from '@/pages/PayrollPage'
-import { OverheadPage } from '@/pages/OverheadPage'
+import { StaffLoansPage } from '@/pages/StaffLoansPage'
+import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
 import { AlertsPage } from '@/pages/AlertsPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
@@ -205,6 +205,7 @@ function App() {
                 <Route path="/account" element={<AccountSecurityPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
+                <Route path="/announcements" element={<AnnouncementsPage />} />
                 <Route path="/floor" element={<Navigate to="/receiving" replace />} />
                 <Route path="/receiving" element={<ScrapReceivingListPage />} />
                 <Route path="/receiving/new" element={<ScrapReceivingPage />} />
@@ -248,7 +249,6 @@ function App() {
                 */}
                 <Route path="/sales" element={<SalesPage />} />
                 <Route path="/sales/new" element={<NewSalePage />} />
-                <Route path="/sales/margins" element={<SalesMarginPage />} />
                 <Route path="/sales/:saleNumber" element={<SaleDetailPage />} />
                 <Route path="/pricing" element={<ProductPricingPage />} />
                 <Route path="/distributors" element={<DistributorsPage />} />
@@ -272,16 +272,18 @@ function App() {
                 <Route path="/attendance/rates" element={<AttendanceRatesPage />} />
                 <Route path="/attendance/check-in" element={<AttendanceCheckInPage />} />
                 <Route path="/staff" element={<LabourPage directory="staff" />} />
-                <Route path="/staff/new" element={<StaffOnboardPage directory="staff" />} />
-                <Route path="/staff/:id/access" element={<StaffAccessPage />} />
-                <Route path="/operators/new" element={<StaffOnboardPage directory="operators" />} />
+                <Route path="/staff/new" element={<StaffFormPage directory="staff" />} />
+                <Route path="/staff/:id" element={<StaffFormPage directory="staff" />} />
+                <Route path="/staff/:id/access" element={<StaffFormPage directory="staff" />} />
+                <Route path="/operators/new" element={<StaffFormPage directory="operators" />} />
                 <Route path="/operators/:id" element={<OperatorWorkPage />} />
                 <Route path="/operators" element={<LabourPage directory="operators" />} />
                 <Route path="/labour" element={<Navigate to="/staff" replace />} />
                 <Route path="/payroll" element={<PayrollPage />} />
+                <Route path="/staff-loans" element={<StaffLoansPage />} />
+                <Route path="/targets" element={<WorkTargetsPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
-                <Route path="/costs/overhead" element={<OverheadPage />} />
-                <Route path="/costs" element={<CostIntelligencePage />} />
+                <Route path="/intelligence" element={<IntelligencePage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />
                 <Route path="/masters" element={<MastersPage />} />
               </Route>

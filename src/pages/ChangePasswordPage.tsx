@@ -65,6 +65,7 @@ export function ChangePasswordPage() {
   const hasLetter = /[A-Za-z]/.test(newPassword)
   const hasNumber = /[0-9]/.test(newPassword)
 
+  const isForced = Boolean(user?.mustChangePassword)
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError('')
@@ -74,7 +75,10 @@ export function ChangePasswordPage() {
     }
     setSaving(true)
     try {
-      const { data } = await api.post('/auth/change-password', { currentPassword, newPassword })
+      const { data } = await api.post('/auth/change-password', {
+        currentPassword: isForced ? undefined : currentPassword,
+        newPassword,
+      })
       storeSession(data.token, data.user)
       setSession({ user: data.user, token: data.token })
       navigate(data.user?.isPlatformAdmin ? '/platform' : '/')
@@ -94,13 +98,15 @@ export function ChangePasswordPage() {
           {user?.mustChangePassword ? 'Set a new password before continuing.' : 'Update your password.'}
         </p>
         <div className="mt-5 space-y-3">
-          <PasswordField
-            id="current-password"
-            label="Current password"
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={setCurrentPassword}
-          />
+          {!isForced ? (
+            <PasswordField
+              id="current-password"
+              label="Current password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={setCurrentPassword}
+            />
+          ) : null}
           <PasswordField
             id="new-password"
             label="New password"

@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { BrandMark } from '@/components/BrandMark'
 import { api } from '@/lib/api'
 import { currentFactorySlug, factoryForgotPasswordPath, factorySlugFromHost, rememberFactorySlug } from '@/lib/tenantHost'
+import { cacheFactoryBrand, clearCachedFactoryBrand, getCachedFactoryBrand, type FactoryBrand } from '@/lib/factoryBrand'
 
 const REMEMBER_KEY = 'dgn_remember_login'
 
@@ -21,13 +22,6 @@ const schema = z.object({
 })
 
 type FormValues = z.infer<typeof schema>
-
-type FactoryBrand = {
-  name: string
-  slug: string
-  logoUrl: string | null
-  isActive: boolean
-}
 
 function getInitialLoginValues(): FormValues {
   try {
@@ -67,7 +61,7 @@ export function LoginPage() {
   const slug = currentFactorySlug(routeSlug)
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [factory, setFactory] = useState<FactoryBrand | null>(null)
+  const [factory, setFactory] = useState<FactoryBrand | null>(() => getCachedFactoryBrand(slug))
   const [factoryError, setFactoryError] = useState('')
   const [challengeId, setChallengeId] = useState<number | null>(null)
   const [code, setCode] = useState('')
@@ -84,21 +78,34 @@ export function LoginPage() {
   })
 
   useEffect(() => {
-    setFactory(null)
     setFactoryError('')
     if (routeSlug && !slug && !factorySlugFromHost()) {
+      setFactory(null)
       setFactoryError('This factory address is not available.')
       return
     }
-    if (!slug) return
+    if (!slug) {
+      setFactory(null)
+      return
+    }
+    const cached = getCachedFactoryBrand(slug)
+    setFactory(cached)
     let cancelled = false
     api
       .get(`/public/factories/${slug}`)
       .then(({ data }) => {
-        if (!cancelled) setFactory(data.data as FactoryBrand)
+        if (cancelled) return
+        const next = data.data as FactoryBrand
+        cacheFactoryBrand(next)
+        setFactory(next)
       })
       .catch(() => {
-        if (!cancelled) setFactoryError('This factory address is not available.')
+        if (cancelled) return
+        if (!cached) {
+          clearCachedFactoryBrand(slug)
+          setFactory(null)
+          setFactoryError('This factory address is not available.')
+        }
       })
     return () => {
       cancelled = true
@@ -139,7 +146,9 @@ export function LoginPage() {
       <div className="relative w-full max-w-[380px]">
         <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 sm:p-7 shadow-xs">
           <div className="flex flex-col items-center text-center mb-6">
-            {factory && !factory.logoUrl ? (
+            {slug && !factory && !factoryError ? (
+              <div className="mb-3 size-[72px] rounded-full bg-zinc-100 dark:bg-zinc-800 animate-pulse" />
+            ) : factory && !factory.logoUrl ? (
               <div className="mb-3 flex size-[72px] items-center justify-center rounded-full bg-zinc-100 text-lg font-semibold text-zinc-700">
                 {factory.name.slice(0, 1)}
               </div>

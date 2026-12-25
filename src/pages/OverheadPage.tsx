@@ -90,7 +90,7 @@ function money(n: number | null | undefined) {
   return `₦${Math.round(n).toLocaleString()}`
 }
 
-export function OverheadPage() {
+export function OverheadPage({ embedded = false }: { embedded?: boolean }) {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
   const canAllocate = hasPermission(user, 'overhead.allocate') || user?.roleCode === 'SUPER_ADMIN' || user?.roleCode === 'FACTORY_MANAGER'
@@ -160,41 +160,8 @@ export function OverheadPage() {
 
   const p = preview.data
 
-  return (
-    <PageLayout
-      title={
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <span className="truncate">Factory Overhead Absorption</span>
-          {p?.alreadyAllocated ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950/60 dark:border-teal-800 dark:text-teal-300 shrink-0">
-              <CheckCircle2 className="size-3.5 text-teal-600 shrink-0" />
-              <span>{p.periodLabel} Closed</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 shrink-0">
-              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-              <span>Month Open</span>
-            </span>
-          )}
-        </div>
-      }
-      description="Calculate absorption of shared factory bills, diesel utilities, and indirect wages into finished output cost per kg."
-      actions={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs font-semibold gap-1.5 inline-flex items-center justify-center"
-            onClick={refresh}
-            disabled={preview.isFetching}
-          >
-            <RefreshCw className={cn('size-3.5 shrink-0', preview.isFetching && 'animate-spin')} />
-            <span>Refresh</span>
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-6">
+  const content = (
+      <div className="space-y-4">
         {/* Period Selector Bar */}
         <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -640,6 +607,45 @@ export function OverheadPage() {
           </div>
         </div>
       </div>
+  )
+
+  if (embedded) return content
+
+  return (
+    <PageLayout
+      title={
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <span className="truncate">Factory Overhead Absorption</span>
+          {p?.alreadyAllocated ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950/60 dark:border-teal-800 dark:text-teal-300 shrink-0">
+              <CheckCircle2 className="size-3.5 text-teal-600 shrink-0" />
+              <span>{p.periodLabel} Closed</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 shrink-0">
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <span>Month Open</span>
+            </span>
+          )}
+        </div>
+      }
+      description="Calculate absorption of shared factory bills, diesel utilities, and indirect wages into finished output cost per kg."
+      actions={
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs font-semibold gap-1.5 inline-flex items-center justify-center"
+            onClick={refresh}
+            disabled={preview.isFetching}
+          >
+            <RefreshCw className={cn('size-3.5 shrink-0', preview.isFetching && 'animate-spin')} />
+            <span>Refresh</span>
+          </Button>
+        </div>
+      }
+    >
+      {content}
     </PageLayout>
   )
 }

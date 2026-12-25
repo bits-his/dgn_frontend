@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import CustomTable1 from '@/components/CustomTable1'
+import { BrandMark } from '@/components/BrandMark'
 import { BillingPill, StatusPill } from './status'
 import { money, type FactoryRow } from './types'
 import { factoryHostLabel } from '@/lib/tenantHost'
@@ -63,11 +64,20 @@ export function PlatformFactoriesPage() {
         accessorKey: 'name',
         header: 'Factory',
         cell: ({ row }) => (
-          <div>
-            <Link to={`/platform/factories/${row.original.id}`} className="font-semibold hover:underline">
-              {row.original.name}
-            </Link>
-            <p className="text-xs text-zinc-500">{factoryHostLabel(row.original.slug)}</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {row.original.logoUrl ? (
+              <BrandMark size={32} src={row.original.logoUrl} alt={row.original.name} className="rounded-lg border border-slate-200 bg-white" />
+            ) : (
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-700">
+                {row.original.name.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <Link to={`/platform/factories/${row.original.id}`} className="block truncate font-semibold hover:underline">
+                {row.original.name}
+              </Link>
+              <p className="truncate text-xs text-zinc-500">{factoryHostLabel(row.original.slug)}</p>
+            </div>
           </div>
         ),
       },
@@ -186,12 +196,24 @@ export function PlatformFactoriesPage() {
                       : 'border-rose-100 bg-rose-50/60'
                 }`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link to={`/platform/factories/${factory.id}`} className="text-sm font-semibold hover:underline">
-                    {factory.name}
-                  </Link>
-                  <BillingPill factory={factory} />
-                  <StatusPill active={factory.isActive} />
+                <div className="flex items-center gap-2.5">
+                  {factory.logoUrl ? (
+                    <BrandMark size={32} src={factory.logoUrl} alt={factory.name} className="rounded-lg border border-slate-200 bg-white" />
+                  ) : (
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-700">
+                      {factory.name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to={`/platform/factories/${factory.id}`} className="truncate text-sm font-semibold hover:underline">
+                        {factory.name}
+                      </Link>
+                      <BillingPill factory={factory} />
+                      <StatusPill active={factory.isActive} />
+                    </div>
+                    <p className="truncate text-xs text-slate-600">{factoryHostLabel(factory.slug)}</p>
+                  </div>
                 </div>
                 <p className="mt-1 text-xs text-slate-700">
                   {factory.plan?.name || 'No plan'} · {money(factory.billing?.amount || 0, factory.currency || 'NGN')} · {factory.counts?.users ?? 0} {(factory.counts?.users ?? 0) === 1 ? 'user' : 'users'}

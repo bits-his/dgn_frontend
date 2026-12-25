@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, Pencil, Tag } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,6 +27,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import CustomTable1 from '@/components/CustomTable1'
 import { PvApprovalSetupCard } from '@/components/masters/PvApprovalSetupCard'
+import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { formatDateTime } from '@/lib/dates'
 import { MATERIAL_CATEGORIES } from '@/lib/materials'
 
@@ -74,6 +76,7 @@ function formatShiftHours(startTime?: string | null, endTime?: string | null): s
 
 export function MastersPage() {
   const qc = useQueryClient()
+  const user = useAuthStore((s) => s.user)
   const [tab, setTab] = useState<TabKey>('materials')
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<MasterItem | null>(null)
@@ -249,20 +252,6 @@ export function MastersPage() {
       }
     >
       <div className="space-y-4">
-        <Link
-          to="/pricing"
-          className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 py-3 shadow-xs hover:border-zinc-300 transition-colors"
-        >
-          <span className="flex size-9 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700">
-            <Tag className="size-4" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-zinc-900">Products & pricing</span>
-            <span className="block text-[11px] text-zinc-500">
-              Create products, edit details, and set selling prices on the Product pricing page.
-            </span>
-          </span>
-        </Link>
         {/* Status messages */}
         {(message || error) && (
           <div
@@ -286,7 +275,7 @@ export function MastersPage() {
           }}
           className="w-full space-y-4"
         >
-          <TabsList className="w-full grid grid-cols-3 h-auto p-1 bg-zinc-100/90 rounded-xl gap-1">
+          <TabsList className={`w-full grid ${user?.organization?.enableWorkTargets ? 'grid-cols-4' : 'grid-cols-3'} h-auto p-1 bg-zinc-100/90 rounded-xl gap-1`}>
             {TABS.map((t) => (
               <TabsTrigger
                 key={t.key}
@@ -302,6 +291,14 @@ export function MastersPage() {
             >
               Payment Approvals
             </TabsTrigger>
+            {user?.organization?.enableWorkTargets ? (
+              <TabsTrigger
+                value="targets"
+                className="text-xs font-semibold py-2 px-3 rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all text-center"
+              >
+                Targets &amp; bonuses
+              </TabsTrigger>
+            ) : null}
           </TabsList>
 
           {TABS.map((t) => (
@@ -317,6 +314,11 @@ export function MastersPage() {
           <TabsContent value="approvals" className="mt-0">
             <PvApprovalSetupCard />
           </TabsContent>
+          {user?.organization?.enableWorkTargets ? (
+            <TabsContent value="targets" className="mt-0">
+              <WorkTargetsPage embedded />
+            </TabsContent>
+          ) : null}
         </Tabs>
       </div>
 

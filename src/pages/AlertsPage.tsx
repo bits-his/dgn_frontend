@@ -421,6 +421,9 @@ function ThresholdsModalList({ onChanged }: { onChanged: () => void }) {
 
   return (
     <div className="space-y-3 mt-2">
+      <p className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+        <strong>How thresholds work:</strong> Whenever a factory number crosses one of these limits (for example, low stock, high scrap loss, overdue balance, or low margin), the system raises an alert automatically and sends a browser / PWA notification to managers and admins.
+      </p>
       {thresholds.isLoading ? (
         <p className="text-xs text-zinc-500 py-4 text-center">Loading thresholds…</p>
       ) : (
@@ -453,19 +456,25 @@ function ThresholdRowItem({ row, onChanged }: { row: Threshold; onChanged: () =>
 
   return (
     <div className="p-3 rounded-lg border border-zinc-200 bg-zinc-50/50 space-y-1.5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-zinc-900">{row.label}</span>
-        <span className="text-[10px] text-zinc-400">
+        <span className="text-[10px] text-zinc-400 shrink-0">
           {row.isCustom ? `Default: ${row.defaultValue}` : 'Standard default'}
         </span>
       </div>
+      <p className="text-[11px] text-zinc-500">{describeThreshold(row.key, row.label).text}</p>
       <div className="flex items-center gap-2">
-        <Input
-          type="number"
-          className="h-8 text-xs bg-white"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
+        <div className="relative flex-1">
+          <Input
+            type="number"
+            className="h-8 pr-12 text-xs bg-white"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold uppercase text-zinc-400">
+            {describeThreshold(row.key, row.label).unit}
+          </span>
+        </div>
         <Button
           size="sm"
           variant="outline"
@@ -478,4 +487,42 @@ function ThresholdRowItem({ row, onChanged }: { row: Threshold; onChanged: () =>
       </div>
     </div>
   )
+}
+
+function describeThreshold(key: string, label: string): { unit: string; text: string } {
+  const k = key.toLowerCase()
+  if (k === 'inventory.ageing_days') {
+    return { unit: 'days', text: 'Unit: days · Alerts when stock sits unsold/unused longer than this.' }
+  }
+  if (k === 'alerts.reject_rate_percent') {
+    return { unit: '%', text: 'Unit: % · Alerts when waste/reject rate goes above this percent.' }
+  }
+  if (k === 'alerts.yield_percent_min') {
+    return { unit: '%', text: 'Unit: % · Alerts when process yield drops below this percent.' }
+  }
+  if (k === 'alerts.oee_percent_min') {
+    return { unit: '%', text: 'Unit: % · Alerts when machine efficiency (OEE) drops below this percent.' }
+  }
+  if (k === 'alerts.cost_spike_percent') {
+    return { unit: '%', text: 'Unit: % · Alerts when cost per kg rises above this percent.' }
+  }
+  if (k === 'alerts.receivable_days') {
+    return { unit: 'days', text: 'Unit: days · Alerts when a customer debt is unpaid longer than this.' }
+  }
+  if (k === 'alerts.expense_pending_days') {
+    return { unit: 'days', text: 'Unit: days · Alerts when an expense waits for approval longer than this.' }
+  }
+  if (k === 'alerts.margin_percent_min') {
+    return { unit: '%', text: 'Unit: % · Alerts when gross profit margin drops below this percent.' }
+  }
+  if (k.includes('percent')) {
+    return { unit: '%', text: `Unit: % · Triggers when ${label.toLowerCase()} crosses this percent.` }
+  }
+  if (k.includes('day')) {
+    return { unit: 'days', text: `Unit: days · Triggers when ${label.toLowerCase()} crosses this number of days.` }
+  }
+  if (k.includes('kg')) {
+    return { unit: 'kg', text: `Unit: kg · Triggers when ${label.toLowerCase()} crosses this weight.` }
+  }
+  return { unit: 'value', text: `Triggers an alert and notification when ${label.toLowerCase()} crosses this value.` }
 }

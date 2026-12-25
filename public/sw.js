@@ -40,7 +40,13 @@ self.addEventListener('activate', (event) => {
       await Promise.all(
         requests.map((req) => {
           const u = req.url.toLowerCase();
-          if (u.includes('/api/') || u.includes('/dgn_backend/') || u.includes('brainstorm.ng') || u.includes(':34567')) {
+          if (
+            u.includes('/api/') ||
+            u.includes('/dgn_backend/') ||
+            u.includes('/factory-manager/') ||
+            u.includes('brainstorm.ng') ||
+            u.includes(':34567')
+          ) {
             return cache.delete(req);
           }
         })
@@ -63,6 +69,7 @@ self.addEventListener('fetch', (event) => {
   const isApiRequest =
     url.pathname.includes('/api/') ||
     url.pathname.includes('/dgn_backend/') ||
+    url.pathname.includes('/factory-manager/') ||
     url.hostname.includes('brainstorm.ng') ||
     url.port === '34567';
 
@@ -136,4 +143,56 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+// Background Web Push notifications (works even when the PWA/browser tab is closed)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Factory Manager',
+    body: 'You have a new update.',
+    url: '/alerts',
+    tag: 'fm-notification',
+    icon: '/pwa-192x192.png',
+    badge: '/favicon-32x32.png',
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    }
+  } catch {
+    if (event.data) {
+      payload.body = event.data.text();
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon || '/pwa-192x192.png',
+      badge: payload.badge || '/favicon-32x32.png',
+      tag: payload.tag || 'fm-notification',
+      data: { url: payload.url || '/alerts' },
+    })
+  );
+});
+
+// Open the right page when a notification is tapped/clicked
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/alerts';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) client.navigate(targetUrl);
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

@@ -10,6 +10,7 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -190,6 +191,10 @@ function allocateQtyToBatches(product: SellableProduct, qty: number, unitPrice: 
 export function NewSalePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const isAdminUser = user?.roleCode === 'ADMIN' || Boolean(user?.isPlatformAdmin)
+  const canGiveDiscount = isAdminUser || Boolean(user?.organization?.allowSalesDiscount)
+  const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
   const [searchParams] = useSearchParams()
   const initialCustomerParam = searchParams.get('distributor') || searchParams.get('customer') || ''
 
@@ -519,7 +524,7 @@ export function NewSalePage() {
         customerId: Number(customerId),
         saleType,
         lines: saleLines,
-        discount: isShopIssue ? 0 : Number(discount) || 0,
+        discount: isShopIssue || !canGiveDiscount ? 0 : Number(discount) || 0,
         amountPaid: isShopIssue ? 0 : Number(amountPaid) || 0,
         advanceApplied: isShopIssue ? 0 : Number(advanceApplied) || 0,
         notes,
@@ -1001,7 +1006,8 @@ export function NewSalePage() {
             )}
 
             {!isShopIssue && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid gap-3 ${canGiveDiscount ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {canGiveDiscount ? (
                 <div>
                   <label className="block text-xs font-medium text-zinc-700 mb-1.5">
                     Discount (₦)
@@ -1016,9 +1022,12 @@ export function NewSalePage() {
                     className="h-8 text-xs tabular-nums"
                   />
                   <p className="mt-1 text-[10px] text-zinc-400">
-                    Use this to reduce the total — unit prices stay fixed
+                    {maxDiscountPercent > 0 && !isAdminUser
+                      ? `Max ${maxDiscountPercent}% allowed — unit prices stay fixed`
+                      : 'Use this to reduce the total — unit prices stay fixed'}
                   </p>
                 </div>
+                ) : null}
                 <div>
                   <label className="block text-xs font-medium text-zinc-700 mb-1.5">
                     Paid Now (₦)

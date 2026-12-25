@@ -122,7 +122,7 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
       description={
         isOperators
           ? 'Floor operators — set wage rates and shifts. Mark attendance on Attendance; wages calculate on Payroll.'
-          : 'Workforce directory, wage rates, shifts, advances, and login access. Attendance is a separate page.'
+          : 'Workforce directory, wage rates, shifts, and login access. Loans & advances are managed on Loans & advances.'
       }
       actions={
         canManage ? (
@@ -157,12 +157,14 @@ function Workforce({
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [shiftFor, setShiftFor] = useState<Employee | null>(null)
-  const [advanceFor, setAdvanceFor] = useState<Employee | null>(null)
   const [editStaff, setEditStaff] = useState<Employee | null>(null)
   const [deletingStaff, setDeletingStaff] = useState<Employee | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+
+  const authUser = useAuthStore((s) => s.user)
+  const showOperatorTargets = isOperators && Boolean(authUser?.organization?.enableWorkTargets)
 
   const employees = useQuery({
     queryKey: ['labour-employees'],
@@ -180,6 +182,49 @@ function Workforce({
       }
     },
   })
+
+  const targetsQuery = useQuery({
+    queryKey: ['work-targets'],
+    enabled: showOperatorTargets,
+    queryFn: async () => {
+      const { data } = await api.get('/work-targets')
+      return data as {
+        data: Array<{ id: number; title: string; targetQty: number; unit: string; isActive: boolean }>
+        records: Array<{
+          employeeId: number
+          businessDate: string
+          actualQty: number
+          targetQty: number
+          unit: string
+          targetMet: boolean
+          extraQty: number
+          bonusEarned: number
+        }>
+      }
+    },
+  })
+
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const targetByEmployee = useMemo(() => {
+    const map = new Map<number, { actual: number; target: number; unit: string; met: boolean; extra: number; bonus: number }>()
+    for (const rec of targetsQuery.data?.records || []) {
+      if (rec.businessDate !== todayIso) continue
+      const prev = map.get(rec.employeeId)
+      const actual = (prev?.actual || 0) + Number(rec.actualQty || 0)
+      const target = Math.max(prev?.target || 0, Number(rec.targetQty || 0))
+      const bonus = (prev?.bonus || 0) + Number(rec.bonusEarned || 0)
+      const extra = Math.max(0, actual - target)
+      map.set(rec.employeeId, {
+        actual,
+        target,
+        unit: rec.unit || 'pcs',
+        met: target > 0 ? actual >= target : Boolean(rec.targetMet),
+        extra,
+        bonus,
+      })
+    }
+    return map
+  }, [targetsQuery.data, todayIso])
 
   const handleDeleteStaff = async () => {
     if (!deletingStaff) return
@@ -339,6 +384,45 @@ function Workforce({
           )
         },
       },
+      ...(showOperatorTargets
+        ? [
+            {
+              id: 'todayTarget',
+              header: "Today's target",
+              cell: ({ row }: { row: { original: Employee } }) => {
+                const t = targetByEmployee.get(row.original.id)
+                if (!t) {
+                  return <span className="text-[11px] text-zinc-400">No output yet</span>
+                }
+                return (
+                  <div className="text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold tabular-nums">
+                        {t.actual} / {t.target} {t.unit}
+                      </span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                          t.extra > 0
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : t.met
+                              ? 'bg-teal-50 text-teal-800'
+                              : 'bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {t.extra > 0 ? `+${t.extra} extra` : t.met ? 'Met' : 'In progress'}
+                      </span>
+                    </div>
+                    {t.bonus > 0 ? (
+                      <p className="text-[10px] font-medium text-teal-700">
+                        Bonus {money(t.bonus)}
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              },
+            },
+          ]
+        : []),
       {
         accessorKey: 'isActive',
         header: 'Status',
@@ -375,31 +459,10 @@ function Workforce({
                 variant="outline"
                 size="sm"
                 className="h-7 px-2.5 text-xs font-semibold"
-                onClick={() => setEditStaff(row.original)}
+                onClick={() => (isOperators ? setEditStaff(row.original) : navigate(`/staff/${row.original.id}`))}
               >
                 <Pencil className="size-3 mr-1" />
                 Edit
-              </Button>
-            )}
-            {canManage && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-2.5 text-xs font-semibold"
-                onClick={() => setAdvanceFor(row.original)}
-              >
-                <Banknote className="size-3 mr-1" />
-                Advance
-              </Button>
-            )}
-            {canAccess && !isOperators && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 px-2.5 text-xs font-semibold"
-                onClick={() => navigate(`/staff/${row.original.id}/access`)}
-              >
-                {row.original.access ? 'Edit access' : 'Give access'}
               </Button>
             )}
             {canManage && (
@@ -473,31 +536,6 @@ function Workforce({
                 queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
                 queryClient.invalidateQueries({ queryKey: ['masters-employees'] })
                 queryClient.invalidateQueries({ queryKey: ['attendance'] })
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
-
-      {advanceFor && (
-        <Dialog open={Boolean(advanceFor)} onOpenChange={(open) => !open && setAdvanceFor(null)}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Wage advance · {advanceFor.name}</DialogTitle>
-              <DialogDescription>
-                Record cash collected against future wages. Payroll deducts the outstanding balance automatically.
-                {Number(advanceFor.advanceBalance) > 0
-                  ? ` Outstanding now: ${money(advanceFor.advanceBalance || 0)}.`
-                  : ' No outstanding advance.'}
-              </DialogDescription>
-            </DialogHeader>
-            <AdvanceForm
-              employee={advanceFor}
-              onClose={() => setAdvanceFor(null)}
-              onSaved={() => {
-                setAdvanceFor(null)
-                queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
-                queryClient.invalidateQueries({ queryKey: ['payroll-preview'] })
               }}
             />
           </DialogContent>

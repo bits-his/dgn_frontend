@@ -498,11 +498,11 @@ export function MachineDetailPage() {
     }
   }
 
-  function openCreateMaintenance() {
+  function openCreateMaintenance(initialStatus: 'IN_PROGRESS' | 'COMPLETED' = 'COMPLETED') {
     setEditingMaint(null)
     setMaintTitle('')
     setMaintType('PREVENTIVE')
-    setMaintStatus('COMPLETED')
+    setMaintStatus(initialStatus)
     setMaintTechnician('')
     setMaintCost('')
     setMaintDownUnit('hours')
@@ -518,6 +518,13 @@ export function MachineDetailPage() {
     setUpdateMachineStatusOnMaint(true)
     setMaintFormError('')
     setIsMaintModalOpen(true)
+  }
+
+  function openCompleteMaintenance(rec: MaintenanceRecord) {
+    openEditMaintenance(rec)
+    setMaintStatus('COMPLETED')
+    setMaintToTime(toTimeInputValue(new Date()))
+    setUpdateMachineStatusOnMaint(true)
   }
 
   function openEditMaintenance(rec: MaintenanceRecord) {
@@ -807,8 +814,17 @@ export function MachineDetailPage() {
 
           <Button
             size="sm"
+            variant="outline"
+            className="h-8 text-xs font-semibold gap-1.5 px-2.5 sm:px-3 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+            onClick={() => openCreateMaintenance('IN_PROGRESS')}
+          >
+            <Wrench className="size-3.5" />
+            <span>Start Maintenance</span>
+          </Button>
+          <Button
+            size="sm"
             className="h-8 text-xs font-semibold gap-1.5 px-2.5 sm:px-3 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[#1a1205] shadow-xs"
-            onClick={openCreateMaintenance}
+            onClick={() => openCreateMaintenance('COMPLETED')}
           >
             <Wrench className="size-3.5" />
             <span>Log Maintenance</span>
@@ -817,6 +833,31 @@ export function MachineDetailPage() {
       }
     >
       <div className="space-y-4">
+        {maintenances
+          .filter((m) => m.status === 'IN_PROGRESS' || m.status === 'SCHEDULED')
+          .map((active) => (
+            <div
+              key={active.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
+            >
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {active.status === 'IN_PROGRESS' ? 'Maintenance in progress' : 'Scheduled maintenance'}: {active.title}
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  {active.technician ? `${active.technician} · ` : ''}
+                  {active.startedAt ? `Started ${new Date(active.startedAt).toLocaleString()}` : active.maintenanceType}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                className="h-7 text-xs font-semibold bg-amber-900 text-white hover:bg-amber-800"
+                onClick={() => openCompleteMaintenance(active)}
+              >
+                Complete &amp; log
+              </Button>
+            </div>
+          ))}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
           <div className="rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-2 shadow-xs">
             <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 block">

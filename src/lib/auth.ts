@@ -33,6 +33,11 @@ export type AuthUser = {
     currency?: string | null
     timezone?: string | null
     isActive?: boolean
+    allowSalesDiscount?: boolean
+    maxDiscountPercent?: number
+    allowRawMaterialSale?: boolean
+    enableWorkTargets?: boolean
+    approvalMode?: 'ADMIN_OR_MANAGER' | 'MANAGER_THEN_ADMIN' | 'ADMIN_ONLY' | string
   } | null
   isPlatformAdmin?: boolean
   mustChangePassword?: boolean

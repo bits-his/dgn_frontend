@@ -80,7 +80,7 @@ const CLASS_CONFIG = [
   { key: 'overhead', label: 'Allocated Factory Overhead', icon: Building2, color: 'bg-rose-600', barColor: 'bg-rose-600' },
 ] as const
 
-export function CostIntelligencePage() {
+export function CostIntelligencePage({ embedded = false }: { embedded?: boolean }) {
   const [search, setSearch] = useState('')
   const [materialFilter, setMaterialFilter] = useState('ALL')
 
@@ -127,65 +127,10 @@ export function CostIntelligencePage() {
     return Array.from(set)
   }, [rawRecycled])
 
-  return (
-    <PageLayout
-      title={
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <span className="truncate">Cost Intelligence & Unit Economics</span>
-          {ov && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border shrink-0',
-                ov.overheadIncluded
-                  ? 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-              )}
-            >
-              {ov.overheadIncluded ? (
-                <>
-                  <ShieldCheck className="size-3.5 text-teal-600 shrink-0" />
-                  <span>Fully Loaded Cost</span>
-                </>
-              ) : (
-                <>
-                  <ShieldAlert className="size-3.5 text-amber-600 shrink-0" />
-                  <span>Direct Costs Only</span>
-                </>
-              )}
-            </span>
-          )}
-        </div>
-      }
-      description="Lineage-accumulated true cost per kilogram, expense class decomposition, and factory overhead absorption."
-      actions={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs font-semibold gap-1.5 inline-flex items-center justify-center"
-            onClick={() => {
-              overview.refetch()
-              recycled.refetch()
-            }}
-            disabled={overview.isFetching || recycled.isFetching}
-          >
-            <RefreshCw
-              className={cn('size-3.5 shrink-0', (overview.isFetching || recycled.isFetching) && 'animate-spin')}
-            />
-            <span>Refresh</span>
-          </Button>
-          <Button size="sm" className="h-8 text-xs font-semibold gap-1.5 inline-flex items-center justify-center" asChild>
-            <Link to="/costs/overhead" className="inline-flex items-center justify-center gap-1.5">
-              <span>Manage Overhead</span>
-              <ArrowRight className="size-3.5 shrink-0" />
-            </Link>
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-6">
+  const content = (
+      <div className="space-y-4">
         {/* Overhead Status Announcement Banner */}
-        {ov && (
+        {ov && !embedded && (
           <div
             className={cn(
               'rounded-2xl border p-3.5 sm:p-4.5 shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4',
@@ -553,6 +498,67 @@ export function CostIntelligencePage() {
           </div>
         </div>
       </div>
+  )
+
+  if (embedded) return content
+
+  return (
+    <PageLayout
+      title={
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <span className="truncate">Cost Intelligence & Unit Economics</span>
+          {ov && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border shrink-0',
+                ov.overheadIncluded
+                  ? 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
+              )}
+            >
+              {ov.overheadIncluded ? (
+                <>
+                  <ShieldCheck className="size-3.5 text-teal-600 shrink-0" />
+                  <span>Fully Loaded Cost</span>
+                </>
+              ) : (
+                <>
+                  <ShieldAlert className="size-3.5 text-amber-600 shrink-0" />
+                  <span>Direct Costs Only</span>
+                </>
+              )}
+            </span>
+          )}
+        </div>
+      }
+      description="Lineage-accumulated true cost per kilogram, expense class decomposition, and factory overhead absorption."
+      actions={
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs font-semibold gap-1.5 inline-flex items-center justify-center"
+            onClick={() => {
+              overview.refetch()
+              recycled.refetch()
+            }}
+            disabled={overview.isFetching || recycled.isFetching}
+          >
+            <RefreshCw
+              className={cn('size-3.5 shrink-0', (overview.isFetching || recycled.isFetching) && 'animate-spin')}
+            />
+            <span>Refresh</span>
+          </Button>
+          <Button size="sm" className="h-8 text-xs font-semibold gap-1.5 inline-flex items-center justify-center" asChild>
+            <Link to="/intelligence?tab=overhead" className="inline-flex items-center justify-center gap-1.5">
+              <span>Manage Overhead</span>
+              <ArrowRight className="size-3.5 shrink-0" />
+            </Link>
+          </Button>
+        </div>
+      }
+    >
+      {content}
     </PageLayout>
   )
 }

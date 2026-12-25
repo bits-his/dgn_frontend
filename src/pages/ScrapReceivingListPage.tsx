@@ -292,27 +292,29 @@ export function ScrapReceivingListPage() {
                 <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                 <span>Edit</span>
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs font-medium cursor-pointer text-rose-600 border-rose-200 hover:bg-rose-50"
-                disabled={row.original.editable === false || deleteMutation.isPending}
-                title={
-                  row.original.editable === false
-                    ? row.original.lockReason || 'Already moved to a later stage'
-                    : 'Delete this buy'
-                }
-                onClick={() => confirmDelete(row.original)}
-              >
-                <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                <span>Delete</span>
-              </Button>
+              {isAdmin ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs font-medium cursor-pointer text-rose-600 border-rose-200 hover:bg-rose-50"
+                  disabled={row.original.editable === false || deleteMutation.isPending}
+                  title={
+                    row.original.editable === false
+                      ? row.original.lockReason || 'Already moved to a later stage'
+                      : 'Delete this buy'
+                  }
+                  onClick={() => confirmDelete(row.original)}
+                >
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>Delete</span>
+                </Button>
+              ) : null}
             </div>
           )
         },
       },
     ],
-    [navigate, deleteMutation.isPending],
+    [navigate, deleteMutation.isPending, isAdmin],
   )
 
   return (

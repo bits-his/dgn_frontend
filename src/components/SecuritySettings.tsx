@@ -57,8 +57,7 @@ export function SecuritySettings() {
     enabled: Boolean(user?.id),
   })
 
-  const events = eventsQuery.data || []
-  const failedCount = events.filter((e) => !e.success).length
+  const events = (eventsQuery.data || []).slice(0, 5)
 
   const hasLength = newPassword.length >= 10
   const hasLetter = /[A-Za-z]/.test(newPassword)
@@ -157,53 +156,18 @@ export function SecuritySettings() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <div
-          className={`rounded-lg border px-3 py-2.5 ${
-            user?.twoFactorEnabled
-              ? 'border-teal-100 bg-teal-50 text-teal-950'
-              : 'border-amber-100 bg-amber-50 text-amber-950'
-          }`}
-        >
-          <p className="text-xs font-medium">Two-factor sign-in</p>
-          <p className="mt-1 text-lg font-semibold">{user?.twoFactorEnabled ? 'Enabled' : 'Off'}</p>
-          <p className="mt-0.5 text-[11px] opacity-80">Email verification code</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-900">
-          <p className="text-xs font-medium">Password rule</p>
-          <p className="mt-1 text-lg font-semibold">10+ chars</p>
-          <p className="mt-0.5 text-[11px] opacity-80">Letters and numbers required</p>
-        </div>
-        <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2.5 text-sky-950">
-          <p className="text-xs font-medium">Protections</p>
-          <p className="mt-1 text-lg font-semibold">Active</p>
-          <p className="mt-0.5 text-[11px] opacity-80">Rate limits & audit log</p>
-        </div>
-        <div
-          className={`rounded-lg border px-3 py-2.5 ${
-            failedCount > 0
-              ? 'border-rose-100 bg-rose-50 text-rose-950'
-              : 'border-slate-200 bg-slate-50 text-slate-900'
-          }`}
-        >
-          <p className="text-xs font-medium">Recent failed sign-ins</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums">{failedCount}</p>
-          <p className="mt-0.5 text-[11px] opacity-80">Last {events.length} events</p>
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-          <div className="mb-3 flex items-center gap-2">
+    <div className="space-y-4">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+          <div className="mb-2.5 flex items-center gap-2">
             <ShieldCheck className="size-4 text-slate-700" />
             <h2 className="text-sm font-semibold text-slate-900">Two-factor authentication</h2>
           </div>
           <TwoFactorSettings />
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-          <div className="mb-3 flex items-center gap-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+          <div className="mb-2.5 flex items-center gap-2">
             <KeyRound className="size-4 text-slate-700" />
             <h2 className="text-sm font-semibold text-slate-900">Change password</h2>
           </div>

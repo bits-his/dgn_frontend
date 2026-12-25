@@ -26,6 +26,11 @@ export type FactoryRow = {
   name: string
   slug: string
   isActive: boolean
+  allowSalesDiscount?: boolean
+  maxDiscountPercent?: number
+  allowRawMaterialSale?: boolean
+  enableWorkTargets?: boolean
+  approvalMode?: 'ADMIN_OR_MANAGER' | 'MANAGER_THEN_ADMIN' | 'ADMIN_ONLY' | string
   currency?: string | null
   timezone?: string | null
   legalName?: string | null

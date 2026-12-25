@@ -47,10 +47,9 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'Money & people', key: 'operators', label: 'Operators', to: '/operators', permission: 'labour.view', nav: 'finance' },
   { group: 'Intelligence', key: 'dashboard', label: 'Command centre', to: '/dashboard', permission: 'dashboard.executive', nav: 'intelligence' },
   { group: 'Intelligence', key: 'machines', label: 'Machines & maintenance', to: '/machines', permission: 'batch.view', nav: 'intelligence' },
-  { group: 'Intelligence', key: 'sales_margins', label: 'Sales margin', to: '/sales/margins', permission: 'sales.view', nav: 'intelligence' },
-  { group: 'Intelligence', key: 'costs', label: 'Cost intelligence', to: '/costs', permission: 'costs.view', end: true, nav: 'intelligence' },
-  { group: 'Intelligence', key: 'overhead', label: 'Factory overhead', to: '/costs/overhead', permission: 'costs.view', nav: 'intelligence' },
+  { group: 'Intelligence', key: 'costs', label: 'Intelligence', to: '/intelligence', permission: 'costs.view', end: true, nav: 'intelligence' },
   { group: 'Intelligence', key: 'alerts', label: 'Alerts', to: '/alerts', permission: 'alert.view', nav: 'intelligence' },
+  { group: 'System', key: 'announcements', label: 'Announcements', to: '/announcements', permission: 'batch.view', nav: 'operations' },
 ]
 
 export const SIDEBAR_MENU_ACCESS: MenuAccessItem[] = MENU_PAGES.map(({ key, label, group }) => ({
