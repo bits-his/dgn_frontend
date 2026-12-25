@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { UserPlus, Search, Pencil, Trash2, Eye, Banknote } from 'lucide-react'
+import { UserPlus, Search, Pencil, Trash2, Eye } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -1190,103 +1190,6 @@ export function NewEmployeeForm({
           disabled={saving || !form.firstname || !form.lastname}
         >
           {saving ? 'Saving…' : isOperators ? 'Save operator' : 'Save staff member'}
-        </Button>
-      </div>
-    </form>
-  )
-}
-
-function AdvanceForm({
-  employee,
-  onClose,
-  onSaved,
-}: {
-  employee: Employee
-  onClose: () => void
-  onSaved: () => void
-}) {
-  const [amount, setAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('CASH')
-  const [notes, setNotes] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    setSaving(true)
-    try {
-      await api.post('/labour/advances', {
-        employeeId: employee.id,
-        amount: Number(amount),
-        paymentMethod,
-        notes: notes.trim() || null,
-      })
-      onSaved()
-    } catch (err: unknown) {
-      const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
-      if (body && body.errors) {
-        setError(Object.values(body.errors as Record<string, string>).join(' · '))
-      } else {
-        setError(String((body && body.err) || 'Could not record advance'))
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-3 mt-2">
-      <div>
-        <Label className="text-xs mb-1 block">Amount (₦)</Label>
-        <Input
-          className="h-8 text-xs"
-          type="number"
-          inputMode="decimal"
-          required
-          min="1"
-          step="0.01"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="e.g. 10000"
-        />
-      </div>
-      <div>
-        <Label className="text-xs mb-1 block">Paid by</Label>
-        <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-          <SelectTrigger className="h-8 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {['CASH', 'TRANSFER', 'WALLET', 'POS'].map((m) => (
-              <SelectItem key={m} value={m}>
-                {m}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div>
-        <Label className="text-xs mb-1 block">Notes</Label>
-        <Input
-          className="h-8 text-xs"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Optional"
-        />
-      </div>
-      {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
-      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
-        <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          className="h-8 text-xs font-semibold"
-          disabled={saving || !(Number(amount) > 0)}
-        >
-          {saving ? 'Saving…' : 'Record advance'}
         </Button>
       </div>
     </form>
