@@ -854,6 +854,221 @@ export function BatchDetailPage() {
         </Button>
       ) : null
 
+    const flowCard = (
+      <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-xs">
+        <div className="grid gap-2.5 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">From</p>
+            {(batch.inputs || []).length > 0 ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {(batch.inputs || []).slice(0, 3).map((link) =>
+                  link.fromBatch ? (
+                    <Link
+                      key={link.id}
+                      to={`/batches/${encodeURIComponent(link.fromBatch.batchNumber)}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                    >
+                      {link.fromBatch.batchNumber}
+                      <span className="font-sans font-normal text-zinc-500">
+                        · {kg(link.qtyConsumed)}
+                      </span>
+                    </Link>
+                  ) : null,
+                )}
+                {(batch.inputs || []).length > 3 && (
+                  <span className="text-[11px] text-zinc-500">
+                    +{(batch.inputs || []).length - 3} more
+                  </span>
+                )}
+              </div>
+            ) : receipt?.supplier?.name ? (
+              <p className="mt-0.5 text-xs font-semibold text-zinc-800 truncate">
+                {receipt.supplier.name}{' '}
+                <span className="font-normal text-zinc-500">· Scrap buy</span>
+              </p>
+            ) : (
+              <p className="mt-0.5 text-xs text-zinc-500">Origin batch</p>
+            )}
+          </div>
+
+          <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
+
+          <div className="min-w-0 sm:border-x sm:border-zinc-100 sm:px-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Current</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-zinc-900">
+                {batch.location?.name || typeLabel}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                {typeLabel}
+              </span>
+              <span className="text-xs font-bold tabular-nums text-emerald-700">
+                {kg(usableKg)}
+              </span>
+            </div>
+          </div>
+
+          <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
+
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Going to</p>
+            {(batch.outputs || []).length > 0 ? (
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {(batch.outputs || []).slice(0, 3).map((link) =>
+                  link.toBatch ? (
+                    <Link
+                      key={link.id}
+                      to={`/batches/${encodeURIComponent(link.toBatch.batchNumber)}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                    >
+                      {link.toBatch.batchNumber}
+                      <span className="font-sans font-normal text-zinc-500">
+                        · {TYPE_LABEL[link.toBatch.batchType] || link.toBatch.batchType}
+                      </span>
+                    </Link>
+                  ) : null,
+                )}
+                {(batch.outputs || []).length > 3 && (
+                  <span className="text-[11px] text-zinc-500">
+                    +{(batch.outputs || []).length - 3} more
+                  </span>
+                )}
+              </div>
+            ) : usableKg > 0.001 ? (
+              <p className="mt-0.5 text-xs font-medium text-zinc-700">
+                {batch.batchType === 'SCRAP'
+                  ? 'Ready for Crushing'
+                  : batch.batchType === 'CRUSH'
+                    ? 'Ready for Washing'
+                    : batch.batchType === 'WASH'
+                      ? 'Ready for Re-crushing / Recycle store'
+                      : batch.batchType === 'DRY'
+                        ? 'Ready for Material store / Recycling'
+                        : 'Available at current location'}
+              </p>
+            ) : (
+              <p className="mt-0.5 text-xs text-zinc-500">Completed / 0 kg left</p>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+
+    const movementsCard =
+      (batch.inventoryTransactions || []).length > 0 || detail.data.auditLogs.length > 0 ? (
+        <Card className="!overflow-hidden !p-0">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between px-3 py-2.5 sm:px-4 sm:py-3 text-left hover:bg-zinc-50 transition-colors"
+            onClick={() => setStockAuditOpen((o) => !o)}
+          >
+            <div>
+              <h2 className="text-sm font-semibold sm:text-base">Batch movements &amp; audit</h2>
+              <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                {(batch.inventoryTransactions || []).length} stock move
+                {(batch.inventoryTransactions || []).length !== 1 ? 's' : ''}
+                {' · '}
+                {detail.data.auditLogs.length} audit event
+                {detail.data.auditLogs.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+            {stockAuditOpen ? (
+              <ChevronUp className="h-4 w-4 text-zinc-400 shrink-0" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" />
+            )}
+          </button>
+
+          {stockAuditOpen && (
+            <div className="border-t border-[var(--line)]">
+              {(batch.inventoryTransactions || []).length > 0 && (
+                <div>
+                  <p className="px-3 sm:px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-widest text-zinc-400">
+                    Stock moves
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[540px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-[var(--line)] bg-zinc-50 text-xs text-[var(--ink-faint)]">
+                          <th className="px-3 sm:px-4 py-2 font-semibold">Date</th>
+                          <th className="px-3 py-2 font-semibold">Direction</th>
+                          <th className="px-3 py-2 font-semibold">Location</th>
+                          <th className="px-3 py-2 font-semibold">Reason</th>
+                          <th className="px-3 sm:px-4 py-2 font-semibold text-right">Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(batch.inventoryTransactions || []).map((tx) => (
+                          <tr key={tx.id} className="border-b border-[var(--line)] last:border-b-0">
+                            <td className="px-3 sm:px-4 py-2 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
+                              {tx.businessDate
+                                ? formatBusinessDate(tx.businessDate)
+                                : formatDateTime(tx.createdAt)}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  tx.direction === 'IN'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-red-100 text-red-700'
+                                }`}
+                              >
+                                {tx.direction}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-xs text-zinc-700 whitespace-nowrap">
+                              {tx.location?.name || '—'}
+                            </td>
+                            <td className="px-3 py-2 text-xs text-[var(--ink-muted)]">{tx.reason}</td>
+                            <td className="px-3 sm:px-4 py-2 text-right tabular-nums font-medium text-xs whitespace-nowrap">
+                              {tx.qty} {tx.uom}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {detail.data.auditLogs.length > 0 && (
+                <div
+                  className={
+                    (batch.inventoryTransactions || []).length > 0
+                      ? 'border-t border-[var(--line)]'
+                      : ''
+                  }
+                >
+                  <p className="px-3 sm:px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-widest text-zinc-400">
+                    Audit log
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[400px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-[var(--line)] bg-zinc-50 text-xs text-[var(--ink-faint)]">
+                          <th className="px-3 sm:px-4 py-2 font-semibold">Date &amp; time</th>
+                          <th className="px-3 sm:px-4 py-2 font-semibold">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detail.data.auditLogs.map((log) => (
+                          <tr key={log.id} className="border-b border-[var(--line)] last:border-b-0">
+                            <td className="px-3 sm:px-4 py-2 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
+                              {formatDateTime(log.createdAt)}
+                            </td>
+                            <td className="px-3 sm:px-4 py-2 text-xs">{log.action}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      ) : null
+
     return (
       <PageLayout
         title={<span className="font-mono">{batch.batchNumber}</span>}
@@ -871,6 +1086,7 @@ export function BatchDetailPage() {
         }
       >
         <div className="space-y-3 sm:space-y-4">
+          {flowCard}
           <Card className="!p-3 sm:!p-4">
             <h2 className="text-sm font-semibold sm:text-base">Summary</h2>
 
@@ -1061,6 +1277,8 @@ export function BatchDetailPage() {
               </div>
             </Card>
           )}
+
+          {movementsCard}
         </div>
       </PageLayout>
     )
