@@ -855,18 +855,18 @@ export function BatchDetailPage() {
       ) : null
 
     const flowCard = (
-      <div className="rounded-xl border border-zinc-200 bg-white p-3 shadow-xs">
-        <div className="grid gap-2.5 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
+      <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2 shadow-xs">
+        <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">From</p>
             {(batch.inputs || []).length > 0 ? (
-              <div className="mt-1 flex flex-wrap gap-1.5">
+              <div className="mt-0.5 flex flex-wrap gap-1">
                 {(batch.inputs || []).slice(0, 3).map((link) =>
                   link.fromBatch ? (
                     <Link
                       key={link.id}
                       to={`/batches/${encodeURIComponent(link.fromBatch.batchNumber)}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
                     >
                       {link.fromBatch.batchNumber}
                       <span className="font-sans font-normal text-zinc-500">
@@ -893,13 +893,13 @@ export function BatchDetailPage() {
 
           <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
 
-          <div className="min-w-0 sm:border-x sm:border-zinc-100 sm:px-3">
+          <div className="min-w-0 sm:border-x sm:border-zinc-100 sm:px-2.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Current</p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+            <div className="mt-0.5 flex flex-wrap items-center gap-1">
               <span className="text-xs font-semibold text-zinc-900">
                 {batch.location?.name || typeLabel}
               </span>
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
                 {typeLabel}
               </span>
               <span className="text-xs font-bold tabular-nums text-emerald-700">
@@ -913,13 +913,13 @@ export function BatchDetailPage() {
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Going to</p>
             {(batch.outputs || []).length > 0 ? (
-              <div className="mt-1 flex flex-wrap gap-1.5">
+              <div className="mt-0.5 flex flex-wrap gap-1">
                 {(batch.outputs || []).slice(0, 3).map((link) =>
                   link.toBatch ? (
                     <Link
                       key={link.id}
                       to={`/batches/${encodeURIComponent(link.toBatch.batchNumber)}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
                     >
                       {link.toBatch.batchNumber}
                       <span className="font-sans font-normal text-zinc-500">
@@ -1085,17 +1085,16 @@ export function BatchDetailPage() {
           ) : null
         }
       >
-        <div className="space-y-3 sm:space-y-4">
-          {flowCard}
-          <Card className="!p-3 sm:!p-4">
-            <h2 className="text-sm font-semibold sm:text-base">Summary</h2>
+        <div className="space-y-3 sm:space-y-3.5">
+          <Card className="!p-3">
+            <h2 className="text-sm font-semibold">Summary</h2>
 
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
-              <div className="rounded-xl border border-[var(--line)] bg-zinc-50/80 px-2.5 py-2.5 sm:px-4 sm:py-3">
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-[var(--line)] bg-zinc-50/80 px-2.5 py-2 sm:px-3.5 sm:py-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
                   Cost / kg
                 </p>
-                <p className="mt-0.5 text-lg font-bold tabular-nums tracking-tight text-[var(--ink)] sm:text-2xl">
+                <p className="mt-0.5 text-base font-bold tabular-nums tracking-tight text-[var(--ink)] sm:text-xl">
                   {usableKg > 0 && displayTotal > 0
                     ? `${money(+(displayTotal / usableKg).toFixed(2))}/kg`
                     : unitCost > 0
@@ -1103,17 +1102,17 @@ export function BatchDetailPage() {
                       : '—'}
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--line)] bg-zinc-50/80 px-2.5 py-2.5 sm:px-4 sm:py-3">
+              <div className="rounded-lg border border-[var(--line)] bg-zinc-50/80 px-2.5 py-2 sm:px-3.5 sm:py-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
                   Qty available
                 </p>
-                <p className="mt-0.5 text-lg font-bold tabular-nums tracking-tight text-[var(--ink)] sm:text-2xl">
+                <p className="mt-0.5 text-base font-bold tabular-nums tracking-tight text-[var(--ink)] sm:text-xl">
                   {kg(usableKg)}
                 </p>
               </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3 sm:gap-4">
+            <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4 sm:gap-3">
               <Fact
                 compact
                 label="Date"
@@ -1148,11 +1147,11 @@ export function BatchDetailPage() {
             </div>
 
             {displayStageRows.length > 0 && (
-              <ul className="mt-3 divide-y divide-[var(--line)] border-t border-[var(--line)]">
+              <ul className="mt-2.5 divide-y divide-[var(--line)] border-t border-[var(--line)]">
                 {displayStageRows.map((row) => (
                   <li
                     key={row.key}
-                    className="flex items-center justify-between gap-3 py-2 first:pt-3"
+                    className="flex items-center justify-between gap-3 py-1.5 first:pt-2"
                   >
                     <span className="min-w-0 text-sm font-medium text-[var(--ink)]">
                       {row.label || STAGE_LABEL[row.stage] || row.stage}
@@ -1278,6 +1277,7 @@ export function BatchDetailPage() {
             </Card>
           )}
 
+          {flowCard}
           {movementsCard}
         </div>
       </PageLayout>
