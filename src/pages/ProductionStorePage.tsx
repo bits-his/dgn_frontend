@@ -19,6 +19,7 @@ import {
   FileX,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { StatPill } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
@@ -830,18 +831,20 @@ export function ProductionStorePage() {
           const isWrittenOff = Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0) <= 0.0001
           return (
             <div className="flex items-center gap-1 justify-end">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isWrittenOff}
-                className="h-7 px-2.5 text-xs font-semibold gap-1 text-amber-700 border-amber-200 hover:bg-amber-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                title={isWrittenOff ? 'Balance is 0 kg' : 'Move this lot back to Recycle Store'}
-                onClick={() => openRecycleModal(row.original)}
-              >
-                <RotateCcw className="size-3" />
-                To Recycle
-              </Button>
+              {useAuthStore.getState().user?.organization?.factoryType !== 'PRODUCTION' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isWrittenOff}
+                  className="h-7 px-2.5 text-xs font-semibold gap-1 text-amber-700 border-amber-200 hover:bg-amber-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={isWrittenOff ? 'Balance is 0 kg' : 'Move this lot back to Recycle Store'}
+                  onClick={() => openRecycleModal(row.original)}
+                >
+                  <RotateCcw className="size-3" />
+                  To Recycle
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"

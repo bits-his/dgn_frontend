@@ -121,7 +121,7 @@ function stageLabel(batchType?: string | null) {
   if (t === 'RECRUSH' || t === 'RECRUSHED') return 'Re-crushed'
   if (t === 'CRUSH' || t === 'CRUSHED') return 'Crushed'
   if (t === 'DRY' || t === 'DRIED') return 'Dried'
-  if (t === 'RECYCLE' || t === 'RECYCLED') return 'Recycled'
+  if (t === 'RECYCLE' || t === 'RECYCLED') return 'Pellets'
   if (t === 'PELLET' || t === 'PELLETS') return 'Pellets'
   return materialKindLabel({ batchType }) || batchType || '—'
 }
@@ -174,7 +174,7 @@ export function RecycleStorePage() {
   const recycleStoreQuery = useQuery({
     queryKey: ['recycle-store'],
     queryFn: async () => {
-      const { data } = await api.get('/production/recycle-store')
+      const { data } = await api.get('/recycle-store')
       return (data.data || []) as BatchItem[]
     },
   })
@@ -270,7 +270,7 @@ export function RecycleStorePage() {
     setSellError('')
     try {
       const { data } = await api.post(
-        `/production/recycle-store/${encodeURIComponent(sellRow.batchNumber)}/sell`,
+        `/recycle-store/${encodeURIComponent(sellRow.batchNumber)}/sell`,
         {
           qty,
           unitPrice: Number(sellPrice) || 0,
@@ -334,7 +334,7 @@ export function RecycleStorePage() {
     setSuccessBanner('')
     try {
       const { data } = await api.post(
-        `/production/recycle-store/${encodeURIComponent(writeOffBatch.batchNumber)}/write-off`,
+        `/recycle-store/${encodeURIComponent(writeOffBatch.batchNumber)}/write-off`,
         { qty },
       )
       setSuccessBanner(
@@ -535,7 +535,7 @@ export function RecycleStorePage() {
             variant="outline"
             size="sm"
             className="h-9 w-9 shrink-0 px-0 sm:w-auto sm:gap-1.5 sm:px-3 text-xs font-semibold"
-            onClick={() => navigate('/production/recycle-store/history')}
+            onClick={() => navigate('/recycle-store/history')}
             aria-label="History"
             title="History"
           >

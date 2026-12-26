@@ -113,7 +113,7 @@ export function BatchesPage() {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [search, setSearch] = useState('')
-  const [stage, setStage] = useState('BUYING')
+  const [stage, setStage] = useState('ALL')
   const buying = stage === 'BUYING'
 
   const batches = useQuery({

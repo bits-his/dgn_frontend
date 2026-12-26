@@ -249,7 +249,19 @@ export function BatchDetailPage() {
             netBagCost?: number
             sortingPricePerKg?: number
             sortingCost?: number
+            supervisorPricePerKg?: number
+            supervisorCost?: number
             otherCost?: number
+            grossWeight?: number
+            wasteWeight?: number
+            priceLines?: Array<{
+              id?: number
+              label?: string | null
+              colorCode?: string | null
+              weightKg: number | string
+              pricePerKg: number | string
+              lineTotal: number | string
+            }>
             inboundForm?: string
             editable?: boolean
             lockReason?: string | null
@@ -374,7 +386,19 @@ export function BatchDetailPage() {
             netBagCost?: number
             sortingPricePerKg?: number
             sortingCost?: number
+            supervisorPricePerKg?: number
+            supervisorCost?: number
             otherCost?: number
+            grossWeight?: number
+            wasteWeight?: number
+            priceLines?: Array<{
+              id?: number
+              label?: string | null
+              colorCode?: string | null
+              weightKg: number | string
+              pricePerKg: number | string
+              lineTotal: number | string
+            }>
             inboundForm?: string
             editable?: boolean
             lockReason?: string | null
@@ -568,6 +592,7 @@ export function BatchDetailPage() {
         { label: 'Scale fee', amount: Number(receipt.scaleCost || 0) },
         { label: 'Net bag cost', amount: Number(receipt.netBagCost || 0) },
         { label: 'Sorting', amount: Number(receipt.sortingCost || 0) },
+        { label: 'Supervisor', amount: Number(receipt.supervisorCost || 0) },
         { label: 'Other', amount: Number(receipt.otherCost || 0) },
       ].filter((line) => line.amount > 0)
       const receiptTotal = +receiptLines
@@ -594,6 +619,14 @@ export function BatchDetailPage() {
               {
                 label: 'Sorting price',
                 text: `₦${Number(receipt.sortingPricePerKg).toLocaleString()}/kg`,
+              },
+            ]
+          : []),
+        ...(Number(receipt.supervisorPricePerKg) > 0
+          ? [
+              {
+                label: 'Supervisor price',
+                text: `₦${Number(receipt.supervisorPricePerKg).toLocaleString()}/kg`,
               },
             ]
           : []),
@@ -769,6 +802,7 @@ export function BatchDetailPage() {
     }> = []
     const pricePerKg = Number(receipt?.pricePerKg || 0)
     const sortingPricePerKg = Number(receipt?.sortingPricePerKg || 0)
+    const supervisorPricePerKg = Number(receipt?.supervisorPricePerKg || 0)
     const isBuyStage = (stage: string) => stage === 'BUY'
     const isScrapBuyLabel = (label: string) => {
       const l = label.toLowerCase()
@@ -797,6 +831,9 @@ export function BatchDetailPage() {
             rowItem.amountSecondary = amount > 0 ? money(amount) : undefined
           } else if (buyStage && lineLabel.toLowerCase().includes('sorting') && sortingPricePerKg > 0) {
             rowItem.amountPrimary = `${money(sortingPricePerKg)}/kg`
+            rowItem.amountSecondary = amount > 0 ? money(amount) : undefined
+          } else if (buyStage && lineLabel.toLowerCase().includes('supervisor') && supervisorPricePerKg > 0) {
+            rowItem.amountPrimary = `${money(supervisorPricePerKg)}/kg`
             rowItem.amountSecondary = amount > 0 ? money(amount) : undefined
           }
           expenseRowsRaw.push({
@@ -1308,6 +1345,45 @@ export function BatchDetailPage() {
                 <li className="flex items-center justify-between gap-3 bg-zinc-50 px-3 py-2.5 sm:px-4 sm:py-3">
                   <span className="text-sm font-semibold">Total</span>
                   <span className="text-sm font-semibold tabular-nums">{kg(usableKg)}</span>
+                </li>
+              </ul>
+            </Card>
+          )}
+
+          {Array.isArray(receipt?.priceLines) && receipt.priceLines.length > 0 && (
+            <Card className="!overflow-hidden !p-0">
+              <div className="flex items-center justify-between border-b border-[var(--line)] px-3 py-2.5 sm:px-4 sm:py-3">
+                <div>
+                  <h2 className="text-sm font-semibold sm:text-base">Buying price lines</h2>
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    Gross {kg(Number(receipt.grossWeight || 0))} · Waste excluded {kg(Number(receipt.wasteWeight || 0))} · Payable {kg(Number(receipt.netWeight || 0))}
+                  </p>
+                </div>
+              </div>
+              <ul className="divide-y divide-[var(--line)]">
+                {receipt.priceLines.map((pl, idx) => (
+                  <li
+                    key={pl.id || idx}
+                    className="flex items-center justify-between gap-3 px-3 py-2 sm:px-4 sm:py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-[var(--ink)]">
+                        {pl.label || pl.colorCode || `Line ${idx + 1}`}
+                      </p>
+                      <p className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                        {kg(Number(pl.weightKg || 0))} × ₦{Number(pl.pricePerKg || 0).toLocaleString()}/kg
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums">
+                      ₦{Number(pl.lineTotal || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    </p>
+                  </li>
+                ))}
+                <li className="flex items-center justify-between gap-3 bg-zinc-50 px-3 py-2 sm:px-4 sm:py-2.5">
+                  <span className="text-sm font-semibold">Total material purchase</span>
+                  <span className="text-sm font-semibold tabular-nums">
+                    ₦{Number(receipt.purchaseCost || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                  </span>
                 </li>
               </ul>
             </Card>

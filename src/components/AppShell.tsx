@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Boxes,
+  Building2,
+  ArrowLeftRight,
   Calculator,
   LayoutDashboard,
   LogOut,
@@ -41,6 +43,7 @@ import {
   GitBranch,
   BarChart2,
 } from 'lucide-react'
+import { queryClient } from '@/lib/queryClient'
 import { useAuthStore } from '@/stores/auth-store'
 import {
   enableNotifications,
@@ -73,12 +76,38 @@ export function canAccessNavItem(
 ): boolean {
   if (!user) return false
   // Overview and personal Payment Requisition are accessible to all logged-in factory roles
-  if (item.to === '/' || item.to === '/requisitions') return true
+  if (item.to === '/') return true
+  if (item.to === '/requisitions') {
+    return user.organization?.enablePaymentVouchers !== false
+  }
+  if (item.menuKey === 'processing_money' && user.organization?.enableWallet === false) {
+    return false
+  }
+  if (item.menuKey === 'payment_vouchers' && user.organization?.enablePaymentVouchers === false) {
+    return false
+  }
+  if (item.menuKey === 'second_grade' && user.organization?.enableSecondGrade === false) {
+    return false
+  }
+  const fType = user.organization?.factoryType
+  if (fType === 'PRODUCTION') {
+    if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling'].includes(item.menuKey || '')) {
+      return false
+    }
+  } else if (fType === 'RECYCLING') {
+    if (['production_store', 'production', 'damaged'].includes(item.menuKey || '')) {
+      return false
+    }
+  } else if (fType === 'WASH_ONLY') {
+    if (['recrushing', 'recycling', 'production_store', 'production', 'damaged'].includes(item.menuKey || '')) {
+      return false
+    }
+  }
   if (
     item.menuKey &&
     user.factoryMenuAccess &&
     user.factoryMenuAccess.length > 0 &&
-    !userHasMenuKey(user.factoryMenuAccess, item.menuKey)
+    !user.factoryMenuAccess.includes(item.menuKey)
   ) {
     return false
   }
@@ -216,9 +245,11 @@ const processingNav = navItemsFor('processing')
 const recyclingNav = navItemsFor('processingMore')
 const productionNav = navItemsFor('production')
 const operationsAll = navItemsFor('operations')
-const productionOpsNav = operationsAll.filter((item) => item.menuKey === 'batches' || item.menuKey === 'security')
+const productionOpsNav = operationsAll.filter((item) =>
+  ['batches', 'security', 'distributors'].includes(item.menuKey || ''),
+)
 const salesStockNav = operationsAll.filter((item) =>
-  ['inventory', 'pricing', 'sales', 'distributors'].includes(item.menuKey || ''),
+  ['inventory', 'pricing', 'sales'].includes(item.menuKey || ''),
 )
 const financeAll = navItemsFor('finance')
 const financeOnlyNav: NavItem[] = [
@@ -433,9 +464,13 @@ const intelligenceItemsWithReport: NavItem[] = [
             alt={user?.organization?.name || 'Factory'}
             className="rounded-full bg-white ring-1 ring-white/20"
           />
-          <div>
-            <p className="text-sm font-semibold tracking-tight">{user?.organization?.name || 'Factory'}</p>
-            <p className="text-xs text-zinc-400">Factory Manager</p>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold tracking-tight">{user?.organization?.name || 'Factory'}</p>
+            <p className="truncate text-xs text-zinc-400">
+              {user?.organization?.parentId
+                ? (user.accessibleFactories?.find((f) => f.id === user.organization?.parentId)?.name || 'Factory Manager')
+                : 'Factory Manager'}
+            </p>
           </div>
         </div>
       </div>
@@ -467,19 +502,73 @@ const intelligenceItemsWithReport: NavItem[] = [
           />
         ) : (
           <div className="space-y-4">
-            <NavList items={overviewItems} user={user} onNavigate={() => setMobileOpen(false)} />
+            <NavList
+              items={
+                user?.isGroupAdmin ||
+                Boolean(user?.organization?.parentId) ||
+                (user?.accessibleFactories?.length || 0) > 1
+                  ? [
+                      ...(user?.isGroupAdmin || (user?.accessibleFactories?.length || 0) > 1
+                        ? [{ to: '/group', label: 'Group overview', icon: Building2 }]
+                        : []),
+                      { to: '/inter-company', label: 'Factory orders', icon: ArrowLeftRight },
+                      { to: '/tolling', label: 'Tolling jobs', icon: Recycle },
+                      ...overviewItems,
+                    ]
+                  : overviewItems
+              }
+              user={user}
+              onNavigate={() => setMobileOpen(false)}
+            />
 
-            <div>
-              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                Production flow
-              </p>
-              <div className="space-y-1">
-                <NavList items={processingNav} user={user} onNavigate={() => setMobileOpen(false)} />
-                <NavList items={recyclingNav} user={user} onNavigate={() => setMobileOpen(false)} />
-                <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
-                <NavList items={productionOpsNav} user={user} onNavigate={() => setMobileOpen(false)} />
-              </div>
-            </div>
+            {(() => {
+              const recycleFlowItems: NavItem[] = [
+                ...processingNav,
+                ...recyclingNav,
+                ...(user?.organization?.factoryType === 'RECYCLING'
+                  ? [{ to: '/sales/new?tab=recycled', label: 'Pellet / raw sales', icon: Truck }]
+                  : []),
+              ]
+              const showRecycleFlow = recycleFlowItems.some((i) => canAccessNavItem(user, i))
+              const showProdFlow = productionNav.some((i) => canAccessNavItem(user, i))
+              const showOps = productionOpsNav.some((i) => canAccessNavItem(user, i))
+              return (
+                <>
+                  {showRecycleFlow && (
+                    <div>
+                      <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                        Recycling flow
+                      </p>
+                      <div className="space-y-1">
+                        <NavList items={recycleFlowItems} user={user} onNavigate={() => setMobileOpen(false)} />
+                      </div>
+                    </div>
+                  )}
+
+                  {showProdFlow && (
+                    <div>
+                      <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                        Production flow
+                      </p>
+                      <div className="space-y-1">
+                        <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                      </div>
+                    </div>
+                  )}
+
+                  {showOps && (
+                    <div>
+                      <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                        Operations
+                      </p>
+                      <div className="space-y-1">
+                        <NavList items={productionOpsNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )
+            })()}
 
             {salesStockNav.some((i) => canAccessNavItem(user, i)) && (
               <div>
@@ -541,7 +630,7 @@ const intelligenceItemsWithReport: NavItem[] = [
           type="button"
           className="dgn-btn dgn-btn-ghost w-full justify-start text-zinc-300 hover:bg-white/5 hover:text-white"
           onClick={() => {
-            const loginPath = factoryLoginPath(user?.organization?.slug)
+            const loginPath = factoryLoginPath(user?.organization?.loginSlug || user?.organization?.slug)
             logout()
             navigate(loginPath)
           }}
@@ -593,6 +682,32 @@ const intelligenceItemsWithReport: NavItem[] = [
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {(user?.accessibleFactories?.length || 0) > 1 && (
+                <select
+                  aria-label="Switch factory"
+                  className="h-8 max-w-[180px] rounded-full border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 shadow-xs focus:border-slate-400 focus:outline-none"
+                  value={String(user?.organization?.id || '')}
+                  onChange={async (e) => {
+                    const nextId = Number(e.target.value)
+                    if (!nextId) return
+                    const chosen = user?.accessibleFactories?.find((f) => f.id === nextId)
+                    localStorage.setItem('dgn_active_org_id', String(nextId))
+                    try {
+                      await useAuthStore.getState().refreshSession()
+                    } catch {
+                      // continue to target route
+                    }
+                    await queryClient.invalidateQueries()
+                    navigate(chosen?.factoryType === 'GROUP' ? '/group' : '/')
+                  }}
+                >
+                  {(user?.accessibleFactories || []).map((f) => (
+                    <option key={f.id} value={String(f.id)}>
+                      {f.factoryType === 'GROUP' ? `★ ${f.name} (Group)` : f.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {notificationsSupported() && notifPermission === 'default' && (
                 <button
                   type="button"

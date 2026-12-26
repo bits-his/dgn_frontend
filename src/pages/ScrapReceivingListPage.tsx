@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Eye, Pencil, Trash2, Layers } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
@@ -31,6 +31,7 @@ type ScrapReceiptRow = {
   scaleCost?: number | string
   netBagCost?: number | string
   sortingCost?: number | string
+  supervisorCost?: number | string
   otherCost?: number | string
   totalInboundCost?: number | string
   editable?: boolean
@@ -62,6 +63,7 @@ function receiptCost(row: ScrapReceiptRow) {
         Number(row.scaleCost || 0) +
         Number(row.netBagCost || 0) +
         Number(row.sortingCost || 0) +
+        Number(row.supervisorCost || 0) +
         Number(row.otherCost || 0),
   )
 }
@@ -103,7 +105,10 @@ export function ScrapReceivingListPage() {
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const isAdmin = user?.roleCode === 'ADMIN'
+  const bulkEnabled = Boolean(user?.organization?.enableBulkProcessing)
   const [deleteError, setDeleteError] = useState('')
+  const [mergeError, setMergeError] = useState('')
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
   const receiptsQuery = useQuery({
     queryKey: ['scrap-receipts'],
     queryFn: async () => {
@@ -113,6 +118,40 @@ export function ScrapReceivingListPage() {
   })
 
   const rows = receiptsQuery.data || []
+
+  const isMergeable = (r: ScrapReceiptRow) =>
+    r.inboundForm === 'RAW' &&
+    String(r.batch?.batchType || '').toUpperCase() === 'SCRAP' &&
+    Number(r.batch?.qtyRemaining || 0) > 0.001
+
+  const selectedRows = useMemo(
+    () => rows.filter((r) => selectedIds.includes(r.id) && isMergeable(r)),
+    [rows, selectedIds],
+  )
+  const selectedKg = useMemo(
+    () => +selectedRows.reduce((s, r) => s + Number(r.batch?.qtyRemaining || 0), 0).toFixed(3),
+    [selectedRows],
+  )
+
+  const mergeMutation = useMutation({
+    mutationFn: async (receiptIds: number[]) => {
+      const { data } = await api.post('/receiving/scrap/merge-to-crushing', { receiptIds })
+      return data.data as { batchNumber: string; totalWeight: number; mergedCount: number }
+    },
+    onSuccess: async (res) => {
+      setMergeError('')
+      setSelectedIds([])
+      await qc.invalidateQueries()
+      navigate(`/process/crushing/new?batch=${encodeURIComponent(res.batchNumber)}`)
+    },
+    onError: (err: any) => {
+      setMergeError(err.response?.data?.err || err.message || 'Could not merge scrap buys.')
+    },
+  })
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
@@ -136,6 +175,28 @@ export function ScrapReceivingListPage() {
 
   const columns: ColumnDef<ScrapReceiptRow>[] = useMemo(
     () => [
+      ...(bulkEnabled
+        ? [
+            {
+              id: 'select',
+              header: () => <span className="sr-only">Select</span>,
+              cell: ({ row }: { row: { original: ScrapReceiptRow } }) => {
+                const r = row.original
+                const ok = isMergeable(r)
+                return (
+                  <input
+                    type="checkbox"
+                    disabled={!ok}
+                    checked={selectedIds.includes(r.id)}
+                    onChange={() => toggleSelect(r.id)}
+                    title={ok ? 'Select to merge for crushing' : 'Only raw scrap buys with remaining kg can be merged'}
+                    className="size-4 accent-zinc-900 disabled:opacity-30"
+                  />
+                )
+              },
+            } as ColumnDef<ScrapReceiptRow>,
+          ]
+        : []),
       {
         id: 'receivedAt',
         header: 'Date Received',
@@ -314,7 +375,7 @@ export function ScrapReceivingListPage() {
         },
       },
     ],
-    [navigate, deleteMutation.isPending, isAdmin],
+    [navigate, deleteMutation.isPending, isAdmin, bulkEnabled, selectedIds],
   )
 
   return (
@@ -341,6 +402,45 @@ export function ScrapReceivingListPage() {
           <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             {deleteError}
           </p>
+        ) : null}
+
+        {mergeError ? (
+          <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {mergeError}
+          </p>
+        ) : null}
+
+        {bulkEnabled && selectedRows.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5">
+            <div className="text-xs text-zinc-700">
+              <strong className="text-zinc-900">{selectedRows.length}</strong> lot(s) selected ·{' '}
+              <span className="font-mono font-semibold text-emerald-700">
+                {selectedKg.toLocaleString()} kg
+              </span>{' '}
+              ready to merge into one crushing batch
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setSelectedIds([])}
+              >
+                Clear
+              </Button>
+              <Button
+                size="sm"
+                className="h-8 text-xs font-semibold"
+                disabled={selectedRows.length < 2 || mergeMutation.isPending}
+                onClick={() => mergeMutation.mutate(selectedRows.map((r) => r.id))}
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {mergeMutation.isPending ? 'Merging…' : 'Merge & send to Crushing'}
+                </span>
+              </Button>
+            </div>
+          </div>
         ) : null}
 
         {/* Table */}

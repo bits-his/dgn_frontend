@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { FACTORY_TYPE_DEFAULT_MENU_ACCESS } from '@/lib/menuAccess'
 import { MenuGrantPicker } from './MenuGrantPicker'
 import { BillingPill, StatusPill } from './status'
 import { mediaUrl } from '@/lib/maintenanceForm'
@@ -15,6 +16,7 @@ import { factoryHostLabel } from '@/lib/tenantHost'
 
 export function PlatformFactoryDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const factoryQuery = useQuery({
     queryKey: ['platform-factory', id],
@@ -34,6 +36,7 @@ export function PlatformFactoryDetailPage() {
   const factory = factoryQuery.data
   const [form, setForm] = useState({
     name: '',
+    slug: '',
     legalName: '',
     email: '',
     phone: '',
@@ -41,20 +44,86 @@ export function PlatformFactoryDetailPage() {
     city: '',
     country: '',
   })
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetPw, setResetPw] = useState('')
+  const [resetSendEmail, setResetSendEmail] = useState(true)
+  const [deleteSlug, setDeleteSlug] = useState('')
   const [menuAccess, setMenuAccess] = useState<string[]>([])
   const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
   const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
   const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
   const [enableWorkTargets, setEnableWorkTargets] = useState(false)
   const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
+  const [factoryType, setFactoryType] = useState('FULL')
+  const [parentId, setParentId] = useState('')
+  const [enableWallet, setEnableWallet] = useState(true)
+  const [enablePaymentVouchers, setEnablePaymentVouchers] = useState(true)
+  const [scrapBuyMode, setScrapBuyMode] = useState('STANDARD')
+  const [requireScrapGpsPhoto, setRequireScrapGpsPhoto] = useState(true)
+  const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
+  const [enableSieving, setEnableSieving] = useState(false)
+  const [enableSecondGrade, setEnableSecondGrade] = useState(true)
+  const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
+  const [showAddSub, setShowAddSub] = useState(false)
+  const [subForm, setSubForm] = useState({
+    name: '',
+    factoryType: 'RECYCLING',
+    scrapBuyMode: 'MULTI_PRICE_EXCLUDE_WASTE',
+    enableWallet: false,
+    enablePaymentVouchers: false,
+    requireScrapGpsPhoto: false,
+    enableBulkProcessing: true,
+    enableSieving: true,
+    enableSecondGrade: false,
+    skipRecycleTransfer: false,
+    allowRawMaterialSale: true,
+  })
   const [logo, setLogo] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+
+  const allFactories = useQuery({
+    queryKey: ['platform-factories'],
+    queryFn: async () => {
+      const { data } = await api.get('/platform/organizations')
+      return data.data as FactoryRow[]
+    },
+  })
+  const groupOptions = (allFactories.data || []).filter((f) => f.factoryType === 'GROUP' && f.id !== Number(id))
+  const childFactories = (allFactories.data || []).filter((f) => f.parentId === Number(id))
+
+  const addSubFactory = useMutation({
+    mutationFn: async () => {
+      await api.post(`/platform/organizations/${id}/sub-factories`, subForm)
+    },
+    onSuccess: async () => {
+      setShowAddSub(false)
+      setSubForm({
+        name: '',
+        factoryType: 'RECYCLING',
+        scrapBuyMode: 'MULTI_PRICE_EXCLUDE_WASTE',
+        enableWallet: false,
+        enablePaymentVouchers: false,
+        requireScrapGpsPhoto: false,
+        enableBulkProcessing: true,
+        enableSieving: true,
+        enableSecondGrade: false,
+        skipRecycleTransfer: false,
+        allowRawMaterialSale: true,
+      })
+      setMessage('Sub-factory created.')
+      await refresh()
+    },
+    onError: (err: unknown) => {
+      setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not create sub-factory.')
+    },
+  })
 
   useEffect(() => {
     if (!factory) return
     setForm({
       name: factory.name || '',
+      slug: factory.slug || '',
       legalName: factory.legalName || '',
       email: factory.email || '',
       phone: factory.phone || '',
@@ -68,6 +137,16 @@ export function PlatformFactoryDetailPage() {
     setAllowRawMaterialSale(Boolean(factory.allowRawMaterialSale))
     setEnableWorkTargets(Boolean(factory.enableWorkTargets))
     setApprovalMode(factory.approvalMode || 'ADMIN_OR_MANAGER')
+    setFactoryType(factory.factoryType || 'FULL')
+    setParentId(factory.parentId ? String(factory.parentId) : '')
+    setEnableWallet(factory.enableWallet !== false)
+    setEnablePaymentVouchers(factory.enablePaymentVouchers !== false)
+    setScrapBuyMode(factory.scrapBuyMode || 'STANDARD')
+    setRequireScrapGpsPhoto(factory.requireScrapGpsPhoto !== false)
+    setEnableBulkProcessing(Boolean(factory.enableBulkProcessing))
+    setEnableSieving(Boolean(factory.enableSieving))
+    setEnableSecondGrade(factory.enableSecondGrade !== false)
+    setSkipRecycleTransfer(Boolean(factory.skipRecycleTransfer))
     setLogo('')
   }, [factory])
 
@@ -87,6 +166,16 @@ export function PlatformFactoryDetailPage() {
         allowRawMaterialSale,
         enableWorkTargets,
         approvalMode,
+        factoryType,
+        parentId: factoryType !== 'GROUP' && parentId ? Number(parentId) : null,
+        enableWallet,
+        enablePaymentVouchers,
+        scrapBuyMode,
+        requireScrapGpsPhoto,
+        enableBulkProcessing,
+        enableSieving,
+        enableSecondGrade,
+        skipRecycleTransfer,
         logo: logo || undefined,
       })
     },
@@ -106,20 +195,93 @@ export function PlatformFactoryDetailPage() {
     onSuccess: refresh,
   })
 
+  const setChildStatus = useMutation({
+    mutationFn: async ({ childId, isActive }: { childId: number; isActive: boolean }) => {
+      await api.patch(`/platform/organizations/${childId}/status`, { isActive })
+    },
+    onSuccess: refresh,
+  })
+
+  const syncChildren = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post(`/platform/organizations/${id}/sync-children`)
+      return data.data as { updatedCount: number }
+    },
+    onSuccess: async (res) => {
+      setError('')
+      setMessage(`Synced settings to ${res.updatedCount} sub-factor${res.updatedCount === 1 ? 'y' : 'ies'}.`)
+      await refresh()
+    },
+    onError: (err: unknown) => {
+      setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not sync settings.')
+    },
+  })
+
+  const resetAdminPw = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post(`/platform/organizations/${id}/reset-admin-password`, {
+        password: resetPw,
+        sendEmail: resetSendEmail,
+        mustChangePassword: true,
+      })
+      return data.data as { email: string; inviteEmailSent: boolean }
+    },
+    onSuccess: (res) => {
+      setResetOpen(false)
+      setError('')
+      setMessage(`Password reset for ${res.email}${res.inviteEmailSent ? ' (email sent).' : '.'}`)
+    },
+    onError: (err: unknown) => {
+      setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not reset password.')
+    },
+  })
+
+  const deleteOrg = useMutation({
+    mutationFn: async () => {
+      await api.delete(`/platform/organizations/${id}`, { data: { confirmSlug: deleteSlug } })
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['platform-factories'] })
+      await qc.invalidateQueries({ queryKey: ['platform-overview'] })
+      navigate('/platform/factories')
+    },
+    onError: (err: unknown) => {
+      setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not delete factory.')
+    },
+  })
+
   const selectedPlan = (plans.data || []).find((plan) => plan.id === factory?.plan?.id)
+  const isSubFactory = Boolean(factory?.parentId)
+
+  const planAllowed = selectedPlan?.menuAccess || factory?.plan?.menuAccess || []
+  const allowedMenuKeys = planAllowed.filter((key) => {
+    if (!enableWallet && key === 'processing_money') return false
+    if (!enablePaymentVouchers && key === 'payment_vouchers') return false
+    if (!enableSecondGrade && key === 'second_grade') return false
+    if (factoryType === 'PRODUCTION') {
+      if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling'].includes(key)) return false
+    } else if (factoryType === 'RECYCLING') {
+      if (['production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing', 'distributors'].includes(key)) return false
+    } else if (factoryType === 'WASH_ONLY') {
+      if (['recrushing', 'recycling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing', 'distributors'].includes(key)) return false
+    }
+    return true
+  })
 
   return (
     <PageLayout
       back
-      backTo="/platform/factories"
-      backLabel="Factories"
+      backTo={isSubFactory && factory?.parentId ? `/platform/factories/${factory.parentId}` : '/platform/factories'}
+      backLabel={isSubFactory && factory?.parent?.name ? factory.parent.name : 'Factories'}
       title={factory?.name || 'Factory'}
       actions={
         factory ? (
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <Link to={`/platform/billing/subscriptions/${factory.id}`}>Subscription</Link>
-            </Button>
+            {!isSubFactory ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/platform/billing/subscriptions/${factory.id}`}>Subscription</Link>
+              </Button>
+            ) : null}
             {factory.slug !== 'dgn' ? (
               <Button variant="outline" size="sm" disabled={setStatus.isPending} onClick={() => setStatus.mutate(!factory.isActive)}>
                 {factory.isActive ? 'Suspend' : 'Reactivate'}
@@ -135,32 +297,26 @@ export function PlatformFactoryDetailPage() {
         <p className="py-6 text-sm text-red-600">Could not load this factory.</p>
       ) : (
         <div className="space-y-4">
-          <div className={`rounded-lg border px-3 py-3 ${
-            factory.billing?.label === 'Complimentary'
-              ? 'border-sky-100 bg-sky-50/60'
-              : factory.isActive
-                ? 'border-teal-100 bg-teal-50/50'
-                : 'border-rose-100 bg-rose-50/60'
-          }`}>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <StatusPill active={factory.isActive} />
-            <BillingPill factory={factory} />
-            <span className="text-sm font-semibold text-zinc-900">{factory.plan?.name || 'No plan'}</span>
-          </div>
-          <p className="mt-2 text-sm text-slate-700">
-            {money(factory.billing?.amount || 0, factory.currency || 'NGN')}
-            <span className="mx-2 text-slate-300">·</span>
-            {periodLine(factory)}
-            <span className="mx-2 text-slate-300">·</span>
-            <span className="whitespace-nowrap">{factory.counts?.users ?? 0} {(factory.counts?.users ?? 0) === 1 ? 'user' : 'users'}</span>
-            <span className="mx-2 text-slate-300">·</span>
-            {factory.admin?.email || 'No admin'}
-            <span className="mx-2 text-slate-300">·</span>
-            {factoryHostLabel(factory.slug)}
-          </p>
+            <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+              {factoryType.replace('_', ' ')}
+            </span>
+            {isSubFactory && factory.parent ? (
+              <span>
+                Part of{' '}
+                <Link to={`/platform/factories/${factory.parent.id}`} className="font-semibold text-slate-900 underline">
+                  {factory.parent.name}
+                </Link>
+              </span>
+            ) : null}
+            <span className="text-slate-300">·</span>
+            <span>{factory.counts?.users ?? 0} {(factory.counts?.users ?? 0) === 1 ? 'user' : 'users'}</span>
+            <span className="text-slate-300">·</span>
+            <span>{factoryHostLabel(factory.parent ? factory.parent.slug : factory.slug)}</span>
           </div>
 
-          <section className="space-y-2">
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <h2 className="text-sm font-semibold">Factory details</h2>
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-[var(--line)] bg-white">
@@ -190,17 +346,250 @@ export function PlatformFactoryDetailPage() {
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Name" value={form.name} onChange={(name) => setForm((s) => ({ ...s, name }))} />
+              <Field label="Slug" value={form.slug} onChange={(slug) => setForm((s) => ({ ...s, slug: slug.toLowerCase().replace(/[^a-z0-9-]+/g, '-') }))} />
               <Field label="Legal name" value={form.legalName} onChange={(legalName) => setForm((s) => ({ ...s, legalName }))} />
               <Field label="Email" value={form.email} onChange={(email) => setForm((s) => ({ ...s, email }))} />
               <Field label="Phone" value={form.phone} onChange={(phone) => setForm((s) => ({ ...s, phone }))} />
               <Field label="Address" value={form.address} onChange={(address) => setForm((s) => ({ ...s, address }))} />
               <Field label="City" value={form.city} onChange={(city) => setForm((s) => ({ ...s, city }))} />
               <Field label="Country" value={form.country} onChange={(country) => setForm((s) => ({ ...s, country }))} />
-              <div>
-                <p className="text-xs font-medium">Admin</p>
-                <p className="mt-2 text-sm">{factory.admin?.name || '—'}</p>
-                <p className="text-xs text-zinc-500">{factory.admin?.email || 'No admin'}</p>
+              {!isSubFactory && (
+                <div className="sm:col-span-2 lg:col-span-4 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-medium text-slate-500">Factory admin</p>
+                    <p className="text-xs font-semibold text-slate-900">
+                      {factory.admin?.name || '—'} · <span className="font-normal text-slate-600">{factory.admin?.email || 'No admin'}</span>
+                    </p>
+                  </div>
+                  {factory.admin && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+                        let pw = ''
+                        for (let i = 0; i < 10; i++) pw += chars[Math.floor(Math.random() * chars.length)]
+                        setResetPw(`${pw}1`)
+                        setResetOpen((v) => !v)
+                      }}
+                    >
+                      Reset admin password
+                    </Button>
+                  )}
+                </div>
+              )}
+              {resetOpen && (
+                <div className="sm:col-span-2 lg:col-span-4 rounded-lg border border-amber-200 bg-amber-50/70 p-3 flex flex-wrap items-end gap-2">
+                  <label className="flex-1 min-w-[200px] space-y-1">
+                    <Label className="text-xs">New temporary password</Label>
+                    <Input className="h-8 bg-white font-mono text-xs" value={resetPw} onChange={(e) => setResetPw(e.target.value)} />
+                  </label>
+                  <label className="flex items-center gap-1.5 text-xs pb-1.5 cursor-pointer">
+                    <input type="checkbox" checked={resetSendEmail} onChange={(e) => setResetSendEmail(e.target.checked)} className="size-3.5 accent-slate-900" />
+                    Email invite
+                  </label>
+                  <Button size="sm" disabled={resetAdminPw.isPending || !resetPw} onClick={() => resetAdminPw.mutate()}>
+                    {resetAdminPw.isPending ? 'Saving…' : 'Save & reset'}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setResetOpen(false)}>Cancel</Button>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {factory.factoryType === 'GROUP' && (
+            <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">Sub-factories ({childFactories.length})</h2>
+                  <p className="text-xs text-zinc-500">
+                    All sub-factories share this company’s login slug (<strong>/login/{factory.slug}</strong>) and billing.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {childFactories.length > 0 && (
+                    <Button size="sm" variant="outline" disabled={syncChildren.isPending} onClick={() => syncChildren.mutate()}>
+                      {syncChildren.isPending ? 'Syncing…' : 'Sync settings to all'}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => setShowAddSub((v) => !v)}>
+                    {showAddSub ? 'Close' : '+ Add sub-factory'}
+                  </Button>
+                </div>
               </div>
+              {showAddSub && (
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1">
+                      <Label className="text-xs font-medium">Sub-factory name</Label>
+                      <Input
+                        placeholder="e.g. Revoplast Recycle"
+                        value={subForm.name}
+                        onChange={(e) => setSubForm((s) => ({ ...s, name: e.target.value }))}
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <Label className="text-xs font-medium">Type</Label>
+                      <Select value={subForm.factoryType} onValueChange={(v) => setSubForm((s) => ({ ...s, factoryType: v }))}>
+                        <SelectTrigger className="h-9 text-xs bg-white"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="RECYCLING">Recycling (scrap → pellets)</SelectItem>
+                          <SelectItem value="WASH_ONLY">Wash / Sieve branch (tolling)</SelectItem>
+                          <SelectItem value="PRODUCTION">Production (pellets → finished goods)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </label>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                    {(
+                      [
+                        ['enableWallet', 'Wallet'],
+                        ['enablePaymentVouchers', 'Payment vouchers (PV)'],
+                        ['requireScrapGpsPhoto', 'Require GPS & photo'],
+                        ['enableBulkProcessing', 'Bulk crushing / washing'],
+                        ['enableSieving', 'Sieving stage'],
+                        ['enableSecondGrade', 'Second grade'],
+                        ['skipRecycleTransfer', 'Washing → Recycling → Store'],
+                        ['allowRawMaterialSale', 'Raw / pellet sales'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label key={key} className="flex items-center gap-2 font-medium text-slate-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(subForm[key])}
+                          onChange={(e) => setSubForm((s) => ({ ...s, [key]: e.target.checked }))}
+                          className="size-3.5 accent-slate-900"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  <Button size="sm" disabled={addSubFactory.isPending || !subForm.name.trim()} onClick={() => addSubFactory.mutate()}>
+                    {addSubFactory.isPending ? 'Creating…' : 'Create sub-factory'}
+                  </Button>
+                </div>
+              )}
+              {childFactories.length === 0 ? (
+                <p className="text-xs text-zinc-500">No sub-factories yet. Click “+ Add sub-factory” to add one.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {childFactories.map((child) => (
+                    <div key={child.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs">
+                      <div>
+                        <p className="font-semibold text-slate-900">{child.name}</p>
+                        <p className="text-[11px] text-slate-500">{child.factoryType} · {child.counts?.users ?? 0} users</p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={setChildStatus.isPending}
+                          onClick={() => setChildStatus.mutate({ childId: child.id, isActive: !child.isActive })}
+                        >
+                          {child.isActive ? 'Suspend' : 'Reactivate'}
+                        </Button>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/platform/factories/${child.id}`}>Configure</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+            <div>
+              <h2 className="text-sm font-semibold">Factory type & workflow modules</h2>
+              <p className="text-xs text-zinc-500">
+                Assign this factory’s role inside a parent group and toggle optional modules.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Factory type</Label>
+                <Select
+                  value={factoryType}
+                  onValueChange={(v) => {
+                    setFactoryType(v)
+                    if (v === 'GROUP') setParentId('')
+                  }}
+                >
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="FULL">Full single factory (scrap → finished goods)</SelectItem>
+                    <SelectItem value="GROUP">Parent company (Group holding)</SelectItem>
+                    <SelectItem value="RECYCLING">Recycling only (scrap → pellets)</SelectItem>
+                    <SelectItem value="WASH_ONLY">Wash / Sieve branch (sends for tolling)</SelectItem>
+                    <SelectItem value="PRODUCTION">Production only (pellets → finished goods)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {factoryType !== 'GROUP' ? (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">Parent company</Label>
+                  <Select value={parentId || 'none'} onValueChange={(v) => setParentId(v === 'none' ? '' : v)}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue placeholder="Standalone (no parent)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Standalone (no parent)</SelectItem>
+                      {groupOptions.map((g) => (
+                        <SelectItem key={g.id} value={String(g.id)}>
+                          {g.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              {factoryType !== 'PRODUCTION' && factoryType !== 'GROUP' ? (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">Scrap buying mode</Label>
+                  <Select value={scrapBuyMode} onValueChange={setScrapBuyMode}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="STANDARD">Standard (single price)</SelectItem>
+                      <SelectItem value="MULTI_PRICE_EXCLUDE_WASTE">Multi-price (exclude waste from pay)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+            </div>
+            <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={enableWallet} onChange={(e) => setEnableWallet(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Enable processing wallet
+              </label>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={enablePaymentVouchers} onChange={(e) => setEnablePaymentVouchers(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Enable payment vouchers (PV)
+              </label>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={requireScrapGpsPhoto} onChange={(e) => setRequireScrapGpsPhoto(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Require GPS & photo on scrap buying
+              </label>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={enableBulkProcessing} onChange={(e) => setEnableBulkProcessing(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Enable bulk crushing / washing
+              </label>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={enableSieving} onChange={(e) => setEnableSieving(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Enable sieving stage
+              </label>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={enableSecondGrade} onChange={(e) => setEnableSecondGrade(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Enable second grade
+              </label>
+              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+                <input type="checkbox" checked={skipRecycleTransfer} onChange={(e) => setSkipRecycleTransfer(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+                Direct Washing → Recycling → Recycle store (skip manual transfer)
+              </label>
             </div>
           </section>
 
@@ -275,13 +664,29 @@ export function PlatformFactoryDetailPage() {
           </section>
 
           <section>
-            <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
-              <h2 className="text-sm font-semibold">Sidebar access</h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold">Sidebar access</h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const defaults = FACTORY_TYPE_DEFAULT_MENU_ACCESS[factoryType] || allowedMenuKeys
+                    setMenuAccess(defaults.filter((k) => allowedMenuKeys.includes(k)))
+                  }}
+                  className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Apply {factoryType.toLowerCase().replace('_', ' ')} defaults
+                </button>
+              </div>
               <p className="text-[11px] text-zinc-500">
-                {menuAccess.length} pages · limited to {selectedPlan?.name || 'the plan'}
+                {menuAccess.filter((k) => allowedMenuKeys.includes(k)).length} pages · synced with enabled modules
               </p>
             </div>
-            <MenuGrantPicker value={menuAccess} allowed={selectedPlan?.menuAccess || factory.plan?.menuAccess} onChange={setMenuAccess} />
+            <MenuGrantPicker
+              value={menuAccess.filter((k) => allowedMenuKeys.includes(k))}
+              allowed={allowedMenuKeys}
+              onChange={setMenuAccess}
+            />
           </section>
 
           {error && <p className="text-xs text-red-600">{error}</p>}
@@ -296,6 +701,64 @@ export function PlatformFactoryDetailPage() {
           >
             {save.isPending ? 'Saving…' : 'Save factory'}
           </Button>
+
+          {!isSubFactory && (
+            <section className={`rounded-xl border p-4 ${
+              factory.billing?.label === 'Complimentary'
+                ? 'border-sky-100 bg-sky-50/50'
+                : factory.isActive
+                  ? 'border-slate-200 bg-slate-50/70'
+                  : 'border-rose-100 bg-rose-50/50'
+            }`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold text-slate-900">Subscription & billing</h2>
+                    <BillingPill factory={factory} />
+                    <span className="text-xs font-medium text-slate-700">{factory.plan?.name || 'No plan'}</span>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    {money(factory.billing?.amount || 0, factory.currency || 'NGN')}
+                    <span className="mx-2 text-slate-300">·</span>
+                    {periodLine(factory)}
+                    {factory.admin?.email ? (
+                      <>
+                        <span className="mx-2 text-slate-300">·</span>
+                        {factory.admin.email}
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={`/platform/billing/subscriptions/${factory.id}`}>Manage subscription</Link>
+                </Button>
+              </div>
+            </section>
+          )}
+          {factory.slug !== 'dgn' && (
+            <section className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/40 p-4">
+              <h2 className="text-sm font-semibold text-rose-900">Danger zone · Delete factory</h2>
+              <p className="text-xs text-rose-800/90">
+                Permanently delete this test factory and its logins. Type <strong>{factory.slug}</strong> to confirm.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  className="h-8 max-w-xs bg-white text-xs"
+                  placeholder={factory.slug}
+                  value={deleteSlug}
+                  onChange={(e) => setDeleteSlug(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={deleteOrg.isPending || deleteSlug.trim().toLowerCase() !== factory.slug.toLowerCase()}
+                  onClick={() => deleteOrg.mutate()}
+                >
+                  {deleteOrg.isPending ? 'Deleting…' : 'Delete factory'}
+                </Button>
+              </div>
+            </section>
+          )}
         </div>
       )}
     </PageLayout>

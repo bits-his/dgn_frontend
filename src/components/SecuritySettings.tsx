@@ -59,7 +59,7 @@ export function SecuritySettings() {
 
   const events = (eventsQuery.data || []).slice(0, 5)
 
-  const hasLength = newPassword.length >= 10
+  const hasLength = newPassword.length >= 8
   const hasLetter = /[A-Za-z]/.test(newPassword)
   const hasNumber = /[0-9]/.test(newPassword)
 
@@ -208,7 +208,7 @@ export function SecuritySettings() {
             <ul className="space-y-1 text-xs text-slate-600">
               <li className={`flex items-center gap-1.5 ${hasLength ? 'text-teal-700' : ''}`}>
                 <CheckCircle2 className={`size-3.5 ${hasLength ? 'text-teal-600' : 'text-slate-300'}`} />
-                At least 10 characters
+                At least 8 characters
               </li>
               <li className={`flex items-center gap-1.5 ${hasLetter ? 'text-teal-700' : ''}`}>
                 <CheckCircle2 className={`size-3.5 ${hasLetter ? 'text-teal-600' : 'text-slate-300'}`} />

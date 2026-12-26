@@ -24,7 +24,7 @@ export function ProcessStageListPage() {
 
   // Drying removed from workflow — wash → recycle store → material store.
   if (stage === 'drying') {
-    return <Navigate to="/production/recycle-store" replace />
+    return <Navigate to="/recycle-store" replace />
   }
 
   const meta = STAGE_META[stage] || STAGE_META.sorting

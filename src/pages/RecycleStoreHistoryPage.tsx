@@ -112,7 +112,7 @@ export function RecycleStoreHistoryPage() {
   const query = useQuery({
     queryKey: ['recycle-store-history', apiParams],
     queryFn: async () => {
-      const { data } = await api.get('/production/recycle-store/history', {
+      const { data } = await api.get('/recycle-store/history', {
         params: apiParams,
       })
       return data as {
@@ -144,7 +144,7 @@ export function RecycleStoreHistoryPage() {
     setReturnError('')
     try {
       await api.post(
-        `/production/recycle-store/history/${returnTarget.id}/return-write-off`,
+        `/recycle-store/history/${returnTarget.id}/return-write-off`,
         {},
       )
       setReturnTarget(null)
@@ -276,7 +276,7 @@ export function RecycleStoreHistoryPage() {
             variant="outline"
             size="sm"
             className="h-8 text-xs font-semibold"
-            onClick={() => navigate('/production/recycle-store')}
+            onClick={() => navigate('/recycle-store')}
           >
             <ArrowLeft className="size-3.5 shrink-0" />
             Store

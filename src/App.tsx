@@ -98,7 +98,7 @@ import { AttendancePage } from '@/pages/AttendancePage'
 import { AttendanceRatesPage } from '@/pages/AttendanceRatesPage'
 import { AttendanceCheckInPage } from '@/pages/AttendanceCheckInPage'
 import { OperatorWorkPage } from '@/pages/OperatorWorkPage'
-import { PayrollPage, PayrollRunPage } from '@/pages/PayrollPage'
+import { PayrollPage, PayrollRunPage, PayrollNewPage } from '@/pages/PayrollPage'
 import { StaffLoansPage } from '@/pages/StaffLoansPage'
 import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
@@ -106,6 +106,9 @@ import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
 import { AlertsPage } from '@/pages/AlertsPage'
 import { ReportPage } from '@/pages/ReportPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
+import { GroupOverviewPage } from '@/pages/GroupOverviewPage'
+import { InterCompanyPage } from '@/pages/InterCompanyPage'
+import { TollingPage } from '@/pages/TollingPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
 
@@ -209,6 +212,9 @@ function App() {
                 <Route path="/billing" element={<FactoryBillingPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
+                <Route path="/group" element={<GroupOverviewPage />} />
+                <Route path="/inter-company" element={<InterCompanyPage />} />
+                <Route path="/tolling" element={<TollingPage />} />
                 <Route path="/announcements" element={<AnnouncementsPage />} />
                 <Route path="/floor" element={<Navigate to="/receiving" replace />} />
                 <Route path="/receiving" element={<ScrapReceivingListPage />} />
@@ -220,10 +226,12 @@ function App() {
                 <Route path="/process/:stage/new" element={<ProcessStagePage />} />
                 <Route path="/production" element={<ProductionPage />} />
                 <Route path="/production/store" element={<ProductionStorePage />} />
-                <Route path="/production/recycle-store" element={<RecycleStorePage />} />
+                <Route path="/recycle-store" element={<RecycleStorePage />} />
+                <Route path="/recycle-store/history" element={<RecycleStoreHistoryPage />} />
+                <Route path="/production/recycle-store" element={<Navigate to="/recycle-store" replace />} />
                 <Route
                   path="/production/recycle-store/history"
-                  element={<RecycleStoreHistoryPage />}
+                  element={<Navigate to="/recycle-store/history" replace />}
                 />
                 <Route path="/production/store/purchase" element={<StoreAdditivePurchasePage />} />
                 <Route path="/production/store/labels" element={<StoreLabelsReprintPage />} />
@@ -284,8 +292,7 @@ function App() {
                 <Route path="/operators" element={<LabourPage directory="operators" />} />
                 <Route path="/labour" element={<Navigate to="/staff" replace />} />
                 <Route path="/payroll" element={<PayrollPage />} />
-                <Route path="/staff-loans" element={<StaffLoansPage />} />
-                <Route path="/targets" element={<WorkTargetsPage />} />
+                <Route path="/payroll/new" element={<PayrollNewPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
                 <Route path="/intelligence" element={<IntelligencePage />} />
                 <Route path="/reports" element={<ReportPage />} />

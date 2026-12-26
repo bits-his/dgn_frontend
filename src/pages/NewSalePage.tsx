@@ -15,6 +15,13 @@ import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { CreditBar } from '@/pages/DistributorsPage'
 import {
   dozenCount,
@@ -197,8 +204,11 @@ export function NewSalePage() {
   const allowRawMaterialSale =
     Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
-  const [saleTab, setSaleTab] = useState<'finished' | 'recycled'>('finished')
   const [searchParams] = useSearchParams()
+  const isRecyclingOnly = user?.organization?.factoryType === 'RECYCLING'
+  const [saleTab, setSaleTab] = useState<'finished' | 'recycled'>(
+    searchParams.get('tab') === 'recycled' || isRecyclingOnly ? 'recycled' : 'finished',
+  )
   const initialCustomerParam = searchParams.get('distributor') || searchParams.get('customer') || ''
 
   const [customerId, setCustomerId] = useState(initialCustomerParam)
@@ -637,7 +647,7 @@ export function NewSalePage() {
       backLabel="Back to sales"
       onBack={() => navigate('/sales')}
     >
-      {allowRawMaterialSale && !isShopIssue ? (
+      {allowRawMaterialSale && !isShopIssue && !isRecyclingOnly ? (
         <div className="mb-4 inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-1">
           <button
             type="button"
@@ -1251,10 +1261,15 @@ export function NewSalePage() {
 
 function RecycledSaleForm() {
   const queryClient = useQueryClient()
-  const [selectedBatch, setSelectedBatch] = useState('')
-  const [qty, setQty] = useState('')
-  const [unitPrice, setUnitPrice] = useState('')
+  const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const [search, setSearch] = useState('')
+  const [inputs, setInputs] = useState<Record<string, { qty: string; price: string }>>({})
+  const [buyerMode, setBuyerMode] = useState<'distributor' | 'factory' | 'walkin'>('distributor')
+  const [selectedDistributor, setSelectedDistributor] = useState('')
+  const [selectedFactoryId, setSelectedFactoryId] = useState('')
   const [buyerName, setBuyerName] = useState('')
+  const [paidNow, setPaidNow] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
@@ -1263,7 +1278,7 @@ function RecycledSaleForm() {
   const lotsQuery = useQuery({
     queryKey: ['recycle-store'],
     queryFn: async () => {
-      const { data } = await api.get('/production/recycle-store')
+      const { data } = await api.get('/recycle-store')
       return (Array.isArray(data?.data) ? data.data : []) as Array<{
         id: number
         batchNumber: string
@@ -1271,58 +1286,203 @@ function RecycledSaleForm() {
         sortColor?: string | null
         availableKg?: number | string | null
         qtyRemaining?: number | string | null
+        costPerKg?: number | string | null
+        colorItems?: Array<{
+          id?: number
+          color: string
+          qtyAvailable?: number | string | null
+          qtyDried?: number | string | null
+          qtyWashed?: number | string | null
+          qtyCrushed?: number | string | null
+        }>
       }>
     },
   })
 
-  const lots = (lotsQuery.data || []).filter(
-    (b) => Number(b.availableKg ?? b.qtyRemaining ?? 0) > 0,
+  const distributorsQuery = useQuery({
+    queryKey: ['distributors'],
+    queryFn: async () => {
+      const { data } = await api.get('/distributors')
+      return (Array.isArray(data?.data) ? data.data : []) as Customer[]
+    },
+  })
+
+  const isInGroup = Boolean(
+    user?.isGroupAdmin ||
+      user?.organization?.parentId ||
+      (user?.accessibleFactories?.length || 0) > 1,
   )
-  const activeLot = lots.find((b) => b.batchNumber === selectedBatch)
-  const avail = activeLot ? Number(activeLot.availableKg ?? activeLot.qtyRemaining ?? 0) : 0
-  const total = (Number(qty) || 0) * (Number(unitPrice) || 0)
+  const sistersQuery = useQuery({
+    queryKey: ['inter-company-sisters'],
+    enabled: isInGroup,
+    queryFn: async () => {
+      const { data } = await api.get('/inter-company/sisters')
+      return (Array.isArray(data?.data) ? data.data : []) as Array<{
+        id: number
+        name: string
+        factoryType?: string
+      }>
+    },
+  })
+
+  const lotRows = useMemo(() => {
+    const out: Array<{
+      key: string
+      batchId: number
+      batchNumber: string
+      batchType: string
+      colorCode: string | null
+      colorLabel: string
+      availableKg: number
+      costPerKg: number | null
+    }> = []
+    for (const b of lotsQuery.data || []) {
+      const batchAvail = Number(b.availableKg ?? b.qtyRemaining ?? 0)
+      if (!(batchAvail > 0.001)) continue
+      const costPerKg =
+        b.costPerKg != null && Number(b.costPerKg) > 0 ? Number(b.costPerKg) : null
+      const items = (b.colorItems || []).filter((c) => {
+        const q = Number(c.qtyAvailable ?? c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0)
+        return c.color && q > 0.001
+      })
+      if (items.length > 0) {
+        for (const c of items) {
+          const q = Number(c.qtyAvailable ?? c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0)
+          out.push({
+            key: `${b.id}-${c.color}`,
+            batchId: b.id,
+            batchNumber: b.batchNumber,
+            batchType: b.batchType,
+            colorCode: c.color,
+            colorLabel: c.color,
+            availableKg: +q.toFixed(3),
+            costPerKg,
+          })
+        }
+      } else {
+        out.push({
+          key: `${b.id}-all`,
+          batchId: b.id,
+          batchNumber: b.batchNumber,
+          batchType: b.batchType,
+          colorCode: b.sortColor || null,
+          colorLabel: b.sortColor || 'Mixed',
+          availableKg: +batchAvail.toFixed(3),
+          costPerKg,
+        })
+      }
+    }
+    const q = search.trim().toLowerCase()
+    if (!q) return out
+    return out.filter(
+      (r) =>
+        r.colorLabel.toLowerCase().includes(q) ||
+        r.batchNumber.toLowerCase().includes(q),
+    )
+  }, [lotsQuery.data, search])
+
+  const distributors = distributorsQuery.data || []
+  const factories = (sistersQuery.data || []).filter((s) => s.id !== user?.organization?.id)
+
+  const activeItems = useMemo(() => {
+    const list: Array<{
+      row: (typeof lotRows)[number]
+      qty: number
+      price: number
+    }> = []
+    for (const row of lotRows) {
+      const inp = inputs[row.key]
+      const q = Number(inp?.qty || 0)
+      if (q > 0) {
+        list.push({ row, qty: q, price: Number(inp?.price || 0) })
+      }
+    }
+    return list
+  }, [lotRows, inputs])
+
+  const totalKg = +activeItems.reduce((s, i) => s + i.qty, 0).toFixed(3)
+  const grossValue = +activeItems.reduce((s, i) => s + i.qty * i.price, 0).toFixed(2)
+  const totalCost = +activeItems.reduce((s, i) => s + i.qty * (i.row.costPerKg || 0), 0).toFixed(2)
+  const estMargin = +(grossValue - totalCost).toFixed(2)
+  const marginPct = grossValue > 0 ? +((estMargin / grossValue) * 100).toFixed(1) : 0
+  const paidAmount = Math.max(0, Number(paidNow || 0))
+  const balanceDue = Math.max(0, +(grossValue - paidAmount).toFixed(2))
+
+  const hasCustomer =
+    buyerMode === 'distributor'
+      ? Boolean(selectedDistributor)
+      : buyerMode === 'factory'
+        ? Boolean(selectedFactoryId)
+        : true
+
+  const resolvedBuyerName =
+    buyerMode === 'distributor'
+      ? distributors.find((d) => String(d.id) === selectedDistributor)?.name || ''
+      : buyerMode === 'factory'
+        ? factories.find((s) => String(s.id) === selectedFactoryId)?.name || ''
+        : buyerName.trim() || 'Cash buyer'
+
+  const setLineField = (key: string, field: 'qty' | 'price', val: string) => {
+    setErr('')
+    setOk('')
+    setInputs((prev) => ({
+      ...prev,
+      [key]: { qty: prev[key]?.qty || '', price: prev[key]?.price || '', [field]: val },
+    }))
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErr('')
     setOk('')
-    if (!activeLot) {
-      setErr('Choose a recycled lot first.')
-      return
-    }
-    const q = Number(qty)
-    if (!(q > 0)) {
-      setErr('Enter how many kg to sell.')
-      return
-    }
-    if (q > avail + 0.001) {
-      setErr(`Only ${avail} kg available on ${activeLot.batchNumber}.`)
-      return
+    if (!hasCustomer) return setErr(`Select a ${buyerMode === 'factory' ? 'factory' : 'customer'} first.`)
+    if (!activeItems.length) return setErr('Enter kg on at least one lot.')
+    for (const item of activeItems) {
+      if (item.qty > item.row.availableKg + 0.001) {
+        return setErr(`Max ${item.row.availableKg} kg available for ${item.row.colorLabel}.`)
+      }
     }
     setSaving(true)
     try {
-      const { data } = await api.post(
-        `/production/recycle-store/${encodeURIComponent(activeLot.batchNumber)}/sell`,
-        {
-          qty: q,
-          unitPrice: Number(unitPrice) || 0,
-          buyerName: buyerName.trim() || 'Cash buyer',
-          colorCode: activeLot.sortColor || undefined,
-          notes: notes.trim() || undefined,
-        },
-      )
-      setOk(data.message || `Sold ${q} kg from ${activeLot.batchNumber}.`)
-      setQty('')
-      setUnitPrice('')
-      setBuyerName('')
+      const creditNote = balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
+      if (buyerMode === 'factory') {
+        await api.post('/inter-company/orders', {
+          buyerOrgId: Number(selectedFactoryId),
+          orderType: 'PELLET_SALE',
+          items: activeItems.map((item) => ({
+            sourceBatchId: item.row.batchId,
+            sourceBatchNumber: item.row.batchNumber,
+            colorCode: item.row.colorCode || undefined,
+            dispatchedKg: item.qty,
+            unitPrice: item.price,
+          })),
+          notes: `${notes.trim()}${creditNote}`.trim() || undefined,
+        })
+        setOk(`Sent 1 invoice (${activeItems.length} item${activeItems.length === 1 ? '' : 's'} · ${totalKg.toLocaleString()} kg) to ${resolvedBuyerName}.`)
+      } else {
+        for (const item of activeItems) {
+          await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, {
+            qty: item.qty,
+            unitPrice: item.price,
+            buyerName: resolvedBuyerName,
+            customerId: buyerMode === 'distributor' ? Number(selectedDistributor) : undefined,
+            colorCode: item.row.colorCode || undefined,
+            paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
+            notes: `${notes.trim()}${creditNote}`.trim() || undefined,
+          })
+        }
+        setOk(`Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`)
+      }
+      setInputs({})
+      setPaidNow('')
       setNotes('')
-      setSelectedBatch('')
       await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
+      await queryClient.invalidateQueries({ queryKey: ['inter-company-orders'] })
       await queryClient.invalidateQueries({ queryKey: ['inventory'] })
     } catch (error: unknown) {
       setErr(
         (error as { response?: { data?: { err?: string } } })?.response?.data?.err ||
-          'Could not record recycled sale.',
+          'Could not record sale.',
       )
     } finally {
       setSaving(false)
@@ -1330,88 +1490,233 @@ function RecycledSaleForm() {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="max-w-xl space-y-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs"
-    >
-      <div>
-        <h2 className="text-sm font-semibold text-zinc-900">Sell recycled stock</h2>
-        <p className="text-xs text-zinc-500">
-          Sell washed, re-crushed, or pelletized stock straight from Recycle Store.
-        </p>
-      </div>
-      <div className="space-y-1">
-        <label className="text-xs font-medium text-zinc-700">Recycled lot</label>
-        <select
-          value={selectedBatch}
-          onChange={(e) => {
-            const next = e.target.value
-            setSelectedBatch(next)
-            const found = lots.find((l) => l.batchNumber === next)
-            if (found) setQty(String(Number(found.availableKg ?? found.qtyRemaining ?? 0)))
-          }}
-          className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
-        >
-          <option value="">Choose a lot…</option>
-          {lots.map((l) => {
-            const kg = Number(l.availableKg ?? l.qtyRemaining ?? 0)
-            return (
-              <option key={l.id} value={l.batchNumber}>
-                {l.batchNumber} · {l.batchType}{l.sortColor ? ` · ${l.sortColor}` : ''} ({kg} kg)
-              </option>
-            )
-          })}
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-700">kg to sell</label>
-          <Input
-            type="number"
-            min="0.01"
-            step="any"
-            value={qty}
-            onChange={(e) => setQty(e.target.value)}
-            className="h-9 text-xs"
-            required
-          />
+    <form onSubmit={handleSubmit} className="grid gap-5 grid-cols-1 lg:grid-cols-12">
+      {/* Left: Available pellets (same card layout as Finished Goods) */}
+      <div className="lg:col-span-7 xl:col-span-8 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 shadow-xs">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Available Pellets</h2>
+            <p className="text-xs text-zinc-500">Enter kg and price per kg on any colour to sell.</p>
+          </div>
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-zinc-400" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search colour…"
+              className="h-8.5 pl-8 text-xs"
+            />
+          </div>
         </div>
+
+        {lotsQuery.isLoading ? (
+          <div className="rounded-xl border border-zinc-200 bg-white p-6 text-xs text-zinc-500">
+            Loading store stock…
+          </div>
+        ) : lotRows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-8 text-center text-xs text-zinc-500">
+            No stock available in Recycle Store.
+          </div>
+        ) : (
+          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
+            {lotRows.map((l) => {
+              const inp = inputs[l.key] || { qty: '', price: '' }
+              const hasQty = Number(inp.qty || 0) > 0
+              return (
+                <div
+                  key={l.key}
+                  className={`rounded-xl border bg-white p-3.5 shadow-xs transition ${
+                    hasQty ? 'border-emerald-500 ring-1 ring-emerald-500/20' : 'border-zinc-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 border border-amber-200/70">
+                      {l.colorLabel}
+                    </span>
+                    <span className="font-mono text-[10px] text-zinc-400">{l.batchNumber}</span>
+                  </div>
+                  <div className="mt-2 flex items-baseline justify-between gap-2">
+                    <p className="text-xs text-zinc-600">
+                      Available: <strong className="font-mono text-zinc-900">{l.availableKg.toLocaleString()} kg</strong>
+                    </p>
+                    <p className="text-xs text-zinc-500 font-mono">
+                      {l.costPerKg != null ? `Cost ₦${l.costPerKg.toLocaleString()}/kg` : ''}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                      KG & PRICE
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLineField(l.key, 'qty', String(l.availableKg))}
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                    >
+                      Max
+                    </button>
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="0"
+                      value={inp.qty}
+                      onChange={(e) => setLineField(l.key, 'qty', e.target.value)}
+                      className="h-9 text-xs font-mono"
+                    />
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="₦ / kg"
+                      value={inp.price}
+                      onChange={(e) => setLineField(l.key, 'price', e.target.value)}
+                      className="h-9 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Right: Customer & Checkout (matches Finished Goods) */}
+      <div className="lg:col-span-5 xl:col-span-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs h-fit space-y-4">
+        <h2 className="text-sm font-semibold text-zinc-900">Customer & Checkout</h2>
+
+        <div className="space-y-2">
+          <div className="grid grid-cols-3 gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+            {(
+              [
+                ['distributor', 'Distributor'],
+                ...(isInGroup && factories.length > 0 ? [['factory', 'Factory']] : []),
+                ['walkin', 'Walk-in'],
+              ] as Array<['distributor' | 'factory' | 'walkin', string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setBuyerMode(key)}
+                className={`rounded-md py-1.5 text-[11px] font-semibold transition ${
+                  buyerMode === key ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {buyerMode === 'distributor' ? (
+            <Select value={selectedDistributor} onValueChange={setSelectedDistributor}>
+              <SelectTrigger className="h-9 text-xs">
+                <SelectValue placeholder="Search and select a customer…" />
+              </SelectTrigger>
+              <SelectContent>
+                {distributors.map((d) => (
+                  <SelectItem key={d.id} value={String(d.id)}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : buyerMode === 'factory' ? (
+            <Select value={selectedFactoryId} onValueChange={setSelectedFactoryId}>
+              <SelectTrigger className="h-9 text-xs">
+                <SelectValue placeholder="Select a factory…" />
+              </SelectTrigger>
+              <SelectContent>
+                {factories.map((s) => (
+                  <SelectItem key={s.id} value={String(s.id)}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              value={buyerName}
+              onChange={(e) => setBuyerName(e.target.value)}
+              placeholder="Buyer name (optional)"
+              className="h-9 text-xs"
+            />
+          )}
+        </div>
+
         <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-700">Price / kg (₦)</label>
+          <label className="text-xs font-medium text-zinc-700">Paid Now (₦)</label>
           <Input
             type="number"
             min="0"
             step="any"
-            value={unitPrice}
-            onChange={(e) => setUnitPrice(e.target.value)}
             placeholder="0"
-            className="h-9 text-xs"
+            value={paidNow}
+            onChange={(e) => setPaidNow(e.target.value)}
+            className="h-9 text-xs font-mono"
+          />
+          <p className="text-[11px] text-zinc-400">Cash / transfer collected today. Leave 0 for credit.</p>
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-zinc-700">Remarks / Notes</label>
+          <Textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Delivery address, driver contact, truck plate…"
+            className="text-xs"
           />
         </div>
+
+        <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 space-y-1.5 text-xs">
+          <div className="flex justify-between text-zinc-600">
+            <span>Gross value ({activeItems.length} item{activeItems.length === 1 ? '' : 's'} · {totalKg.toLocaleString()} kg)</span>
+            <span className="font-mono font-medium text-zinc-900">₦{grossValue.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between font-bold text-zinc-900 text-sm pt-1 border-t border-zinc-200">
+            <span>Net Payable</span>
+            <span className="font-mono">₦{grossValue.toLocaleString()}</span>
+          </div>
+          {grossValue > 0 && totalCost > 0 && (
+            <div className="flex justify-between text-zinc-600">
+              <span>Estimated Margin</span>
+              <span className={`font-mono font-semibold ${estMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                ₦{estMargin.toLocaleString()} ({marginPct}%)
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between text-zinc-600 pt-1 border-t border-zinc-200/70">
+            <span>Cash paid now</span>
+            <span className="font-mono font-semibold text-emerald-700">₦{paidAmount.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between text-zinc-700 font-semibold">
+            <span>Balance Due</span>
+            <span className="font-mono">₦{balanceDue.toLocaleString()}</span>
+          </div>
+        </div>
+
+        {err && <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-700">{err}</p>}
+        {ok && <p className="rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">{ok}</p>}
+
+        <div className="grid grid-cols-3 gap-2">
+          <Button type="button" variant="outline" className="h-9 text-xs" onClick={() => navigate('/sales')}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            className="col-span-2 h-9 text-xs font-semibold"
+            disabled={saving || !activeItems.length || !hasCustomer}
+          >
+            {saving ? 'Saving…' : 'Record sale'}
+          </Button>
+        </div>
+        {!hasCustomer && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Select a {buyerMode === 'factory' ? 'factory' : 'customer'} first.
+          </p>
+        )}
       </div>
-      <div className="space-y-1">
-        <label className="text-xs font-medium text-zinc-700">Buyer name</label>
-        <Input
-          value={buyerName}
-          onChange={(e) => setBuyerName(e.target.value)}
-          placeholder="Cash buyer"
-          className="h-9 text-xs"
-        />
-      </div>
-      <div className="space-y-1">
-        <label className="text-xs font-medium text-zinc-700">Notes (optional)</label>
-        <Input value={notes} onChange={(e) => setNotes(e.target.value)} className="h-9 text-xs" />
-      </div>
-      {total > 0 ? (
-        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-          Total: <strong>₦{total.toLocaleString()}</strong>
-        </p>
-      ) : null}
-      {err ? <p className="text-xs text-red-600">{err}</p> : null}
-      {ok ? <p className="text-xs font-medium text-emerald-700">{ok}</p> : null}
-      <Button type="submit" disabled={saving || !selectedBatch}>
-        {saving ? 'Recording…' : 'Record recycled sale'}
-      </Button>
     </form>
   )
 }

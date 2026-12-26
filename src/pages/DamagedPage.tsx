@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle2, Loader2, Trash2, Warehouse } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, Recycle, Trash2, Warehouse } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { Card, Field, ErrorBanner } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,11 @@ type ColorLine = {
 export function DamagedPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const isInGroup = Boolean(user?.isGroupAdmin || user?.organization?.parentId || (user?.accessibleFactories?.length || 0) > 1)
+  const [mode, setMode] = useState<'recrush' | 'return'>('recrush')
+  const [targetFactoryId, setTargetFactoryId] = useState('')
+  const [pricePerKg, setPricePerKg] = useState('')
   const [colorLines, setColorLines] = useState<ColorLine[]>([])
   const [pickColor, setPickColor] = useState('')
   const [pickKg, setPickKg] = useState('')
@@ -42,6 +48,22 @@ export function DamagedPage() {
       return (data.data || []) as DamagedLot[]
     },
   })
+
+  const sistersQuery = useQuery({
+    queryKey: ['inter-company-sisters'],
+    enabled: isInGroup,
+    queryFn: async () => {
+      const { data } = await api.get('/inter-company/sisters')
+      return (Array.isArray(data?.data) ? data.data : []) as Array<{
+        id: number
+        name: string
+        factoryType?: string
+      }>
+    },
+  })
+  const recyclingFactories = (sistersQuery.data || []).filter(
+    (f) => f.id !== user?.organization?.id && (f.factoryType === 'RECYCLING' || f.factoryType === 'FULL'),
+  )
 
   const rows = query.data || []
   const hasDamaged = rows.length > 0
@@ -88,6 +110,39 @@ export function DamagedPage() {
       setErrors([{ label: 'Colours', message: 'Add at least one colour with kg.' }])
       return
     }
+    if (mode === 'return') {
+      const chosenId = targetFactoryId || (recyclingFactories[0] ? String(recyclingFactories[0].id) : '')
+      if (!chosenId) {
+        setErrors([{ label: 'Factory', message: 'Choose a recycling factory.' }])
+        return
+      }
+      setSaving(true)
+      try {
+        await api.post('/inter-company/orders', {
+          buyerOrgId: Number(chosenId),
+          orderType: 'DAMAGED_RETURN',
+          items: colorLines.map((l) => ({
+            colorCode: l.color,
+            dispatchedKg: l.qtyKg,
+            unitPrice: Number(pricePerKg || 0),
+          })),
+          notes: notes.trim() || undefined,
+        })
+        setSuccess('Sent damaged return to recycling factory.')
+        setColorLines([])
+        setNotes('')
+        setPricePerKg('')
+        await queryClient.invalidateQueries({ queryKey: ['ic-orders'] })
+        await queryClient.invalidateQueries({ queryKey: ['damaged-goods'] })
+        navigate('/inter-company')
+      } catch (err: unknown) {
+        const axiosErr = err as { response?: { data?: { err?: string; message?: string } } }
+        setErrors(formatApiErrors(undefined, axiosErr.response?.data?.err || axiosErr.response?.data?.message || 'Could not send damaged return.'))
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     setSaving(true)
     try {
       const { data } = await api.post('/production/damaged/recrush', {
@@ -129,9 +184,9 @@ export function DamagedPage() {
   return (
     <PageLayout
       title="Damaged"
-      description="Weigh each colour and send kg to the material store as Damaged lots. Enter electric units consumed, labour rate, and other costs when needed."
+      description="Combine damaged plastic by colour to re-crush into Material store or return to a recycling factory."
     >
-      <div className="w-full space-y-4">
+      <div className="w-full space-y-3">
         {success && (
           <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-800">
             <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
@@ -144,25 +199,34 @@ export function DamagedPage() {
           </div>
         )}
 
-        {hasDamaged && (
-          <p className="text-xs text-zinc-500">
-            {rows.length} production damage lot{rows.length === 1 ? '' : 's'} will close automatically when you
-            save.
-          </p>
-        )}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Waiting lots</p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-zinc-900 tabular-nums">{rows.length}</p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Colours entered</p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-zinc-900 tabular-nums">{colorLines.length}</p>
+          </div>
+          <div className="col-span-2 sm:col-span-1 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Total weight</p>
+            <p className="mt-0.5 font-mono text-lg font-bold text-emerald-800 tabular-nums">
+              {totalKg.toLocaleString()} <span className="text-xs font-medium">kg</span>
+            </p>
+          </div>
+        </div>
 
-        <form className="space-y-4" onSubmit={submit}>
+        <form className="space-y-3" onSubmit={submit}>
           <ErrorBanner items={errors} />
 
-          <Card className="!p-4 sm:!p-5">
-            <div>
-              <h2 className="text-base sm:text-lg font-semibold tracking-tight text-zinc-900">
-                Colours · kg
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)] mt-0.5">
-                Add each colour with its weighed kg.
-                {totalKg > 0 ? ` Total ${totalKg.toLocaleString()} kg.` : ''}
-              </p>
+          <Card className="!p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-900">Bulk damaged colours</h2>
+                <p className="text-xs text-zinc-500">
+                  Add every colour you weighed together.{hasDamaged ? ` ${rows.length} waiting lot${rows.length === 1 ? '' : 's'} will close automatically.` : ''}
+                </p>
+              </div>
             </div>
 
             <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-end">
@@ -239,36 +303,84 @@ export function DamagedPage() {
           </Card>
 
           <Card className="!p-2.5 sm:!p-3.5">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-              <Field label="Labour rate / kg (₦) · optional">
-                <input
-                  inputMode="decimal"
-                  className="dgn-input"
-                  value={labourRatePerKg}
-                  onChange={(e) => setLabourRatePerKg(e.target.value)}
-                  placeholder="0 if none"
-                />
-              </Field>
-              <Field label="Electric units · optional">
-                <input
-                  inputMode="decimal"
-                  className="dgn-input"
-                  value={electricUnits}
-                  onChange={(e) => setElectricUnits(e.target.value)}
-                  placeholder="Units consumed"
-                />
-              </Field>
-              <Field label="Other costs (₦) · optional">
-                <input
-                  inputMode="decimal"
-                  className="dgn-input"
-                  value={otherCost}
-                  onChange={(e) => setOtherCost(e.target.value)}
-                  placeholder="0 if none"
-                />
-              </Field>
-            </div>
-            {labourTotal > 0 && (
+            {recyclingFactories.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMode('recrush')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                      mode === 'recrush' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
+                    }`}
+                  >
+                    Re-crush (Material Store)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('return')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                      mode === 'return' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
+                    }`}
+                  >
+                    Sell / return to Recycling
+                  </button>
+                </div>
+                {mode === 'return' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      className="h-9 rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
+                      value={targetFactoryId || String(recyclingFactories[0].id)}
+                      onChange={(e) => setTargetFactoryId(e.target.value)}
+                    >
+                      {recyclingFactories.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      inputMode="decimal"
+                      className="dgn-input h-9 w-28 text-xs"
+                      placeholder="₦ / kg"
+                      value={pricePerKg}
+                      onChange={(e) => setPricePerKg(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            {mode === 'recrush' && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                <Field label="Labour rate / kg (₦) · optional">
+                  <input
+                    inputMode="decimal"
+                    className="dgn-input"
+                    value={labourRatePerKg}
+                    onChange={(e) => setLabourRatePerKg(e.target.value)}
+                    placeholder="0 if none"
+                  />
+                </Field>
+                <Field label="Electric units · optional">
+                  <input
+                    inputMode="decimal"
+                    className="dgn-input"
+                    value={electricUnits}
+                    onChange={(e) => setElectricUnits(e.target.value)}
+                    placeholder="Units consumed"
+                  />
+                </Field>
+                <Field label="Other costs (₦) · optional">
+                  <input
+                    inputMode="decimal"
+                    className="dgn-input"
+                    value={otherCost}
+                    onChange={(e) => setOtherCost(e.target.value)}
+                    placeholder="0 if none"
+                  />
+                </Field>
+              </div>
+            )}
+            {mode === 'recrush' && labourTotal > 0 && (
               <p className="mt-2 text-xs text-zinc-500">
                 Labour total: ₦{labourTotal.toLocaleString()} ({Number(labourRatePerKg).toLocaleString()}/kg ×{' '}
                 {totalKg.toLocaleString()} kg)
@@ -296,7 +408,12 @@ export function DamagedPage() {
               {saving ? (
                 <>
                   <Loader2 className="size-3.5 sm:size-4 animate-spin" />
-                  <span>Moving to Material…</span>
+                  <span>{mode === 'return' ? 'Sending…' : 'Moving to Material…'}</span>
+                </>
+              ) : mode === 'return' ? (
+                <>
+                  <Recycle className="size-3.5 sm:size-4 shrink-0" />
+                  <span>Send to Recycling Factory</span>
                 </>
               ) : (
                 <>

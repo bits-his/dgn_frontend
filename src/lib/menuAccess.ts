@@ -14,42 +14,46 @@ export type MenuPage = MenuAccessItem & {
 }
 
 export const MENU_PAGES: MenuPage[] = [
-  { group: 'Operations', key: 'receiving', label: 'Scrap buying', to: '/receiving', permission: 'receiving.create', nav: 'processing' },
-  { group: 'Operations', key: 'crushing', label: 'Crushing', to: '/process/crushing', permission: 'batch.create', nav: 'processing' },
-  { group: 'Operations', key: 'washing', label: 'Washing', to: '/process/washing', permission: 'batch.create', nav: 'processing' },
-  { group: 'Operations', key: 'second_grade', label: 'Second grade', to: '/process/second-grade', permission: 'batch.view', nav: 'processing' },
-  // Drying removed from workflow — wash → recycle store → material store.
-  // { group: 'Operations', key: 'drying', label: 'Drying', to: '/process/drying', permission: 'batch.create', nav: 'processingMore' },
-  { group: 'Operations', key: 'recycle_store', label: 'Recycle store', to: '/production/recycle-store', permission: 'batch.view', nav: 'processingMore' },
-  { group: 'Operations', key: 'recrushing', label: 'Re-crushing', to: '/process/recrushing', permission: 'batch.create', nav: 'processingMore' },
-  { group: 'Operations', key: 'recycling', label: 'Recycling', to: '/process/recycling', permission: 'batch.create', nav: 'processingMore' },
-  { group: 'Operations', key: 'production_store', label: 'Material store', to: '/production/store', permission: 'batch.view', nav: 'production' },
-  { group: 'Operations', key: 'store_labels', label: 'Store labels', to: '/production/store/labels', permission: 'batch.view', nav: 'production' },
-  { group: 'Operations', key: 'store_purchase', label: 'Buy additives', to: '/production/store/purchase', permission: 'batch.create', nav: 'production' },
-  { group: 'Operations', key: 'production', label: 'Production', to: '/production', permission: 'batch.view', end: true, nav: 'production' },
-  { group: 'Operations', key: 'damaged', label: 'Damaged', to: '/production/damaged', permission: 'batch.view', nav: 'production' },
-  // Quality control is not in use.
-  // { group: 'Operations', key: 'qc', label: 'Quality control', to: '/qc', permission: 'batch.view', nav: 'operations' },
-  { group: 'Operations', key: 'inventory', label: 'Inventory', to: '/inventory', permission: 'inventory.view', nav: 'operations' },
-  { group: 'Operations', key: 'security', label: 'Security Post', to: '/security', permission: 'batch.view', nav: 'operations' },
-  { group: 'Operations', key: 'sales', label: 'Sales & dispatch', to: '/sales', permission: 'sales.view', end: true, nav: 'operations' },
-  { group: 'Operations', key: 'pricing', label: 'Product pricing', to: '/pricing', permission: 'sales.create', nav: 'operations' },
-  { group: 'Operations', key: 'distributors', label: 'Distributors', to: '/distributors', permission: 'sales.view', nav: 'operations' },
+  // Recycling flow
+  { group: 'Recycling flow', key: 'receiving', label: 'Scrap buying', to: '/receiving', permission: 'receiving.create', nav: 'processing' },
+  { group: 'Recycling flow', key: 'crushing', label: 'Crushing', to: '/process/crushing', permission: 'batch.create', nav: 'processing' },
+  { group: 'Recycling flow', key: 'washing', label: 'Washing', to: '/process/washing', permission: 'batch.create', nav: 'processing' },
+  { group: 'Recycling flow', key: 'second_grade', label: 'Second grade', to: '/process/second-grade', permission: 'batch.view', nav: 'processing' },
+  { group: 'Recycling flow', key: 'recrushing', label: 'Re-crushing', to: '/process/recrushing', permission: 'batch.create', nav: 'processingMore' },
+  { group: 'Recycling flow', key: 'recycling', label: 'Recycling', to: '/process/recycling', permission: 'batch.create', nav: 'processingMore' },
+  { group: 'Recycling flow', key: 'recycle_store', label: 'Recycle store', to: '/recycle-store', permission: 'batch.view', nav: 'processingMore' },
+  // Production flow
+  { group: 'Production flow', key: 'production_store', label: 'Material store', to: '/production/store', permission: 'batch.view', end: true, nav: 'production' },
+  { group: 'Production flow', key: 'store_labels', label: 'Store labels', to: '/production/store/labels', permission: 'batch.view', nav: 'production' },
+  { group: 'Production flow', key: 'store_purchase', label: 'Buy additives', to: '/production/store/purchase', permission: 'batch.create', nav: 'production' },
+  { group: 'Production flow', key: 'production', label: 'Production', to: '/production', permission: 'batch.view', end: true, nav: 'production' },
+  { group: 'Production flow', key: 'damaged', label: 'Damaged', to: '/production/damaged', permission: 'batch.view', nav: 'production' },
+  // Operations (shared)
   { group: 'Operations', key: 'batches', label: 'Batches', to: '/batches', permission: 'batch.view', nav: 'operations' },
-  { group: 'Operations', key: 'masters', label: 'Masters', to: '/masters', permission: 'masters.manage', nav: 'operations' },
-  { group: 'Money & people', key: 'processing_money', label: 'Wallet', to: '/wallet', permission: 'float.spend', nav: 'finance' },
-  { group: 'Money & people', key: 'payment_vouchers', label: 'Payment vouchers', to: '/payment-vouchers', permission: 'pv.request', nav: 'finance' },
-  { group: 'Money & people', key: 'bank_accounts', label: 'Bank accounts', to: '/bank-accounts', permission: 'float.give', nav: 'finance' },
-  { group: 'Money & people', key: 'expenses', label: 'Expenses', to: '/expenses', permission: 'expense.view', nav: 'finance' },
-  { group: 'Money & people', key: 'attendance', label: 'Attendance', to: '/attendance', permission: 'labour.view', nav: 'finance' },
-  { group: 'Money & people', key: 'payroll', label: 'Payroll', to: '/payroll', permission: 'labour.view', nav: 'finance' },
-  { group: 'Money & people', key: 'staff', label: 'Staff', to: '/staff', permission: 'labour.view', nav: 'finance' },
-  { group: 'Money & people', key: 'operators', label: 'Operators', to: '/operators', permission: 'labour.view', nav: 'finance' },
+  { group: 'Operations', key: 'security', label: 'Security Post', to: '/security', permission: 'batch.view', nav: 'operations' },
+  { group: 'Operations', key: 'distributors', label: 'Customers', to: '/distributors', permission: 'sales.view', nav: 'operations' },
+  // Sales & stock
+  { group: 'Sales & stock', key: 'inventory', label: 'Inventory', to: '/inventory', permission: 'inventory.view', nav: 'operations' },
+  { group: 'Sales & stock', key: 'sales', label: 'Sales & dispatch', to: '/sales', permission: 'sales.view', end: true, nav: 'operations' },
+  { group: 'Sales & stock', key: 'pricing', label: 'Product pricing', to: '/pricing', permission: 'sales.create', nav: 'operations' },
+  // Finance
+  { group: 'Finance', key: 'processing_money', label: 'Wallet', to: '/wallet', permission: 'float.spend', nav: 'finance' },
+  { group: 'Finance', key: 'payment_vouchers', label: 'Payment vouchers', to: '/payment-vouchers', permission: 'pv.request', nav: 'finance' },
+  { group: 'Finance', key: 'bank_accounts', label: 'Bank accounts', to: '/bank-accounts', permission: 'float.give', nav: 'finance' },
+  { group: 'Finance', key: 'expenses', label: 'Expenses', to: '/expenses', permission: 'expense.view', nav: 'finance' },
+  // People & payroll
+  { group: 'People & payroll', key: 'attendance', label: 'Attendance', to: '/attendance', permission: 'labour.view', nav: 'finance' },
+  { group: 'People & payroll', key: 'payroll', label: 'Payroll', to: '/payroll', permission: 'labour.view', nav: 'finance' },
+  { group: 'People & payroll', key: 'staff', label: 'Staff', to: '/staff', permission: 'labour.view', nav: 'finance' },
+  { group: 'People & payroll', key: 'operators', label: 'Operators', to: '/operators', permission: 'labour.view', nav: 'finance' },
+  // Intelligence
   { group: 'Intelligence', key: 'dashboard', label: 'Command centre', to: '/dashboard', permission: 'dashboard.executive', nav: 'intelligence' },
   { group: 'Intelligence', key: 'machines', label: 'Machines & maintenance', to: '/machines', permission: 'batch.view', nav: 'intelligence' },
   { group: 'Intelligence', key: 'costs', label: 'Intelligence', to: '/intelligence', permission: 'costs.view', end: true, nav: 'intelligence' },
   { group: 'Intelligence', key: 'alerts', label: 'Alerts', to: '/alerts', permission: 'alert.view', nav: 'intelligence' },
+  // System
   { group: 'System', key: 'announcements', label: 'Announcements', to: '/announcements', permission: 'batch.view', nav: 'operations' },
+  { group: 'System', key: 'masters', label: 'Masters', to: '/masters', permission: 'masters.manage', nav: 'operations' },
 ]
 
 export const SIDEBAR_MENU_ACCESS: MenuAccessItem[] = MENU_PAGES.map(({ key, label, group }) => ({
@@ -59,11 +63,17 @@ export const SIDEBAR_MENU_ACCESS: MenuAccessItem[] = MENU_PAGES.map(({ key, labe
 }))
 
 export const DEPARTMENT_OPTIONS = [
-  'Production',
+  'Scrap Buying',
+  'Crushing',
+  'Washing',
+  'Re-crushing',
   'Recycling',
-  'Sales',
+  'Production',
+  'Material Store',
+  'Production Store',
   'Quality Control',
   'Inventory & Store',
+  'Sales',
   'Security',
   'Maintenance',
   'Finance & Accounts',
@@ -86,6 +96,29 @@ export const ROLE_OPTIONS = [
 ] as const
 
 const ALL_KEYS = SIDEBAR_MENU_ACCESS.map((i) => i.key)
+
+export const FACTORY_TYPE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
+  FULL: ALL_KEYS,
+  GROUP: ALL_KEYS,
+  RECYCLING: [
+    'receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling',
+    'batches', 'security', 'distributors', 'processing_money', 'payment_vouchers', 'bank_accounts', 'expenses',
+    'attendance', 'payroll', 'staff', 'operators', 'dashboard', 'machines', 'costs', 'alerts',
+    'announcements', 'masters',
+  ],
+  WASH_ONLY: [
+    'receiving', 'crushing', 'washing', 'recycle_store', 'batches',
+    'expenses', 'attendance', 'payroll', 'staff', 'operators',
+    'machines', 'alerts', 'announcements', 'masters',
+  ],
+  PRODUCTION: [
+    'production_store', 'store_labels', 'store_purchase', 'production', 'damaged',
+    'batches', 'security', 'inventory', 'sales', 'pricing', 'distributors',
+    'processing_money', 'payment_vouchers', 'bank_accounts', 'expenses',
+    'attendance', 'payroll', 'staff', 'operators', 'dashboard', 'machines', 'costs', 'alerts',
+    'announcements', 'masters',
+  ],
+}
 
 export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
   WORKER: [

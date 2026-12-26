@@ -3,19 +3,10 @@ import {
   type ColumnDef,
   flexRender,
   getCoreRowModel,
-  getFacetedRowModel,
-  getFacetedUniqueValues,
-  getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -25,12 +16,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsLeftIcon,
   ChevronsRightIcon,
-  ColumnsIcon,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,15 +48,12 @@ export interface CustomTable1Props<TData = any> {
 export default function CustomTable1<TData = any>({
   data: initialData,
   columns,
-  filter = false,
   selection = false,
   loading = false,
   pagination: showPagination = true,
   card = false,
 }: CustomTable1Props<TData>) {
   const [rowSelection, setRowSelection] = React.useState({});
-  const [columnVisibility, setColumnVisibility] = React.useState({});
-  const [columnFilters, setColumnFilters] = React.useState<any[]>([]);
   const [sorting, setSorting] = React.useState<any[]>([]);
   const [pagination, setPagination] = React.useState({
     pageIndex: 0,
@@ -80,20 +66,13 @@ export default function CustomTable1<TData = any>({
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getFacetedRowModel: getFacetedRowModel(),
-    getFacetedUniqueValues: getFacetedUniqueValues(),
     enableRowSelection: selection,
     state: {
       rowSelection,
-      columnVisibility,
-      columnFilters,
       sorting,
       pagination,
     },
     onRowSelectionChange: setRowSelection,
-    onColumnVisibilityChange: setColumnVisibility,
-    onColumnFiltersChange: setColumnFilters,
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
   });
@@ -190,43 +169,6 @@ export default function CustomTable1<TData = any>({
 
   return (
     <div className="p-0">
-      {filter && (
-        <div className="flex items-center justify-end gap-2 my-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                <ColumnsIcon />
-                <span className="hidden lg:inline">Customize Columns</span>
-                <span className="lg:hidden">Columns</span>
-                <ChevronDownIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              {table
-                .getAllColumns()
-                .filter(
-                  (column) =>
-                    typeof column.id !== "undefined" && column.getCanHide()
-                )
-                .map((column) => {
-                  return (
-                    <DropdownMenuCheckboxItem
-                      key={column.id}
-                      className="capitalize"
-                      checked={column.getIsVisible()}
-                      onCheckedChange={(value) =>
-                        column.toggleVisibility(!!value)
-                      }
-                    >
-                      {String(column.columnDef.header || column.id)}
-                    </DropdownMenuCheckboxItem>
-                  );
-                })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      )}
-
       {/* Mobile Card View: active only when card={true} on viewports below md */}
       {card && (
         <div className="md:hidden space-y-3">

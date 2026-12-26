@@ -16,7 +16,7 @@ import {
   ROLE_OPTIONS,
   SIDEBAR_MENU_ACCESS,
 } from '@/lib/menuAccess'
-import type { Employee, OutletOption, ShiftOption } from '@/pages/LabourPage'
+import type { Employee, OutletOption, ShiftOption, OperatorTeam } from '@/pages/LabourPage'
 
 const PAY_TYPES = [
   { value: 'MONTHLY', label: 'Monthly salary' },
@@ -60,6 +60,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         rows: (Array.isArray(data?.data) ? data.data : []) as Employee[],
         shifts: (Array.isArray(data?.shifts) ? data.shifts : []) as ShiftOption[],
         outlets: (Array.isArray(data?.outlets) ? data.outlets : []) as OutletOption[],
+        teams: (Array.isArray(data?.teams) ? data.teams : []) as OperatorTeam[],
       }
     },
   })
@@ -69,6 +70,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
     : null
   const shifts = employeesQuery.data?.shifts || []
   const outlets = employeesQuery.data?.outlets || []
+  const teams = employeesQuery.data?.teams || []
   const menuItems = SIDEBAR_MENU_ACCESS.filter(
     (item) => !user?.factoryMenuAccess?.length || user.factoryMenuAccess.includes(item.key),
   )
@@ -84,6 +86,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
   const [overtimeRate, setOvertimeRate] = useState('0')
   const [shiftIds, setShiftIds] = useState<number[]>([])
   const [isActive, setIsActive] = useState(true)
+  const [teamId, setTeamId] = useState<string>('none')
 
   const [giveLogin, setGiveLogin] = useState(false)
   const [email, setEmail] = useState('')
@@ -129,6 +132,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
     setOvertimeRate(String(existing.overtimeRate ?? 0))
     setShiftIds(existing.shiftIds || (existing.defaultShiftId ? [existing.defaultShiftId] : []))
     setIsActive(existing.isActive !== false)
+    setTeamId(existing.teamId ? String(existing.teamId) : 'none')
 
     if (existing.access) {
       setGiveLogin(true)
@@ -256,9 +260,9 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
     if (
       giveLogin &&
       !existing?.access &&
-      (password.length < 10 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
+      (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
     ) {
-      errs.password = 'Use at least 10 characters with a letter and a number.'
+      errs.password = 'Use at least 8 characters with a letter and a number.'
     }
     if (giveLogin && roleType === 'OUTLET_SELLER' && !outletCustomerId) {
       errs.outletCustomerId = 'Assign this seller to a shop or distributor.'
@@ -294,6 +298,22 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
       } else {
         const { data } = await api.post('/labour/employees', payload)
         savedId = Number(data?.data?.id || data?.id)
+      }
+
+      // Save team assignment for operators
+      if (isOperators && savedId) {
+        const tid = teamId !== 'none' ? Number(teamId) : null
+        const selectedTeam = teams.find((t) => t.id === tid)
+        const teamHasShifts = (selectedTeam?.shiftIds?.length ?? 0) > 0
+        // Only assign if team changed or it's a new record
+        const existingTeamId = existing?.teamId ? String(existing.teamId) : 'none'
+        if (teamId !== existingTeamId) {
+          await api.patch(`/labour/employees/${savedId}/team`, {
+            teamId: tid,
+            // Auto-apply team shifts when creating new operator if team has shifts and operator didn't pick their own
+            applyShifts: teamHasShifts && (!shiftIds.length || !isEdit),
+          })
+        }
       }
 
       if (canGrantAccess && giveLogin && savedId) {
@@ -416,6 +436,25 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                 </Select>
               </div>
             </div>
+            {isOperators && teams.length > 0 && (
+              <div className="space-y-1 max-w-xs">
+                <Label className="text-[11px] font-medium text-slate-700">Team <span className="font-normal text-slate-400">(optional)</span></Label>
+                <Select value={teamId} onValueChange={setTeamId}>
+                  <SelectTrigger className="h-8 text-xs text-slate-900"><SelectValue placeholder="No team" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none"><span className="text-slate-400">— No team —</span></SelectItem>
+                    {teams.filter((t) => t.isActive !== false).map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        <span className="flex items-center gap-2">
+                          <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: t.color || '#6b7280' }} />
+                          {t.name}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </section>
 
           {/* 2. Pay & Shifts */}

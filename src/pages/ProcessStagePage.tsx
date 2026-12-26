@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { useForm } from 'react-hook-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Card, Field, ErrorBanner, NairaAmountInput } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
@@ -224,6 +225,8 @@ export type LotLine = {
   qtyUsable: string
   /** Washing only: waste kg booked against this colour. */
   qtyWaste: string
+  /** Washing only (when sieving is enabled): per-colour method. */
+  method?: 'WASHING' | 'SIEVING'
 }
 
 export function colorName(code?: string | null) {
@@ -300,6 +303,21 @@ export function ProcessStageForm({
 }) {
   const isSorting = stage === 'sorting'
   const isWashing = stage === 'washing'
+  const authUser = useAuthStore((s) => s.user)
+  const sievingEnabled = Boolean(authUser?.organization?.enableSieving)
+  const skipRecycleTransfer = Boolean(authUser?.organization?.skipRecycleTransfer)
+  const secondGradeEnabled = authUser?.organization?.enableSecondGrade !== false
+  const bulkEnabled = false
+  const [washMethod, setWashMethod] = useState<'WASHING' | 'SIEVING'>('WASHING')
+  const [sievingLabourRatePerKg, setSievingLabourRatePerKg] = useState('')
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkSelected, setBulkSelected] = useState<Record<number, string>>({})
+  const [bulkOutputKg, setBulkOutputKg] = useState('')
+  const [bulkLabourCost, setBulkLabourCost] = useState('')
+  const [bulkOtherCost, setBulkOtherCost] = useState('')
+  const [bulkNotes, setBulkNotes] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState('')
   const isCrushing = stage === 'crushing'
   const isDrying = stage === 'drying'
   const isRecrushing = stage === 'recrushing'
@@ -307,8 +325,8 @@ export function ProcessStageForm({
   /** Crushing / washing / drying single-lot: weigh after stage. */
   const showsMeasuredOut = isCrushing || isWashing || isDrying
   const showsWaste = isSorting || isRecycling
-  /** Washing, drying, re-crushing: enter usable kg per colour on the selected lot */
-  const isMultiLotStage = isWashing || isDrying || isRecrushing
+  /** Washing, drying, re-crushing, recycling: enter usable kg per colour on the selected lot */
+  const isMultiLotStage = isWashing || isDrying || isRecrushing || isRecycling
   const meta = STAGE_META[stage] || STAGE_META.sorting
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -328,7 +346,8 @@ export function ProcessStageForm({
   const [pickColor, setPickColor] = useState('')
   const [pickKg, setPickKg] = useState('')
   const [colorError, setColorError] = useState('')
-  const [payFromProcessingWallet, setPayFromProcessingWallet] = useState(true)
+  const walletEnabled = authUser?.organization?.enableWallet !== false
+  const [payFromProcessingWallet, setPayFromProcessingWallet] = useState(walletEnabled)
   const [editingColor, setEditingColor] = useState<string | null>(null)
   const [editingKg, setEditingKg] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
@@ -375,6 +394,7 @@ export function ProcessStageForm({
                   (receipt.scaleCost ?? 0) +
                   (receipt.netBagCost ?? 0) +
                   (receipt.sortingCost ?? 0) +
+                  (receipt.supervisorCost ?? 0) +
                   (receipt.otherCost ?? 0)) /
                 (receipt.netWeight || 1)
               ).toFixed(2),
@@ -526,7 +546,10 @@ export function ProcessStageForm({
         .map((item) => {
           // The inputs endpoint is the only balance source. The page shows
           // qtyAvailable as-is so save validation cannot disagree.
-          const qtyIn = Number(item.qtyAvailable ?? 0)
+          const qtyIn = Number(
+            item.qtyAvailable ??
+              (isRecycling ? (item.qtyDried ?? item.qtyWashed ?? item.qtyCrushed ?? 0) : 0),
+          )
           return {
             id: item.id,
             batchNumber: selected.batchNumber,
@@ -536,7 +559,7 @@ export function ProcessStageForm({
             qtyWaste: '',
           }
         })
-        .filter((line) => !(isWashing || isRecrushing) || line.qtyIn > 0.001)
+        .filter((line) => !(isWashing || isRecrushing || isRecycling) || line.qtyIn > 0.001)
       setLotLines(lines)
     } else {
       setLotLines([
@@ -550,7 +573,7 @@ export function ProcessStageForm({
         },
       ])
     }
-  }, [isMultiLotStage, isWashing, isDrying, isRecrushing, selected])
+  }, [isMultiLotStage, isWashing, isDrying, isRecrushing, isRecycling, selected])
 
   const openBatch = (batchNumber: string) => {
     setActiveBatch(batchNumber)
@@ -597,14 +620,14 @@ export function ProcessStageForm({
     () => +lotLines.reduce((sum, line) => sum + Number(line.qtyUsable || 0), 0).toFixed(3),
     [lotLines],
   )
-  const secondGradeKg = isWashing ? Number(watch('secondGradeKg') || 0) : 0
-  const secondGradePricePerKg = isWashing ? Number(watch('secondGradePricePerKg') || 0) : 0
+  const secondGradeKg = isWashing && secondGradeEnabled ? Number(watch('secondGradeKg') || 0) : 0
+  const secondGradePricePerKg = isWashing && secondGradeEnabled ? Number(watch('secondGradePricePerKg') || 0) : 0
   const secondGradeValue = +(secondGradeKg * secondGradePricePerKg).toFixed(2)
   // If second-grade kg is entered, a price per kg is required.
   const secondGradeMissingPrice =
     isWashing && secondGradeKg > 0.001 && !(secondGradePricePerKg > 0)
   // Washing / re-crushing: optional waste; unentered colours stay for later.
-  const isPartialLotStage = isWashing || isRecrushing
+  const isPartialLotStage = isWashing || isRecrushing || isRecycling
   // Run-level waste field (not tied to a colour).
   const stageGlobalWaste = isPartialLotStage
     ? Math.max(0, +Number(watch('qtyWaste') || 0).toFixed(3))
@@ -948,6 +971,19 @@ export function ProcessStageForm({
     try {
       const isSplitting = isColorAllocation && colorLines.length > 0
       const labourRateKgVal = Number(values.labourRatePerKg || 0)
+      const sievingRateKgVal = isWashing && sievingEnabled ? Number(sievingLabourRatePerKg || 0) : 0
+      const washedUsableKg = isWashing && sievingEnabled
+        ? +lotLines
+            .filter((l) => (l.method || 'WASHING') === 'WASHING')
+            .reduce((s, l) => s + Number(l.qtyUsable || 0), 0)
+            .toFixed(3) + secondGradeKg
+        : 0
+      const sievedUsableKg = isWashing && sievingEnabled
+        ? +lotLines
+            .filter((l) => l.method === 'SIEVING')
+            .reduce((s, l) => s + Number(l.qtyUsable || 0), 0)
+            .toFixed(3)
+        : 0
       const relevantKg = isMultiLotStage
         ? lotTotalUsable + (isWashing ? secondGradeKg : 0)
         : isSplitting
@@ -955,15 +991,36 @@ export function ProcessStageForm({
           : Number(values.qtyUsable) || Number(values.qtyInput) || 0
       const labourHoursVal = Number(values.labourHours || 0)
       const labourRateVal = Number(values.labourRatePerHour || 0)
+      const washingLabourTotal =
+        isWashing && sievingEnabled ? +(labourRateKgVal * washedUsableKg).toFixed(2) : 0
+      const sievingLabourTotal =
+        isWashing && sievingEnabled ? +(sievingRateKgVal * sievedUsableKg).toFixed(2) : 0
       const calculatedLabour =
-        meta.labourPerKg && labourRateKgVal > 0
+        isWashing && sievingEnabled
+          ? +(washingLabourTotal + sievingLabourTotal).toFixed(2)
+          : meta.labourPerKg && labourRateKgVal > 0
           ? +(labourRateKgVal * relevantKg).toFixed(2)
           : meta.labourHourly && labourHoursVal > 0 && labourRateVal > 0
           ? +(labourHoursVal * labourRateVal).toFixed(2)
           : Number(values.labourCost || 0)
+      const activeRunMethod =
+        isWashing && sievingEnabled
+          ? sievedUsableKg > 0 && washedUsableKg === 0
+            ? 'SIEVING'
+            : 'WASHING'
+          : undefined
 
       const { data } = await api.post(`/process/${stage}`, {
         ...values,
+        ...(activeRunMethod ? { method: activeRunMethod } : {}),
+        ...(isWashing && sievingEnabled
+          ? {
+              washingLabourRatePerKg: labourRateKgVal > 0 ? labourRateKgVal : undefined,
+              sievingLabourRatePerKg: sievingRateKgVal > 0 ? sievingRateKgVal : undefined,
+              washingLabourCost: washingLabourTotal,
+              sievingLabourCost: sievingLabourTotal,
+            }
+          : {}),
         inputBatchNumber:
           activeBatch || selected?.batchNumber || lotLines[0]?.batchNumber || values.inputBatchNumber,
         qtyInput: isMultiLotStage ? lotTotalIn : Number(values.qtyInput),
@@ -1003,6 +1060,7 @@ export function ProcessStageForm({
               qtyInput: line.qtyIn,
               qtyUsable: Number(line.qtyUsable || 0),
               ...(isWashing ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
+              ...(isWashing && sievingEnabled ? { method: line.method || 'WASHING' } : {}),
             }))
           : undefined,
         lots: isMultiLotStage
@@ -1021,6 +1079,7 @@ export function ProcessStageForm({
               qtyInput: line.qtyIn,
               qtyUsable: Number(line.qtyUsable || 0),
               ...(isWashing ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
+              ...(isWashing && sievingEnabled ? { method: line.method || 'WASHING' } : {}),
             }))
           : undefined,
         labourCost: meta.showLabourCost !== false ? calculatedLabour : 0,
@@ -1041,7 +1100,7 @@ export function ProcessStageForm({
         machineName: meta.showMachine ? values.machineName || null : null,
         teamName: meta.showTeam ? values.teamName : undefined,
         confirmUnusualYield,
-        payFromProcessingWallet,
+        payFromProcessingWallet: walletEnabled && payFromProcessingWallet,
         photoUrls: isCrushing || isWashing ? photos : undefined,
         photoMeta: isCrushing || isWashing ? photoMeta : undefined,
         ...(isRecrushing
@@ -1104,13 +1163,17 @@ export function ProcessStageForm({
       await queryClient.invalidateQueries({ queryKey: ['production-store'] })
       await queryClient.invalidateQueries({ queryKey: ['production-inputs'] })
 
-      if (isWashing || toRecycleStore) {
+      if (isWashing) {
         await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
-        navigate('/production/recycle-store')
+        navigate(skipRecycleTransfer ? '/process/recycling' : '/recycle-store')
+      } else if (toRecycleStore) {
+        await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
+        navigate('/recycle-store')
       } else if (isRecrushing) {
         // Stay on page — StoreBatchLabelModal is open.
       } else if (isRecycling) {
-        navigate('/production/store')
+        await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
+        navigate('/recycle-store')
       } else {
         navigate(`/process/${stage}`)
       }
@@ -1187,7 +1250,194 @@ export function ProcessStageForm({
       }
     >
       <div className="w-full space-y-4">
-        {!selected ? (
+        {bulkEnabled && (
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
+            <div>
+              <p className="text-xs font-semibold text-zinc-900">Processing mode</p>
+              <p className="text-[11px] text-zinc-500">Process one batch, or merge multiple lots into one bulk run.</p>
+            </div>
+            <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setBulkMode(false)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${!bulkMode ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'}`}
+              >
+                Single lot
+              </button>
+              <button
+                type="button"
+                onClick={() => setBulkMode(true)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${bulkMode ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'}`}
+              >
+                Bulk (merge lots)
+              </button>
+            </div>
+          </Card>
+        )}
+
+        {bulkEnabled && bulkMode ? (
+          <Card className="space-y-4 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-900">
+                  Bulk {isWashing && sievingEnabled && washMethod === 'SIEVING' ? 'sieving' : meta.title.toLowerCase()}
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Check the lots to merge, enter output weight, and save in one step.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                  onClick={() => {
+                    const next: Record<number, string> = {}
+                    for (const b of inputs.data || []) {
+                      const avail = Number(b.availableKg ?? 0)
+                      if (avail > 0) next[b.id] = String(avail)
+                    }
+                    setBulkSelected(next)
+                  }}
+                >
+                  Select all
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+                  onClick={() => setBulkSelected({})}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+            {isWashing && sievingEnabled && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
+                <span className="text-xs font-medium text-zinc-700">Method</span>
+                <div className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5">
+                  {(['WASHING', 'SIEVING'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setWashMethod(m)}
+                      className={`rounded px-2.5 py-1 text-xs font-semibold transition ${
+                        washMethod === m ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {m === 'WASHING' ? 'Washing' : 'Sieving'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {bulkError && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{bulkError}</p>
+            )}
+            <div className="max-h-64 divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-zinc-200">
+              {(inputs.data || []).length === 0 ? (
+                <p className="p-4 text-xs text-zinc-500">{meta.emptyHint}</p>
+              ) : (
+                (inputs.data || []).map((b) => {
+                  const checked = bulkSelected[b.id] !== undefined
+                  const avail = Number(b.availableKg ?? 0)
+                  return (
+                    <div key={b.id} className="flex items-center gap-3 px-3 py-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          setBulkSelected((prev) => {
+                            const next = { ...prev }
+                            if (e.target.checked) next[b.id] = String(avail)
+                            else delete next[b.id]
+                            return next
+                          })
+                        }}
+                        className="size-4 accent-zinc-900"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-mono font-semibold text-zinc-900">{b.batchNumber}</p>
+                        <p className="text-[11px] text-zinc-500">Available: {avail.toLocaleString()} kg</p>
+                      </div>
+                      {checked && (
+                        <input
+                          type="number"
+                          step="any"
+                          className="dgn-input w-24 text-xs"
+                          value={bulkSelected[b.id]}
+                          onChange={(e) =>
+                            setBulkSelected((prev) => ({ ...prev, [b.id]: e.target.value }))
+                          }
+                        />
+                      )}
+                    </div>
+                  )
+                })
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs">
+              <span className="text-zinc-600">
+                Selected: <strong className="text-zinc-900">{Object.keys(bulkSelected).length}</strong> lot(s)
+              </span>
+              <span className="font-mono font-semibold text-zinc-900">
+                Total input:{' '}
+                {Object.values(bulkSelected)
+                  .reduce((s, v) => s + (Number(v) || 0), 0)
+                  .toLocaleString()}{' '}
+                kg
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Total output (kg)">
+                <input type="number" step="any" className="dgn-input w-full" value={bulkOutputKg} onChange={(e) => setBulkOutputKg(e.target.value)} />
+              </Field>
+              <Field label="Labour cost (₦)">
+                <input type="number" step="any" className="dgn-input w-full" value={bulkLabourCost} onChange={(e) => setBulkLabourCost(e.target.value)} />
+              </Field>
+              <Field label="Other cost (₦)">
+                <input type="number" step="any" className="dgn-input w-full" value={bulkOtherCost} onChange={(e) => setBulkOtherCost(e.target.value)} />
+              </Field>
+            </div>
+            <Field label="Notes (optional)">
+              <input className="dgn-input w-full" value={bulkNotes} onChange={(e) => setBulkNotes(e.target.value)} />
+            </Field>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              className="dgn-btn dgn-btn-primary"
+              onClick={async () => {
+                setBulkError('')
+                const items = Object.entries(bulkSelected)
+                  .map(([batchId, qty]) => ({ batchId: Number(batchId), qtyKg: Number(qty) }))
+                  .filter((i) => i.qtyKg > 0)
+                if (!items.length) return setBulkError('Select at least one batch with weight > 0.')
+                if (!(Number(bulkOutputKg) > 0)) return setBulkError('Enter total output weight in kg.')
+                setBulkBusy(true)
+                try {
+                  const { data } = await api.post(`/process/${stage}/bulk`, {
+                    inputs: items,
+                    outputKg: Number(bulkOutputKg),
+                    labourCost: Number(bulkLabourCost || 0),
+                    otherCost: Number(bulkOtherCost || 0),
+                    notes: bulkNotes || undefined,
+                    ...(isWashing && sievingEnabled ? { method: washMethod } : {}),
+                  })
+                  await queryClient.invalidateQueries()
+                  const createdNo = data?.data?.batch?.batchNumber
+                  navigate(createdNo ? `/batches/${createdNo}` : `/process/${stage}`)
+                } catch (err) {
+                  setBulkError(
+                    (err as { response?: { data?: { err?: string } } })?.response?.data?.err ||
+                      'Could not record bulk run.',
+                  )
+                } finally {
+                  setBulkBusy(false)
+                }
+              }}
+            >
+              {bulkBusy ? 'Saving…' : `Merge & ${isWashing && sievingEnabled && washMethod === 'SIEVING' ? 'sieve' : isWashing ? 'wash' : 'crush'}`}
+            </button>
+          </Card>
+        ) : !selected ? (
           <Card className="!p-5">
             <div className="space-y-3">
               <div>
@@ -1216,7 +1466,7 @@ export function ProcessStageForm({
           </Card>
         ) : null}
 
-        {selected && (
+        {!(bulkEnabled && bulkMode) && selected && (
           <form
             className="space-y-4"
             onSubmit={handleSubmit((values) => submitPayload(values, false))}
@@ -1228,13 +1478,15 @@ export function ProcessStageForm({
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="text-base sm:text-lg font-semibold tracking-tight text-zinc-900">
-                      {isRecrushing ? 'Colours' : `Colours · ${meta.title}`}
+                      {isRecrushing ? 'Colours' : isRecycling ? 'Colours · Recycling (pellets)' : `Colours · ${meta.title}`}
                     </h2>
                     {!isRecrushing && (
                       <p className="text-xs text-[var(--ink-muted)] mt-0.5">
                         {isWashing
-                          ? 'Enter usable kg per colour. Use “Waste all remaining” below for what is left as waste, or leave blank colours for later.'
-                          : 'Enter usable kg per colour. Leave blank to finish later.'}
+                          ? 'Enter usable kg for each colour you processed. Leave a colour blank to keep it for later, or click “Mark remaining as waste” to write off all leftover weight as waste.'
+                          : isRecycling
+                            ? 'Enter pellet output kg for each colour you recycled. Leave a colour blank to finish later.'
+                            : 'Enter usable kg per colour. Leave blank to finish later.'}
                       </p>
                     )}
                   </div>
@@ -1345,9 +1597,9 @@ export function ProcessStageForm({
                                 type="button"
                                 onClick={wasteAllRemaining}
                                 className="inline-flex h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 cursor-pointer"
-                                title="Keep usable as entered; everything left on every colour becomes waste"
+                                title="Record all leftover weight across every colour as waste and finish this lot"
                               >
-                                Waste all remaining
+                                Mark remaining as waste
                               </button>
                             )}
                           </div>
@@ -1364,7 +1616,7 @@ export function ProcessStageForm({
                       </div>
                     )}
 
-                    {isWashing && (
+                    {isWashing && secondGradeEnabled && (
                       <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div>
@@ -1436,6 +1688,9 @@ export function ProcessStageForm({
                           <tr>
                             <th className="py-3 px-3.5 w-10 text-center text-zinc-400 font-normal">#</th>
                             <th className="py-3 px-4">Colour</th>
+                            {isWashing && sievingEnabled && (
+                              <th className="py-3 px-3 text-center">Method</th>
+                            )}
                             <th className="py-3 px-4 text-right">Available</th>
                             <th className="py-3 px-4 text-right">Usable Qty (kg)</th>
                             <th className="py-3 px-4 text-right">
@@ -1479,6 +1734,39 @@ export function ProcessStageForm({
                                     </span>
                                   </div>
                                 </td>
+                                {isWashing && sievingEnabled && (
+                                  <td className="py-3 px-3 text-center whitespace-nowrap">
+                                    <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+                                      {(['WASHING', 'SIEVING'] as const).map((m) => {
+                                        const activeM = (line.method || 'WASHING') === m
+                                        return (
+                                          <button
+                                            key={m}
+                                            type="button"
+                                            onClick={() =>
+                                              setLotLines((prev) =>
+                                                prev.map((row, rIdx) =>
+                                                  (row.id ? row.id === line.id : rIdx === idx)
+                                                    ? { ...row, method: m }
+                                                    : row,
+                                                ),
+                                              )
+                                            }
+                                            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                                              activeM
+                                                ? m === 'SIEVING'
+                                                  ? 'bg-amber-600 text-white shadow-xs'
+                                                  : 'bg-sky-700 text-white shadow-xs'
+                                                : 'text-zinc-600 hover:text-zinc-900'
+                                            }`}
+                                          >
+                                            {m === 'WASHING' ? 'Wash' : 'Sieve'}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  </td>
+                                )}
                                 <td className="py-3 px-4 text-right font-mono font-semibold text-zinc-800 whitespace-nowrap text-sm">
                                   {line.qtyIn.toLocaleString()} <span className="text-xs text-zinc-400 font-normal">kg</span>
                                 </td>
@@ -1590,6 +1878,41 @@ export function ProcessStageForm({
                                 </strong>
                               </span>
                             </div>
+
+                            {isWashing && sievingEnabled && (
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium text-zinc-500">Method</span>
+                                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+                                  {(['WASHING', 'SIEVING'] as const).map((m) => {
+                                    const activeM = (line.method || 'WASHING') === m
+                                    return (
+                                      <button
+                                        key={m}
+                                        type="button"
+                                        onClick={() =>
+                                          setLotLines((prev) =>
+                                            prev.map((row, rIdx) =>
+                                              (row.id ? row.id === line.id : rIdx === idx)
+                                                ? { ...row, method: m }
+                                                : row,
+                                            ),
+                                          )
+                                        }
+                                        className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
+                                          activeM
+                                            ? m === 'SIEVING'
+                                              ? 'bg-amber-600 text-white'
+                                              : 'bg-sky-700 text-white'
+                                            : 'text-zinc-600'
+                                        }`}
+                                      >
+                                        {m === 'WASHING' ? 'Wash' : 'Sieve'}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            )}
 
                             <div className="grid grid-cols-2 gap-3 items-end">
                               <div>
@@ -1793,17 +2116,147 @@ export function ProcessStageForm({
                   </div>
                 </div>
 
+                {colorError && (
+                  <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-600 dark:bg-red-950/40 dark:border-red-900/50 dark:text-red-400 animate-in fade-in-0 duration-150">
+                    <AlertCircle className="size-4 shrink-0" />
+                    <span>{colorError}</span>
+                  </div>
+                )}
+
+                {/* Added colours table (above waste & photo upload, styled like washing table) */}
+                {colorLines.length > 0 && (
+                  <div className="mt-4 overflow-x-auto rounded-xl border border-zinc-200 bg-white shadow-xs">
+                    <table className="w-full text-left text-sm border-collapse">
+                      <thead className="bg-zinc-50/90 border-b border-zinc-200 text-zinc-600 font-semibold uppercase tracking-wider text-xs">
+                        <tr>
+                          <th className="py-2.5 px-3 w-10 text-center text-zinc-400 font-normal">#</th>
+                          <th className="py-2.5 px-3.5">Colour</th>
+                          <th className="py-2.5 px-3.5 text-right">Qty (kg)</th>
+                          <th className="py-2.5 px-3.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {colorLines.map((line, idx) => (
+                          <tr key={line.color} className="hover:bg-zinc-50/80 transition-colors">
+                            <td className="py-2.5 px-3 text-center text-zinc-400 font-mono text-xs">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-semibold text-zinc-900 whitespace-nowrap">
+                              {colorName(line.color)}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                              {editingColor === line.color ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <input
+                                    autoFocus
+                                    inputMode="decimal"
+                                    className="dgn-input h-8 w-24 text-right font-mono text-xs"
+                                    value={editingKg}
+                                    onChange={(e) => setEditingKg(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        saveEditColorLine(line.color)
+                                      }
+                                      if (e.key === 'Escape') {
+                                        setEditingColor(null)
+                                        setEditingKg('')
+                                      }
+                                    }}
+                                  />
+                                  <span className="text-xs text-zinc-400">kg</span>
+                                </div>
+                              ) : (
+                                <span className="font-mono font-semibold text-zinc-800">
+                                  {line.qtyKg.toLocaleString()}{' '}
+                                  <span className="text-xs font-normal text-zinc-400">kg</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                              {editingColor === line.color ? (
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    className="dgn-btn dgn-btn-primary text-xs px-2.5 py-1"
+                                    onClick={() => saveEditColorLine(line.color)}
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="text-xs text-zinc-400 hover:text-zinc-600"
+                                    onClick={() => {
+                                      setEditingColor(null)
+                                      setEditingKg('')
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    className="text-xs font-semibold text-[var(--accent-strong)] hover:underline"
+                                    onClick={() => {
+                                      setEditingColor(line.color)
+                                      setEditingKg(String(line.qtyKg))
+                                    }}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="text-xs font-semibold text-red-500 hover:text-red-700"
+                                    onClick={() => removeColorLine(line.color)}
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
                 {isCrushing && (
-                  <div className="mt-3 max-w-xs">
-                    <Field label="Waste (kg)" hint="Optional">
-                      <input
-                        inputMode="decimal"
-                        className={`dgn-input w-full ${
-                          colorsOverLot ? 'border-red-400 focus:border-red-500' : ''
-                        }`}
-                        placeholder="0"
-                        {...register('qtyWaste')}
-                      />
+                  <div className="mt-4">
+                    <Field
+                      label="Waste (kg)"
+                      hint={
+                        qtyInput > 0 && colorUsable < qtyInput - 0.001
+                          ? `${Math.max(0, +(qtyInput - colorUsable - crushOptionalWaste).toFixed(3)).toLocaleString()} kg remaining unassigned`
+                          : 'Optional'
+                      }
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          inputMode="decimal"
+                          className={`dgn-input h-[42px] min-w-0 flex-1 sm:max-w-44 ${
+                            colorsOverLot ? 'border-red-400 focus:border-red-500' : ''
+                          }`}
+                          placeholder="0"
+                          {...register('qtyWaste')}
+                        />
+                        <button
+                          type="button"
+                          disabled={!(qtyInput > 0) || qtyInput - colorUsable <= 0.001}
+                          onClick={() =>
+                            setValue(
+                              'qtyWaste',
+                              String(Math.max(0, +(qtyInput - colorUsable).toFixed(3))),
+                            )
+                          }
+                          className="inline-flex h-[42px] shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          title="Set waste to all remaining weight not assigned to a colour"
+                        >
+                          Mark remaining as waste
+                        </button>
+                      </div>
                     </Field>
                   </div>
                 )}
@@ -1814,93 +2267,12 @@ export function ProcessStageForm({
                       label="Photos (optional)"
                       photos={photos}
                       onChange={setPhotos}
-                          meta={photoMeta}
-                          onMetaChange={setPhotoMeta}
+                      meta={photoMeta}
+                      onMetaChange={setPhotoMeta}
                       variant="phone"
                       kind="process"
                     />
                   </div>
-                )}
-
-                {colorError && (
-                  <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-600 dark:bg-red-950/40 dark:border-red-900/50 dark:text-red-400 animate-in fade-in-0 duration-150">
-                    <AlertCircle className="size-4 shrink-0" />
-                    <span>{colorError}</span>
-                  </div>
-                )}
-
-                {/* Added colours list */}
-                {colorLines.length > 0 && (
-                  <ul className="mt-4 divide-y divide-zinc-100 rounded-xl border border-zinc-100 overflow-hidden">
-                    {colorLines.map((line) => (
-                      <li key={line.color} className="flex items-center gap-3 px-4 py-3">
-                        <span className="flex-1 text-sm font-medium">{colorName(line.color)}</span>
-
-                        {editingColor === line.color ? (
-                          <div className="flex items-center gap-2">
-                            <input
-                              autoFocus
-                              inputMode="decimal"
-                              className="dgn-input w-24 text-sm"
-                              value={editingKg}
-                              onChange={(e) => setEditingKg(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault()
-                                  saveEditColorLine(line.color)
-                                }
-                                if (e.key === 'Escape') {
-                                  setEditingColor(null)
-                                  setEditingKg('')
-                                }
-                              }}
-                            />
-                            <span className="text-xs text-zinc-400">kg</span>
-                            <button
-                              type="button"
-                              className="dgn-btn dgn-btn-primary text-xs px-2.5 py-1"
-                              onClick={() => saveEditColorLine(line.color)}
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              className="text-xs text-zinc-400 hover:text-zinc-600"
-                              onClick={() => {
-                                setEditingColor(null)
-                                setEditingKg('')
-                              }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-3">
-                            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-mono font-semibold text-zinc-700">
-                              {line.qtyKg.toLocaleString()} kg
-                            </span>
-                            <button
-                              type="button"
-                              className="text-xs font-semibold text-[var(--accent-strong)] hover:underline"
-                              onClick={() => {
-                                setEditingColor(line.color)
-                                setEditingKg(String(line.qtyKg))
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="text-xs font-semibold text-red-500 hover:text-red-700"
-                              onClick={() => removeColorLine(line.color)}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
                 )}
 
 
@@ -2075,18 +2447,40 @@ export function ProcessStageForm({
                   >
                     {meta.showLabourCost !== false && (
                       meta.labourPerKg ? (
-                        <Field
-                          label={
-                            isRecrushing ? 'Labour rate / kg (₦) · optional' : 'Labour rate / kg (₦)'
-                          }
-                        >
-                          <input
-                            inputMode="decimal"
-                            placeholder={isRecrushing ? '0 if none' : 'e.g. 15'}
-                            className="dgn-input"
-                            {...register('labourRatePerKg')}
-                          />
-                        </Field>
+                        isWashing && sievingEnabled ? (
+                          <>
+                            <Field label="Washing labour / kg (₦)">
+                              <input
+                                inputMode="decimal"
+                                placeholder="e.g. 15"
+                                className="dgn-input"
+                                {...register('labourRatePerKg')}
+                              />
+                            </Field>
+                            <Field label="Sieving labour / kg (₦)">
+                              <input
+                                inputMode="decimal"
+                                placeholder="e.g. 10"
+                                className="dgn-input"
+                                value={sievingLabourRatePerKg}
+                                onChange={(e) => setSievingLabourRatePerKg(e.target.value)}
+                              />
+                            </Field>
+                          </>
+                        ) : (
+                          <Field
+                            label={
+                              isRecrushing ? 'Labour rate / kg (₦) · optional' : 'Labour rate / kg (₦)'
+                            }
+                          >
+                            <input
+                              inputMode="decimal"
+                              placeholder={isRecrushing ? '0 if none' : 'e.g. 15'}
+                              className="dgn-input"
+                              {...register('labourRatePerKg')}
+                            />
+                          </Field>
+                        )
                       ) : meta.labourHourly ? (
                         <>
                           <Field label="Labour rate / hr (₦)">
@@ -2309,7 +2703,13 @@ export function ProcessStageForm({
                       <span>Saving…</span>
                     </>
                   ) : (
-                    <span>{isWashing ? 'Move to Recycle store' : `Complete ${meta.title}`}</span>
+                    <span>
+                      {isWashing
+                        ? skipRecycleTransfer
+                          ? 'Move to Recycling'
+                          : 'Move to Recycle store'
+                        : `Complete ${meta.title}`}
+                    </span>
                   )}
                 </Button>
               </div>
@@ -2404,7 +2804,7 @@ export function ProcessStagePage() {
   const { stage = 'sorting' } = useParams()
   // Drying removed from workflow — wash → recycle store → material store.
   if (stage === 'drying') {
-    return <Navigate to="/production/recycle-store" replace />
+    return <Navigate to="/recycle-store" replace />
   }
   return <ProcessStageForm stage={stage} />
 }
