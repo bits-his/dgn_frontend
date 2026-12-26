@@ -197,8 +197,11 @@ export function NewSalePage() {
   const allowRawMaterialSale =
     Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
-  const [saleTab, setSaleTab] = useState<'finished' | 'recycled'>('finished')
   const [searchParams] = useSearchParams()
+  const isRecyclingOnly = user?.organization?.factoryType === 'RECYCLING'
+  const [saleTab, setSaleTab] = useState<'finished' | 'recycled'>(
+    searchParams.get('tab') === 'recycled' || isRecyclingOnly ? 'recycled' : 'finished',
+  )
   const initialCustomerParam = searchParams.get('distributor') || searchParams.get('customer') || ''
 
   const [customerId, setCustomerId] = useState(initialCustomerParam)
@@ -637,7 +640,7 @@ export function NewSalePage() {
       backLabel="Back to sales"
       onBack={() => navigate('/sales')}
     >
-      {allowRawMaterialSale && !isShopIssue ? (
+      {allowRawMaterialSale && !isShopIssue && !isRecyclingOnly ? (
         <div className="mb-4 inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-1">
           <button
             type="button"

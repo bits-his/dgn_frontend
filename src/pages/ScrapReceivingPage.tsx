@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Card, Field, ErrorBanner } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
@@ -46,6 +47,10 @@ function colorName(code: string) {
 }
 
 export function ScrapReceivingPage() {
+  const user = useAuthStore((s) => s.user)
+  const isMultiPriceMode = user?.organization?.scrapBuyMode === 'MULTI_PRICE_EXCLUDE_WASTE'
+  const requireGpsPhoto = user?.organization?.requireScrapGpsPhoto !== false
+  const walletEnabled = user?.organization?.enableWallet !== false
   const navigate = useNavigate()
   const { id: editId } = useParams<{ id?: string }>()
   const isEdit = Boolean(editId)
@@ -54,10 +59,14 @@ export function ScrapReceivingPage() {
   const [warning, setWarning] = useState<{ netWeight: number } | null>(null)
   const [isCostBreakdownOpen, setIsCostBreakdownOpen] = useState(true)
   const [colorLines, setColorLines] = useState<ColorLine[]>([])
+  const [wasteKgInput, setWasteKgInput] = useState('')
+  const [priceLines, setPriceLines] = useState<Array<{ label: string; weightKg: string; pricePerKg: string }>>([
+    { label: 'Grade A', weightKg: '', pricePerKg: '' },
+  ])
   const [pickColor, setPickColor] = useState('')
   const [pickKg, setPickKg] = useState('')
   const [editBatchNumber, setEditBatchNumber] = useState<string | null>(null)
-  const [payFromProcessingWallet, setPayFromProcessingWallet] = useState(true)
+  const [payFromProcessingWallet, setPayFromProcessingWallet] = useState(walletEnabled)
   const [photos, setPhotos] = useState<string[]>([])
   const [photoMeta, setPhotoMeta] = useState<PhotoMeta[]>([])
   const [initialPhotos, setInitialPhotos] = useState<string[]>([])
@@ -65,6 +74,11 @@ export function ScrapReceivingPage() {
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null)
 
   useEffect(() => {
+    setPayFromProcessingWallet(walletEnabled)
+  }, [walletEnabled])
+
+  useEffect(() => {
+    if (!requireGpsPhoto) return
     let active = true
     setGpsStatus('loading')
     getDeviceLocation()
@@ -83,7 +97,7 @@ export function ScrapReceivingPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [requireGpsPhoto])
 
   const suppliers = useQuery({
     queryKey: ['suppliers'],
@@ -175,9 +189,17 @@ export function ScrapReceivingPage() {
     [colorLines],
   )
   const rawKg = Number(watch('kg') || 0)
-  const netKg = isColorInbound
-    ? colorTotal
+  const wasteKgVal = isMultiPriceMode && !isColorInbound ? Math.max(0, Number(wasteKgInput || 0)) : 0
+  const payableGoodKg = isMultiPriceMode && !isColorInbound
+    ? Number(Math.max(rawKg - wasteKgVal, 0).toFixed(3))
     : Number(Math.max(rawKg, 0).toFixed(3))
+  const netKg = isColorInbound ? colorTotal : payableGoodKg
+  const activePriceLinesTotalKg = isMultiPriceMode && !isColorInbound
+    ? Number(priceLines.reduce((s, l) => s + Number(l.weightKg || 0), 0).toFixed(3))
+    : 0
+  const activePriceLinesCost = isMultiPriceMode && !isColorInbound
+    ? Number(priceLines.reduce((s, l) => s + Number(l.weightKg || 0) * Number(l.pricePerKg || 0), 0).toFixed(2))
+    : 0
 
   const pricePerKg = Number(watch('pricePerKg') || 0)
   const sortingPricePerKg = Number(watch('sortingPricePerKg') || 0)
@@ -188,10 +210,17 @@ export function ScrapReceivingPage() {
   const unloadingCost = Number(watch('unloadingCost') || 0)
   const otherCost = Number(watch('otherCost') || 0)
 
-  const scrapCost = useMemo(() => Number((netKg * pricePerKg).toFixed(2)), [netKg, pricePerKg])
+  const scrapCost = useMemo(
+    () => (isMultiPriceMode && !isColorInbound ? activePriceLinesCost : Number((netKg * pricePerKg).toFixed(2))),
+    [isMultiPriceMode, isColorInbound, activePriceLinesCost, netKg, pricePerKg],
+  )
+  // In multi-price mode, sorting fee is paid on gross weight (rawKg), not net.
   const sortingCost = useMemo(
-    () => (isColorInbound ? 0 : Number((netKg * sortingPricePerKg).toFixed(2))),
-    [isColorInbound, netKg, sortingPricePerKg],
+    () =>
+      isColorInbound
+        ? 0
+        : Number((((isMultiPriceMode ? Math.max(rawKg, 0) : netKg) * sortingPricePerKg)).toFixed(2)),
+    [isColorInbound, isMultiPriceMode, rawKg, netKg, sortingPricePerKg],
   )
   const totalOtherCosts = useMemo(
     () =>
@@ -264,16 +293,28 @@ export function ScrapReceivingPage() {
       return
     }
 
-    // GPS is mandatory on scrap buying photos (legacy photos on edit are exempt).
-    if (!isEdit && !photos.length) {
+    if (isMultiPriceMode && !isColorInbound) {
+      if (Math.abs(activePriceLinesTotalKg - payableGoodKg) > 0.05) {
+        setServerErrors([
+          {
+            label: 'Price lines',
+            message: `Price lines total (${activePriceLinesTotalKg} kg) must equal payable good weight (${payableGoodKg} kg).`,
+          },
+        ])
+        return
+      }
+    }
+
+    // GPS is mandatory only when enabled in platform settings for this factory.
+    if (requireGpsPhoto && !isEdit && !photos.length) {
       setServerErrors([
         { label: 'Photos', message: 'Take at least one photo — GPS location is required for scrap buying.' },
       ])
       return
     }
-    const missingGps = photos.filter(
-      (u) => !initialPhotos.includes(u) && !hasCoords(metaFor(photoMeta, u)),
-    )
+    const missingGps = requireGpsPhoto
+      ? photos.filter((u) => !initialPhotos.includes(u) && !hasCoords(metaFor(photoMeta, u)))
+      : []
     if (missingGps.length) {
       setServerErrors([
         {
@@ -321,7 +362,21 @@ export function ScrapReceivingPage() {
         inboundForm: values.inboundForm,
         kg: isColorInbound ? colorTotal : Number(values.kg),
         colorLines: isColorInbound ? colorLines : undefined,
-        pricePerKg: Number(values.pricePerKg),
+        wasteWeight: isMultiPriceMode && !isColorInbound ? wasteKgVal : 0,
+        priceLines:
+          isMultiPriceMode && !isColorInbound
+            ? priceLines.map((l) => ({
+                label: l.label,
+                weightKg: Number(l.weightKg || 0),
+                pricePerKg: Number(l.pricePerKg || 0),
+              }))
+            : undefined,
+        pricePerKg:
+          isMultiPriceMode && !isColorInbound
+            ? payableGoodKg > 0
+              ? Number((activePriceLinesCost / payableGoodKg).toFixed(2))
+              : 0
+            : Number(values.pricePerKg),
         sortingPricePerKg: isColorInbound ? 0 : Number(values.sortingPricePerKg || 0),
         transportCost: Number(values.transportCost || 0),
         scaleCost: Number(values.scaleCost || 0),
@@ -333,7 +388,7 @@ export function ScrapReceivingPage() {
         photoUrls: photos,
         photoMeta,
         confirmUnusualNet,
-        payFromProcessingWallet,
+        payFromProcessingWallet: walletEnabled && payFromProcessingWallet,
       })
 
       // Invalidate queries so that navigation back to receiving list, batches, or stages immediately shows fresh data
@@ -657,6 +712,120 @@ export function ScrapReceivingPage() {
               </div>
             </div>
           </Card>
+        ) : isMultiPriceMode ? (
+          <Card className="space-y-4 p-3 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight">Weights & multi-price tiers</h2>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Waste is excluded from supplier pay. Sorting fee is calculated on gross weight ({rawKg} kg).
+                </p>
+              </div>
+              <div className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 tabular-nums">
+                Payable good: {payableGoodKg} kg
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label="Gross weight (kg)">
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  placeholder="e.g. 1000"
+                  className="dgn-input w-full font-semibold"
+                  {...register('kg', { required: !isColorInbound })}
+                />
+              </Field>
+              <Field label="Waste weight (kg, not paid)">
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  placeholder="e.g. 100"
+                  className="dgn-input w-full"
+                  value={wasteKgInput}
+                  onChange={(e) => setWasteKgInput(e.target.value)}
+                />
+              </Field>
+              <Field label="Sorting price / kg (₦)">
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  placeholder="e.g. 20"
+                  className="dgn-input w-full"
+                  {...register('sortingPricePerKg')}
+                />
+              </Field>
+            </div>
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-700">Price lines for good weight</p>
+                <span
+                  className={`text-xs font-medium tabular-nums ${
+                    Math.abs(activePriceLinesTotalKg - payableGoodKg) <= 0.05
+                      ? 'text-emerald-700'
+                      : 'text-amber-700'
+                  }`}
+                >
+                  {activePriceLinesTotalKg} / {payableGoodKg} kg assigned
+                </span>
+              </div>
+              {priceLines.map((line, idx) => (
+                <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                  <input
+                    className="dgn-input col-span-4 text-xs"
+                    placeholder="Label (e.g. Grade A)"
+                    value={line.label}
+                    onChange={(e) =>
+                      setPriceLines((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, label: e.target.value } : row)),
+                      )
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    className="dgn-input col-span-3 text-xs"
+                    placeholder="kg"
+                    value={line.weightKg}
+                    onChange={(e) =>
+                      setPriceLines((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, weightKg: e.target.value } : row)),
+                      )
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    className="dgn-input col-span-3 text-xs"
+                    placeholder="₦ / kg"
+                    value={line.pricePerKg}
+                    onChange={(e) =>
+                      setPriceLines((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, pricePerKg: e.target.value } : row)),
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    disabled={priceLines.length <= 1}
+                    onClick={() => setPriceLines((prev) => prev.filter((_, i) => i !== idx))}
+                    className="col-span-2 rounded border border-slate-200 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPriceLines((prev) => [...prev, { label: '', weightKg: '', pricePerKg: '' }])}
+                className="text-xs font-semibold text-teal-700 hover:underline"
+              >
+                + Add price line
+              </button>
+            </div>
+          </Card>
         ) : (
           <Card className="p-3 sm:p-5">
             <h2 className="text-base font-semibold tracking-tight">Quantity & rates</h2>
@@ -785,31 +954,35 @@ export function ScrapReceivingPage() {
           </Field>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span
-                className={
-                  gpsStatus === 'ready'
-                    ? 'font-medium text-emerald-700'
+            {requireGpsPhoto ? (
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span
+                  className={
+                    gpsStatus === 'ready'
+                      ? 'font-medium text-emerald-700'
+                      : gpsStatus === 'error'
+                        ? 'font-medium text-amber-700'
+                        : 'text-zinc-500'
+                  }
+                >
+                  {gpsStatus === 'ready'
+                    ? `GPS ready automatically${gpsAccuracy != null ? ` (±${gpsAccuracy}m)` : ''}`
                     : gpsStatus === 'error'
-                      ? 'font-medium text-amber-700'
-                      : 'text-zinc-500'
-                }
-              >
-                {gpsStatus === 'ready'
-                  ? `GPS ready automatically${gpsAccuracy != null ? ` (±${gpsAccuracy}m)` : ''}`
-                  : gpsStatus === 'error'
-                    ? 'GPS unavailable — enable location permission for photos'
-                    : 'Getting GPS location automatically…'}
-              </span>
-            </div>
+                      ? 'GPS unavailable — enable location permission for photos'
+                      : 'Getting GPS location automatically…'}
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-zinc-500">Photos are optional for this factory (GPS not required).</p>
+            )}
             <MaintenancePhotoPicker
-              label="Photos (scale ticket, load, truck)"
+              label={requireGpsPhoto ? 'Photos (scale ticket, load, truck)' : 'Photos (optional)'}
               photos={photos}
               onChange={setPhotos}
               meta={photoMeta}
               onMetaChange={setPhotoMeta}
-              requireGps
-              required
+              requireGps={requireGpsPhoto}
+              required={requireGpsPhoto}
               variant="phone"
               kind="scrap"
             />
@@ -898,7 +1071,7 @@ export function ScrapReceivingPage() {
           </div>
         </Card>
 
-        {!isEdit && (
+        {!isEdit && walletEnabled && (
           <ProcessingWalletPayBox
             checked={payFromProcessingWallet}
             onChange={setPayFromProcessingWallet}

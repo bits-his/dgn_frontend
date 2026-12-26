@@ -30,6 +30,11 @@ api.interceptors.request.use((config) => {
       : `Bearer ${token}`
   }
 
+  const activeOrgId = localStorage.getItem('dgn_active_org_id')
+  if (activeOrgId && Number(activeOrgId) > 0 && !config.headers['X-Organization-Id']) {
+    config.headers['X-Organization-Id'] = String(activeOrgId)
+  }
+
   // Prevent any browser or mobile proxy from caching GET requests via query parameter
   // without triggering restricted CORS preflight request headers.
   if (config.method?.toLowerCase() === 'get') {
@@ -71,11 +76,12 @@ api.interceptors.response.use(
       queryClient.clear()
       localStorage.removeItem('dgn_token')
       localStorage.removeItem('dgn_user')
+      localStorage.removeItem('dgn_active_org_id')
       const path = window.location.pathname
       const onLoginPage = path === '/login' || path.startsWith('/login/') || path.startsWith('/platform/login') || Boolean(factorySlugFromPath(path))
       const loginPath = path.startsWith('/platform')
         ? '/platform/login'
-        : factoryLoginPath(signedIn?.organization?.slug)
+        : factoryLoginPath(signedIn?.organization?.loginSlug || signedIn?.organization?.slug)
       if (!onLoginPage) {
         window.location.href = loginPath
       }

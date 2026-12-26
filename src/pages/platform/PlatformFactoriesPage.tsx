@@ -38,7 +38,8 @@ export function PlatformFactoriesPage() {
     },
   })
 
-  const factories = factoriesQuery.data || []
+  const allFactories = factoriesQuery.data || []
+  const factories = allFactories.filter((f) => !f.parentId)
   const plans = Array.from(new Set(factories.map((factory) => factory.plan?.name).filter(Boolean))) as string[]
   const activeCount = factories.filter((factory) => factory.isActive).length
   const unpaidCount = factories.filter((factory) => !factory.billing?.paid).length
@@ -76,7 +77,12 @@ export function PlatformFactoriesPage() {
               <Link to={`/platform/factories/${row.original.id}`} className="block truncate font-semibold hover:underline">
                 {row.original.name}
               </Link>
-              <p className="truncate text-xs text-zinc-500">{factoryHostLabel(row.original.slug)}</p>
+              <p className="truncate text-xs text-zinc-500">
+                {factoryHostLabel(row.original.slug)}
+                {row.original.factoryType === 'GROUP'
+                  ? ` · ${row.original.childCount || 0} sub-${(row.original.childCount || 0) === 1 ? 'factory' : 'factories'}`
+                  : ''}
+              </p>
             </div>
           </div>
         ),

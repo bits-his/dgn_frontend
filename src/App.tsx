@@ -104,6 +104,9 @@ import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
 import { AlertsPage } from '@/pages/AlertsPage'
+import { GroupOverviewPage } from '@/pages/GroupOverviewPage'
+import { InterCompanyPage } from '@/pages/InterCompanyPage'
+import { TollingPage } from '@/pages/TollingPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
 
@@ -207,6 +210,9 @@ function App() {
                 <Route path="/billing" element={<FactoryBillingPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
+                <Route path="/group" element={<GroupOverviewPage />} />
+                <Route path="/inter-company" element={<InterCompanyPage />} />
+                <Route path="/tolling" element={<TollingPage />} />
                 <Route path="/announcements" element={<AnnouncementsPage />} />
                 <Route path="/floor" element={<Navigate to="/receiving" replace />} />
                 <Route path="/receiving" element={<ScrapReceivingListPage />} />

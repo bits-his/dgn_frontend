@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { useForm } from 'react-hook-form'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Card, Field, ErrorBanner, NairaAmountInput } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
@@ -300,6 +301,19 @@ export function ProcessStageForm({
 }) {
   const isSorting = stage === 'sorting'
   const isWashing = stage === 'washing'
+  const authUser = useAuthStore((s) => s.user)
+  const sievingEnabled = Boolean(authUser?.organization?.enableSieving)
+  const secondGradeEnabled = authUser?.organization?.enableSecondGrade !== false
+  const bulkEnabled = Boolean(authUser?.organization?.enableBulkProcessing) && (stage === 'crushing' || stage === 'washing')
+  const [washMethod, setWashMethod] = useState<'WASHING' | 'SIEVING'>('WASHING')
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkSelected, setBulkSelected] = useState<Record<number, string>>({})
+  const [bulkOutputKg, setBulkOutputKg] = useState('')
+  const [bulkLabourCost, setBulkLabourCost] = useState('')
+  const [bulkOtherCost, setBulkOtherCost] = useState('')
+  const [bulkNotes, setBulkNotes] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState('')
   const isCrushing = stage === 'crushing'
   const isDrying = stage === 'drying'
   const isRecrushing = stage === 'recrushing'
@@ -597,8 +611,8 @@ export function ProcessStageForm({
     () => +lotLines.reduce((sum, line) => sum + Number(line.qtyUsable || 0), 0).toFixed(3),
     [lotLines],
   )
-  const secondGradeKg = isWashing ? Number(watch('secondGradeKg') || 0) : 0
-  const secondGradePricePerKg = isWashing ? Number(watch('secondGradePricePerKg') || 0) : 0
+  const secondGradeKg = isWashing && secondGradeEnabled ? Number(watch('secondGradeKg') || 0) : 0
+  const secondGradePricePerKg = isWashing && secondGradeEnabled ? Number(watch('secondGradePricePerKg') || 0) : 0
   const secondGradeValue = +(secondGradeKg * secondGradePricePerKg).toFixed(2)
   // If second-grade kg is entered, a price per kg is required.
   const secondGradeMissingPrice =
@@ -964,6 +978,7 @@ export function ProcessStageForm({
 
       const { data } = await api.post(`/process/${stage}`, {
         ...values,
+        ...(isWashing && sievingEnabled ? { method: washMethod } : {}),
         inputBatchNumber:
           activeBatch || selected?.batchNumber || lotLines[0]?.batchNumber || values.inputBatchNumber,
         qtyInput: isMultiLotStage ? lotTotalIn : Number(values.qtyInput),
@@ -1223,7 +1238,163 @@ export function ProcessStageForm({
           >
             <input type="hidden" {...register('inputBatchNumber', { required: true })} />
 
-            {isMultiLotStage && (
+            {isWashing && sievingEnabled && (
+              <Card className="flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
+                <div>
+                  <p className="text-xs font-semibold text-zinc-900">Method for this run</p>
+                  <p className="text-[11px] text-zinc-500">Choose Washing or Sieving (one per run).</p>
+                </div>
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+                  {(['WASHING', 'SIEVING'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setWashMethod(m)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                        washMethod === m
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {m === 'WASHING' ? 'Washing' : 'Sieving'}
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {bulkEnabled && (
+              <Card className="flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
+                <div>
+                  <p className="text-xs font-semibold text-zinc-900">Processing mode</p>
+                  <p className="text-[11px] text-zinc-500">Process one batch, or combine multiple batches into one bulk lot.</p>
+                </div>
+                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setBulkMode(false)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${!bulkMode ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'}`}
+                  >
+                    Single lot
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkMode(true)}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${bulkMode ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'}`}
+                  >
+                    Bulk (multiple lots)
+                  </button>
+                </div>
+              </Card>
+            )}
+
+            {bulkEnabled && bulkMode ? (
+              <Card className="space-y-4 p-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-900">
+                    Bulk {isWashing && sievingEnabled && washMethod === 'SIEVING' ? 'sieving' : meta.title.toLowerCase()}
+                  </h2>
+                  <p className="text-xs text-zinc-500">Select the input lots to combine and enter total output weight.</p>
+                </div>
+                {bulkError && (
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{bulkError}</p>
+                )}
+                <div className="max-h-64 divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-zinc-200">
+                  {(inputs.data || []).length === 0 ? (
+                    <p className="p-4 text-xs text-zinc-500">{meta.emptyHint}</p>
+                  ) : (
+                    (inputs.data || []).map((b) => {
+                      const checked = bulkSelected[b.id] !== undefined
+                      const avail = Number(b.availableKg ?? 0)
+                      return (
+                        <div key={b.id} className="flex items-center gap-3 px-3 py-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              setBulkSelected((prev) => {
+                                const next = { ...prev }
+                                if (e.target.checked) next[b.id] = String(avail)
+                                else delete next[b.id]
+                                return next
+                              })
+                            }}
+                            className="size-4 accent-zinc-900"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-mono font-semibold text-zinc-900">{b.batchNumber}</p>
+                            <p className="text-[11px] text-zinc-500">Available: {avail.toLocaleString()} kg</p>
+                          </div>
+                          {checked && (
+                            <input
+                              type="number"
+                              step="any"
+                              className="dgn-input w-24 text-xs"
+                              value={bulkSelected[b.id]}
+                              onChange={(e) =>
+                                setBulkSelected((prev) => ({ ...prev, [b.id]: e.target.value }))
+                              }
+                            />
+                          )}
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Total output (kg)">
+                    <input type="number" step="any" className="dgn-input w-full" value={bulkOutputKg} onChange={(e) => setBulkOutputKg(e.target.value)} />
+                  </Field>
+                  <Field label="Labour cost (₦)">
+                    <input type="number" step="any" className="dgn-input w-full" value={bulkLabourCost} onChange={(e) => setBulkLabourCost(e.target.value)} />
+                  </Field>
+                  <Field label="Other cost (₦)">
+                    <input type="number" step="any" className="dgn-input w-full" value={bulkOtherCost} onChange={(e) => setBulkOtherCost(e.target.value)} />
+                  </Field>
+                </div>
+                <Field label="Notes (optional)">
+                  <input className="dgn-input w-full" value={bulkNotes} onChange={(e) => setBulkNotes(e.target.value)} />
+                </Field>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  className="dgn-btn dgn-btn-primary"
+                  onClick={async () => {
+                    setBulkError('')
+                    const items = Object.entries(bulkSelected)
+                      .map(([batchId, qty]) => ({ batchId: Number(batchId), qtyKg: Number(qty) }))
+                      .filter((i) => i.qtyKg > 0)
+                    if (!items.length) return setBulkError('Select at least one batch with weight > 0.')
+                    if (!(Number(bulkOutputKg) > 0)) return setBulkError('Enter total output weight in kg.')
+                    setBulkBusy(true)
+                    try {
+                      const { data } = await api.post(`/process/${stage}/bulk`, {
+                        inputs: items,
+                        outputKg: Number(bulkOutputKg),
+                        labourCost: Number(bulkLabourCost || 0),
+                        otherCost: Number(bulkOtherCost || 0),
+                        notes: bulkNotes || undefined,
+                        ...(isWashing && sievingEnabled ? { method: washMethod } : {}),
+                      })
+                      await queryClient.invalidateQueries()
+                      const createdNo = data?.data?.batch?.batchNumber
+                      navigate(createdNo ? `/batches/${createdNo}` : `/process/${stage}`)
+                    } catch (err) {
+                      setBulkError(
+                        (err as { response?: { data?: { err?: string } } })?.response?.data?.err ||
+                          'Could not record bulk run.',
+                      )
+                    } finally {
+                      setBulkBusy(false)
+                    }
+                  }}
+                >
+                  {bulkBusy ? 'Saving…' : 'Save bulk run'}
+                </button>
+              </Card>
+            ) : null}
+
+            {!(bulkEnabled && bulkMode) && isMultiLotStage && (
               <Card className="p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1364,7 +1535,7 @@ export function ProcessStageForm({
                       </div>
                     )}
 
-                    {isWashing && (
+                    {isWashing && secondGradeEnabled && (
                       <div className="mt-4 rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div>

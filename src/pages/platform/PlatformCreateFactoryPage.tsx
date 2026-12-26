@@ -58,8 +58,26 @@ export function PlatformCreateFactoryPage() {
   const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
   const [enableWorkTargets, setEnableWorkTargets] = useState(false)
   const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
+  const [factoryType, setFactoryType] = useState('FULL')
+  const [parentId, setParentId] = useState('')
+  const [enableWallet, setEnableWallet] = useState(true)
+  const [enablePaymentVouchers, setEnablePaymentVouchers] = useState(true)
+  const [scrapBuyMode, setScrapBuyMode] = useState('STANDARD')
+  const [requireScrapGpsPhoto, setRequireScrapGpsPhoto] = useState(true)
+  const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
+  const [enableSieving, setEnableSieving] = useState(false)
+  const [enableSecondGrade, setEnableSecondGrade] = useState(true)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const allFactories = useQuery({
+    queryKey: ['platform-factories'],
+    queryFn: async () => {
+      const { data } = await api.get('/platform/organizations')
+      return data.data as FactoryRow[]
+    },
+  })
+  const groupOptions = (allFactories.data || []).filter((f) => f.factoryType === 'GROUP')
 
   const plans = useQuery({
     queryKey: ['platform-plans'],
@@ -103,6 +121,15 @@ export function PlatformCreateFactoryPage() {
         allowRawMaterialSale,
         enableWorkTargets,
         approvalMode,
+        factoryType,
+        parentId: factoryType !== 'GROUP' && parentId ? Number(parentId) : null,
+        enableWallet,
+        enablePaymentVouchers,
+        scrapBuyMode,
+        requireScrapGpsPhoto,
+        enableBulkProcessing,
+        enableSieving,
+        enableSecondGrade,
         menuAccess,
       })
       return data.data as FactoryRow
@@ -280,6 +307,97 @@ export function PlatformCreateFactoryPage() {
               <Label className="text-xs font-medium">Invoice total</Label>
               <p className="flex h-9 items-center text-sm font-semibold tabular-nums">{money(invoiceTotal, 'NGN')}</p>
             </div>
+          </div>
+        </section>
+
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <h2 className="text-sm font-semibold">Factory type & workflow modules</h2>
+            <p className="text-xs text-zinc-500">
+              Choose whether this is a standalone factory, a parent group, or a specialized sub-factory, and turn modules on or off.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Factory type</Label>
+              <Select
+                value={factoryType}
+                onValueChange={(v) => {
+                  setFactoryType(v)
+                  if (v === 'GROUP') setParentId('')
+                  if (v === 'WASH_ONLY') setEnableSieving(true)
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="FULL">Full single factory (scrap → finished goods)</SelectItem>
+                  <SelectItem value="GROUP">Parent company (Group holding)</SelectItem>
+                  <SelectItem value="RECYCLING">Recycling only (scrap → pellets)</SelectItem>
+                  <SelectItem value="WASH_ONLY">Wash / Sieve branch (sends for tolling)</SelectItem>
+                  <SelectItem value="PRODUCTION">Production only (pellets → finished goods)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {factoryType !== 'GROUP' ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Parent company (optional)</Label>
+                <Select value={parentId || 'none'} onValueChange={(v) => setParentId(v === 'none' ? '' : v)}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Standalone (no parent)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Standalone (no parent)</SelectItem>
+                    {groupOptions.map((g) => (
+                      <SelectItem key={g.id} value={String(g.id)}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            {factoryType !== 'PRODUCTION' && factoryType !== 'GROUP' ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Scrap buying mode</Label>
+                <Select value={scrapBuyMode} onValueChange={setScrapBuyMode}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="STANDARD">Standard (single price)</SelectItem>
+                    <SelectItem value="MULTI_PRICE_EXCLUDE_WASTE">Multi-price (exclude waste from pay)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
+          <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={enableWallet} onChange={(e) => setEnableWallet(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Enable processing wallet
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={enablePaymentVouchers} onChange={(e) => setEnablePaymentVouchers(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Enable payment vouchers (PV)
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={requireScrapGpsPhoto} onChange={(e) => setRequireScrapGpsPhoto(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Require GPS & photo on scrap buying
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={enableBulkProcessing} onChange={(e) => setEnableBulkProcessing(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Enable bulk crushing / washing
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={enableSieving} onChange={(e) => setEnableSieving(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Enable sieving stage
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={enableSecondGrade} onChange={(e) => setEnableSecondGrade(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Enable second grade
+            </label>
           </div>
         </section>
 

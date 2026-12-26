@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Lightbulb, Monitor, Server } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Copy, Download, Lightbulb, Monitor, Server } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,12 @@ type ErrorDetail = {
 function getSuggestedAction(row: ErrorDetail): { title: string; tip: string } {
   const msg = String(row.message || '').toLowerCase()
   const code = row.statusCode || 0
+  if (msg.includes('findall') || msg.includes('findone') || msg.includes('findbypk') || (msg.includes('cannot read properties of undefined') && row.source === 'backend')) {
+    return {
+      title: 'Missing backend model or undefined object',
+      tip: `Check the controller behind ${row.method ? `${row.method} ` : ''}${row.path || 'this endpoint'} — usually a model is not registered in backend/src/models/index.js or a field is undefined.`,
+    }
+  }
   if (code === 401 || msg.includes('unauthorized') || msg.includes('token')) {
     return {
       title: 'Session expired or invalid sign-in',
@@ -55,26 +61,33 @@ function getSuggestedAction(row: ErrorDetail): { title: string; tip: string } {
   if (code >= 500 || msg.includes('sequelize') || msg.includes('database') || msg.includes('column')) {
     return {
       title: 'Server or database error',
-      tip: 'Expand Technical Details below and check pm2 logs on the VPS. If it mentions a missing column or table, restart the backend so schema sync runs.',
+      tip: 'Check the stack trace above and run pm2 logs factory-manager on the VPS. If it mentions a missing column or table, restart the backend so schema sync runs.',
     }
   }
   if (row.source === 'ui') {
     return {
       title: 'Screen rendering error in the browser',
-      tip: 'Review the user’s recent actions below to reproduce the exact page state, then expand Technical Details for the exact line.',
+      tip: 'Review the last 5 steps below to reproduce the exact page state, and check the stack trace above for the exact line.',
     }
   }
   return {
     title: 'Investigate & mark resolved once fixed',
-    tip: 'Review where and who hit this error below, reproduce it if needed, and mark it resolved after verifying the fix.',
+    tip: 'Review the request details below, reproduce if needed, and mark it resolved after verifying the fix.',
   }
+}
+
+function formatIp(ip: string | null) {
+  if (!ip) return ''
+  if (ip === '::1' || ip === '127.0.0.1') return `localhost (${ip})`
+  return ip
 }
 
 export function PlatformErrorDetailPage() {
   const { id } = useParams()
   const qc = useQueryClient()
   const [note, setNote] = useState('')
-  const [showTech, setShowTech] = useState(false)
+  const [copied, setCopied] = useState('')
+  const [showAllSteps, setShowAllSteps] = useState(false)
 
   const errorQuery = useQuery({
     queryKey: ['platform-error', id],
@@ -100,6 +113,42 @@ export function PlatformErrorDetailPage() {
   const row = errorQuery.data
   const suggestion = row ? getSuggestedAction(row) : null
 
+  const copyText = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(label)
+      setTimeout(() => setCopied(''), 2000)
+    } catch {
+      setNote('Could not copy to clipboard.')
+    }
+  }
+
+  const diagnosticSummary = row
+    ? [
+        `Error #${row.id}: ${row.message}`,
+        `Status: ${row.status} | Source: ${row.source}${row.statusCode ? ` | HTTP ${row.statusCode}` : ''}`,
+        `Factory: ${row.factoryName || 'Platform / unknown'}`,
+        `User: ${[row.actorName, row.actorEmail].filter(Boolean).join(' · ') || 'Not signed in'}`,
+        `Endpoint: ${[row.method, row.path].filter(Boolean).join(' ') || '—'}`,
+        `Page URL: ${row.pageUrl || '—'}`,
+        `Time: ${row.createdAt ? new Date(row.createdAt).toISOString() : '—'}`,
+        row.stack ? `\nStack trace:\n${row.stack}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : ''
+
+  const exportDiagnostic = () => {
+    if (!row) return
+    const blob = new Blob([JSON.stringify(row, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `error-${row.id}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <PageLayout
       back
@@ -120,7 +169,15 @@ export function PlatformErrorDetailPage() {
       }
     >
       {errorQuery.isLoading ? (
-        <p className="py-6 text-sm text-zinc-500">Loading…</p>
+        <div className="space-y-3">
+          <div className="h-8 w-64 animate-pulse rounded-lg bg-slate-100" />
+          <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+            <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+            <div className="h-14 animate-pulse rounded-lg bg-slate-100" />
+          </div>
+        </div>
       ) : errorQuery.isError || !row ? (
         <p className="py-6 text-sm text-red-600">Could not load this error.</p>
       ) : (
@@ -148,8 +205,43 @@ export function PlatformErrorDetailPage() {
             </span>
           </div>
 
+          {row ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5">
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => copyText('id', String(row.id))}>
+                <Copy className="mr-1.5 size-3.5" />
+                {copied === 'id' ? 'Copied ID' : 'Copy error ID'}
+              </Button>
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => copyText('summary', diagnosticSummary)}>
+                <Copy className="mr-1.5 size-3.5" />
+                {copied === 'summary' ? 'Copied summary' : 'Copy diagnostic summary'}
+              </Button>
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={exportDiagnostic}>
+                <Download className="mr-1.5 size-3.5" />
+                Export JSON
+              </Button>
+            </div>
+          ) : null}
+
+          {row.stack ? (
+            <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <span>Stack trace</span>
+                <button
+                  type="button"
+                  onClick={() => copyText('stack', row.stack || '')}
+                  className="text-slate-300 hover:text-white"
+                >
+                  {copied === 'stack' ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <pre className="max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-slate-100 whitespace-pre-wrap">
+                {row.stack}
+              </pre>
+            </section>
+          ) : null}
+
           {suggestion ? (
-            <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+            <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
               <div className="flex items-start gap-2.5">
                 <Lightbulb className="mt-0.5 size-4 shrink-0 text-amber-700" />
                 <div>
@@ -160,90 +252,122 @@ export function PlatformErrorDetailPage() {
             </section>
           ) : null}
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <Info label="Factory" value={row.factoryName || 'Platform / unknown'} />
-            <Info label="Affected user" value={[row.actorName, row.actorEmail].filter(Boolean).join(' · ') || 'Not signed in'} />
-            <Info label="API / Location" value={[row.method, row.path].filter(Boolean).join(' ') || row.pageUrl || 'Unknown'} />
-            <Info label="Page URL" value={row.pageUrl || '—'} />
-            <Info label="IP address" value={row.ipAddress || '—'} />
-            <Info label="Browser / Device" value={row.userAgent ? row.userAgent.slice(0, 64) : '—'} />
-          </div>
-
-          <section className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Steps right before the error</h2>
-              {row.recentActions.length ? (
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                  {row.recentActions.length} {row.recentActions.length === 1 ? 'step' : 'steps'}
-                </span>
-              ) : null}
-            </div>
-            {row.recentActions.length ? (
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <ol className="divide-y divide-slate-100">
-                  {row.recentActions.map((item, index) => {
-                    const isLast = index === row.recentActions.length - 1
-                    return (
-                      <li
-                        key={`${item.at || index}-${index}`}
-                        className={`flex items-center gap-2.5 px-3 py-1.5 text-xs ${isLast ? 'bg-rose-50/50' : 'hover:bg-slate-50/80'}`}
-                      >
-                        <span
-                          className={`flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
-                            isLast ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {index + 1}
-                        </span>
-                        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className={`font-medium ${isLast ? 'text-rose-900' : 'text-slate-900'}`}>
-                            {item.label || item.kind || 'Action'}
-                          </span>
-                          {item.kind ? (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
-                              {item.kind}
-                            </span>
-                          ) : null}
-                          {item.path ? (
-                            <span className="truncate font-mono text-[10px] text-slate-500">
-                              {item.path}
-                            </span>
-                          ) : null}
-                        </div>
-                        {item.at ? (
-                          <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                            {new Date(item.at).toLocaleTimeString()}
-                          </span>
-                        ) : null}
-                      </li>
-                    )
-                  })}
-                </ol>
+          {(() => {
+            const isServer = row.source !== 'ui'
+            const infoItems: Array<{ label: string; value: string; mono?: boolean }> = []
+            if (isServer && (row.method || row.path)) {
+              infoItems.push({
+                label: 'API Endpoint',
+                value: [row.method, row.path].filter(Boolean).join(' '),
+                mono: true,
+              })
+            }
+            if (!isServer && row.pageUrl) {
+              infoItems.push({ label: 'Page URL', value: row.pageUrl, mono: true })
+            }
+            if (isServer && row.pageUrl) {
+              infoItems.push({ label: 'Triggered from page', value: row.pageUrl, mono: true })
+            }
+            infoItems.push({ label: 'Factory', value: row.factoryName || 'Platform / unknown' })
+            infoItems.push({
+              label: 'Affected user',
+              value: [row.actorName, row.actorEmail].filter(Boolean).join(' · ') || 'Not signed in',
+            })
+            if (row.ipAddress) {
+              infoItems.push({ label: 'IP address', value: formatIp(row.ipAddress), mono: true })
+            }
+            if (row.userAgent) {
+              infoItems.push({ label: 'Browser / Device', value: row.userAgent.slice(0, 72) })
+            }
+            return (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {infoItems.map((item) => (
+                  <Info key={item.label} label={item.label} value={item.value} mono={item.mono} />
+                ))}
               </div>
-            ) : (
-              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+            )
+          })()}
+
+          {(row.source === 'ui' || row.recentActions.length > 0) && (
+            <section className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Steps right before the error
+              </h2>
+              <div className="flex items-center gap-2">
+                {row.recentActions.length > 5 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSteps((v) => !v)}
+                    className="text-[11px] font-semibold text-sky-700 hover:underline"
+                  >
+                    {showAllSteps
+                      ? 'Show last 5 only'
+                      : `Show ${row.recentActions.length - 5} earlier`}
+                  </button>
+                ) : null}
+                {row.recentActions.length ? (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                    {row.recentActions.length} total
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            {row.recentActions.length ? (() => {
+              const hiddenCount = Math.max(0, row.recentActions.length - 5)
+              const visibleSteps = showAllSteps ? row.recentActions : row.recentActions.slice(-5)
+              const offset = showAllSteps ? 0 : hiddenCount
+              return (
+                <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  <ol className="divide-y divide-slate-100">
+                    {visibleSteps.map((item, i) => {
+                      const realIndex = offset + i
+                      const isLast = realIndex === row.recentActions.length - 1
+                      return (
+                        <li
+                          key={`${item.at || realIndex}-${realIndex}`}
+                          className={`flex items-center gap-2 px-2.5 py-1 text-[11px] ${isLast ? 'bg-rose-50/60' : 'hover:bg-slate-50/80'}`}
+                        >
+                          <span
+                            className={`flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold ${
+                              isLast ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {realIndex + 1}
+                          </span>
+                          <div className="min-w-0 flex-1 flex items-center gap-1.5 truncate">
+                            <span className={`truncate font-medium ${isLast ? 'text-rose-900' : 'text-slate-900'}`}>
+                              {item.label || item.kind || 'Action'}
+                            </span>
+                            {item.kind ? (
+                              <span className="shrink-0 rounded bg-slate-100 px-1 py-px text-[9px] font-medium uppercase text-slate-500">
+                                {item.kind}
+                              </span>
+                            ) : null}
+                            {item.path ? (
+                              <span className="hidden truncate font-mono text-[10px] text-slate-400 sm:inline">
+                                {item.path}
+                              </span>
+                            ) : null}
+                          </div>
+                          {item.at ? (
+                            <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                              {new Date(item.at).toLocaleTimeString()}
+                            </span>
+                          ) : null}
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </div>
+              )
+            })() : (
+              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
                 No recent actions were captured with this error.
               </p>
             )}
-          </section>
-
-          {row.stack ? (
-            <section className="rounded-xl border border-slate-200 bg-white">
-              <button
-                type="button"
-                onClick={() => setShowTech((prev) => !prev)}
-                className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <span>Technical details (stack trace)</span>
-                {showTech ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-              </button>
-              {showTech ? (
-                <pre className="overflow-x-auto border-t border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-800 whitespace-pre-wrap">
-                  {row.stack}
-                </pre>
-              ) : null}
             </section>
-          ) : null}
+          )}
           {note ? <p className="text-sm text-red-600">{note}</p> : null}
         </div>
       )}
@@ -251,11 +375,13 @@ export function PlatformErrorDetailPage() {
   )
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Info({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
       <p className="text-[11px] font-medium text-slate-500">{label}</p>
-      <p className="mt-0.5 truncate text-xs font-medium text-slate-900">{value}</p>
+      <p className={`mt-0.5 truncate text-xs font-medium text-slate-900 ${mono ? 'font-mono text-[11px]' : ''}`}>
+        {value}
+      </p>
     </div>
   )
 }

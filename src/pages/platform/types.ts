@@ -26,6 +26,17 @@ export type FactoryRow = {
   name: string
   slug: string
   isActive: boolean
+  parentId?: number | null
+  parent?: { id: number; name: string; slug: string } | null
+  childCount?: number
+  factoryType?: 'FULL' | 'GROUP' | 'RECYCLING' | 'WASH_ONLY' | 'PRODUCTION' | string
+  enableWallet?: boolean
+  enablePaymentVouchers?: boolean
+  scrapBuyMode?: 'STANDARD' | 'MULTI_PRICE_EXCLUDE_WASTE' | string
+  requireScrapGpsPhoto?: boolean
+  enableBulkProcessing?: boolean
+  enableSieving?: boolean
+  enableSecondGrade?: boolean
   allowSalesDiscount?: boolean
   maxDiscountPercent?: number
   allowRawMaterialSale?: boolean
