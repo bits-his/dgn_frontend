@@ -104,6 +104,8 @@ import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
 import { AlertsPage } from '@/pages/AlertsPage'
+import { ReportPage } from '@/pages/ReportPage'
+import { AnalyticsPage } from '@/pages/AnalyticsPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
 
@@ -286,6 +288,8 @@ function App() {
                 <Route path="/targets" element={<WorkTargetsPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
                 <Route path="/intelligence" element={<IntelligencePage />} />
+                <Route path="/reports" element={<ReportPage />} />
+                <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />
                 <Route path="/masters" element={<MastersPage />} />
               </Route>
