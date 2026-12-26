@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ColumnDef } from '@tanstack/react-table'
-import { Fingerprint, Save } from 'lucide-react'
+import type { ColumnDef, ColumnMeta } from '@tanstack/react-table'
+import { Save } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -37,7 +36,7 @@ type SheetRow = {
   shiftId: number | null
 }
 
-type Shift = { id: number; code: string; name: string }
+type Shift = { id: number; code: string; name: string; startTime?: string | null; endTime?: string | null }
 
 type Sheet = {
   businessDate: string
@@ -59,6 +58,13 @@ type Sheet = {
   }
 }
 
+const STATUS_SHORT: Record<string, string> = {
+  PRESENT: 'Came',
+  HALF_DAY: 'Half',
+  ABSENT: 'Absent',
+  LEAVE: 'Leave',
+}
+
 const STATUS_LABEL: Record<string, string> = {
   PRESENT: 'Came',
   HALF_DAY: 'Half day',
@@ -77,6 +83,33 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10)
 }
 
+/**
+ * Pick the shift whose time window contains "now" so the sheet opens on the
+ * shift that is actually running (evening opens Evening, etc.). Handles
+ * windows that cross midnight; falls back to MORNING / first shift.
+ */
+function pickCurrentShift(shifts: Array<{ id: number; code: string; startTime?: string | null; endTime?: string | null }>): { id: number } | null {
+  if (!shifts.length) return null
+  const toMinutes = (value?: string | null) => {
+    const match = /^(\d{1,2}):(\d{2})/.exec(String(value || ''))
+    if (!match) return null
+    return Number(match[1]) * 60 + Number(match[2])
+  }
+  const now = new Date()
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+
+  const inWindow = shifts.find((s) => {
+    const start = toMinutes(s.startTime)
+    const end = toMinutes(s.endTime)
+    if (start == null || end == null) return false
+    if (start <= end) return nowMin >= start && nowMin < end
+    // Cross-midnight window (e.g. 22:00 → 06:00)
+    return nowMin >= start || nowMin < end
+  })
+  if (inWindow) return inWindow
+  return shifts.find((s) => s.code === 'MORNING') ?? shifts[0]
+}
+
 export function AttendancePage() {
   const user = useAuthStore((s) => s.user)
   const canManage = hasPermission(user, 'labour.manage')
@@ -85,21 +118,6 @@ export function AttendancePage() {
     <PageLayout
       title="Attendance"
       description="Mark who came and who did not. Managers can change a saved day."
-      actions={
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/attendance/rates">Pay rates</Link>
-          </Button>
-          {canManage ? (
-            <Button size="sm" asChild>
-              <Link to="/attendance/check-in">
-                <Fingerprint className="size-3.5" />
-                Check-in
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      }
     >
       <AttendanceSheet canManage={canManage} />
     </PageLayout>
@@ -132,8 +150,8 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     if (shiftId != null) return
     if (!shifts.length) return
-    const morning = shifts.find((s) => s.code === 'MORNING') || shifts[0]
-    setShiftId(morning.id)
+    const current = pickCurrentShift(shifts)
+    if (current) setShiftId(current.id)
   }, [shiftId, shifts])
 
   const effective = (row: SheetRow) => {
@@ -156,9 +174,11 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
   const setStatus = (row: SheetRow, status: string) => {
     const current = effective(row)
     const working = status === 'PRESENT' || status === 'HALF_DAY'
+    // Hours only matter for hourly-paid workers; other pay types ignore it.
+    const hourly = row.payType === 'HOURLY'
     patch(row, {
       status,
-      hoursWorked: working ? (Number(current.hoursWorked) > 0 ? current.hoursWorked : status === 'HALF_DAY' ? 4 : 8) : 0,
+      hoursWorked: working && hourly ? (Number(current.hoursWorked) > 0 ? current.hoursWorked : status === 'HALF_DAY' ? 4 : 8) : 0,
       overtimeHours: working ? current.overtimeHours ?? 0 : 0,
       piecesProduced: working ? current.piecesProduced ?? 0 : 0,
     })
@@ -213,6 +233,11 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     })
   }, [sheet.data, presence, draft])
 
+  const sheetHasHourly = useMemo(
+    () => (sheet.data?.rows ?? []).some((row) => row.payType === 'HOURLY'),
+    [sheet.data],
+  )
+
   const columns = useMemo<ColumnDef<SheetRow>[]>(
     () => [
       {
@@ -244,34 +269,41 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
                     entry.status === status ? STATUS_STYLE[status] : 'border-zinc-200 bg-white text-zinc-700'
                   }`}
                 >
-                  {STATUS_LABEL[status] ?? status}
+                  <span className="sm:hidden">{STATUS_SHORT[status] ?? status}</span>
+                  <span className="hidden sm:inline">{STATUS_LABEL[status] ?? status}</span>
                 </button>
               ))}
             </div>
           )
         },
       },
-      {
-        id: 'hours',
-        header: 'Hours',
-        cell: ({ row }) => {
-          const entry = effective(row.original)
-          const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
-          if (!working) return '—'
-          return (
-            <Input
-              type="number"
-              className="h-8 w-16 text-xs"
-              disabled={!canManage}
-              value={String(entry.hoursWorked ?? '')}
-              onChange={(e) => patch(row.original, { hoursWorked: Number(e.target.value) })}
-            />
-          )
-        },
-      },
+      // Hours only feed hourly-paid workers; skip the column entirely when the
+      // sheet has none, so daily/monthly sheets stay clean.
+      ...(sheetHasHourly
+        ? [
+            {
+              id: 'hours',
+              header: 'Hours',
+              cell: ({ row }: { row: { original: SheetRow } }) => {
+                const entry = effective(row.original)
+                const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
+                if (!working) return '—'
+                return (
+                  <Input
+                    type="number"
+                    className="h-8 w-16 text-xs"
+                    disabled={!canManage}
+                    value={String(entry.hoursWorked ?? '')}
+                    onChange={(e) => patch(row.original, { hoursWorked: Number(e.target.value) })}
+                  />
+                )
+              },
+            },
+          ]
+        : []),
       {
         id: 'ot',
-        header: 'Overtime',
+        header: 'Overtime (hrs)',
         cell: ({ row }) => {
           const entry = effective(row.original)
           const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
@@ -290,20 +322,25 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
       {
         id: 'saved',
         header: 'Saved',
+        // Card view (mobile) already shows change/saved state per field row.
+        meta: { hideOnMobile: true } as ColumnMeta<SheetRow>,
         cell: ({ row }) => (draft[row.original.employeeId] ? 'Changed' : row.original.recorded ? 'Saved' : 'Not marked'),
       },
     ],
-    [canManage, sheet.data, draft],
+    [canManage, sheet.data, draft, sheetHasHourly],
   )
 
   const t = sheet.data?.totals
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Filters — compact two-across on phones, labels hidden until sm so the
+          controls themselves don't consume half the screen. */}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <div>
-          <Label className="mb-1 block text-xs">Date</Label>
+          <Label className="mb-0.5 block text-[10px] font-semibold text-zinc-500 sm:mb-1 sm:text-xs sm:font-medium sm:text-inherit">Date</Label>
           <Input
+            className="h-9 text-xs"
             type="date"
             value={date}
             onChange={(e) => {
@@ -313,9 +350,9 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
           />
         </div>
         <div>
-          <Label className="mb-1 block text-xs">Shift</Label>
+          <Label className="mb-0.5 block text-[10px] font-semibold text-zinc-500 sm:mb-1 sm:text-xs sm:font-medium sm:text-inherit">Shift</Label>
           <Select value={shiftId ? String(shiftId) : ''} onValueChange={(val) => { setShiftId(Number(val)); setDraft({}) }}>
-            <SelectTrigger>
+            <SelectTrigger className="h-9 text-xs">
               <SelectValue placeholder="Shift" />
             </SelectTrigger>
             <SelectContent>
@@ -328,10 +365,10 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
           </Select>
         </div>
         <div>
-          <Label className="mb-1 block text-xs">Workers</Label>
+          <Label className="mb-0.5 block text-[10px] font-semibold text-zinc-500 sm:mb-1 sm:text-xs sm:font-medium sm:text-inherit">Workers</Label>
           <Select value={workforce} onValueChange={(val) => { setWorkforce(val as typeof workforce); setDraft({}) }}>
-            <SelectTrigger>
-              <SelectValue />
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder="Workers" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Everyone</SelectItem>
@@ -341,10 +378,10 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
           </Select>
         </div>
         <div>
-          <Label className="mb-1 block text-xs">Show</Label>
+          <Label className="mb-0.5 block text-[10px] font-semibold text-zinc-500 sm:mb-1 sm:text-xs sm:font-medium sm:text-inherit">Show</Label>
           <Select value={presence} onValueChange={(val) => setPresence(val as typeof presence)}>
-            <SelectTrigger>
-              <SelectValue />
+            <SelectTrigger className="h-9 text-xs">
+              <SelectValue placeholder="Show" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All</SelectItem>
@@ -358,21 +395,30 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
 
       {t && shiftId ? (
         <p className="text-xs text-zinc-600">
-          {t.present} came, {t.halfDay} half day, {t.absent} did not come, {t.onLeave} leave, {t.notRecorded} not marked.
+          {(() => {
+            const parts: string[] = []
+            if (t.present) parts.push(`${t.present} came`)
+            if (t.halfDay) parts.push(`${t.halfDay} half day`)
+            if (t.absent) parts.push(`${t.absent} absent`)
+            if (t.onLeave) parts.push(`${t.onLeave} leave`)
+            if (t.notRecorded) parts.push(`${t.notRecorded} not marked`)
+            if (!parts.length) return 'All workers marked.'
+            return `${parts.join(' · ')}.`
+          })()}
         </p>
       ) : null}
 
       {canManage && sheet.data && shiftId ? (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => markAll('PRESENT')}>
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => markAll('PRESENT')}>
             Mark all came
           </Button>
-          <Button variant="outline" size="sm" onClick={() => markAll('ABSENT')}>
-            Mark all did not come
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => markAll('ABSENT')}>
+            Mark all absent
           </Button>
-          <Button size="sm" disabled={saving} onClick={save}>
+          <Button size="sm" className="h-8 text-xs" disabled={saving} onClick={save}>
             <Save className="size-3.5" />
-            {saving ? 'Saving…' : 'Save attendance'}
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
       ) : null}
@@ -380,7 +426,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
       {message && <p className="text-xs text-emerald-800">{message}</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}
 
-      {shiftId ? <CustomTable1 data={rows} columns={columns} filter loading={sheet.isLoading} /> : null}
+      {shiftId ? <CustomTable1 data={rows} columns={columns} loading={sheet.isLoading} card pagination={rows.length > 25} /> : null}
     </div>
   )
 }
