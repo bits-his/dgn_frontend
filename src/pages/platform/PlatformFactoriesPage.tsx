@@ -123,28 +123,15 @@ export function PlatformFactoriesPage() {
         id: 'actions',
         header: '',
         cell: ({ row }) => (
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end">
             <Button size="sm" variant="outline" asChild>
               <Link to={`/platform/factories/${row.original.id}`}>Edit</Link>
             </Button>
-            <Button size="sm" variant="outline" asChild>
-              <Link to={`/platform/billing/subscriptions/${row.original.id}`}>Subscription</Link>
-            </Button>
-            {row.original.slug !== 'dgn' && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={setStatus.isPending}
-                onClick={() => setStatus.mutate({ id: row.original.id, isActive: !row.original.isActive })}
-              >
-                {row.original.isActive ? 'Suspend' : 'Reactivate'}
-              </Button>
-            )}
           </div>
         ),
       },
     ],
-    [setStatus],
+    [],
   )
 
   return (

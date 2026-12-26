@@ -85,13 +85,17 @@ export function StockLedgerPage() {
     },
   })
 
+  const finishedRows = useMemo(
+    () => (ledger.data || []).filter((r) => Boolean(r.productName)),
+    [ledger.data],
+  )
   const totalIn = useMemo(
-    () => ledger.data?.filter((r) => r.direction === 'IN').reduce((s, r) => s + Number(r.qty), 0) ?? 0,
-    [ledger.data]
+    () => finishedRows.filter((r) => r.direction === 'IN').reduce((s, r) => s + Number(r.qty), 0),
+    [finishedRows],
   )
   const totalOut = useMemo(
-    () => ledger.data?.filter((r) => r.direction === 'OUT').reduce((s, r) => s + Number(r.qty), 0) ?? 0,
-    [ledger.data]
+    () => finishedRows.filter((r) => r.direction === 'OUT').reduce((s, r) => s + Number(r.qty), 0),
+    [finishedRows],
   )
 
   const resetFilters = () => {
@@ -228,39 +232,39 @@ export function StockLedgerPage() {
         </Button>
       }
     >
-      <div className="space-y-4">
-        {/* Metric summary banner */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <div className="rounded-xl border border-zinc-200/80 bg-white p-3 shadow-xs">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              Total Movements
+      <div className="space-y-2.5">
+        {/* Compact metric summary strip */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-white px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+              Movements
             </span>
-            <div className="text-base sm:text-xl font-bold tracking-tight text-zinc-900 mt-0.5">
-              {ledger.data?.length ?? 0}
-            </div>
+            <span className="font-mono text-sm font-bold tabular-nums text-zinc-900">
+              {finishedRows.length}
+            </span>
           </div>
-          <div className="rounded-xl border border-zinc-200/80 bg-white p-3 shadow-xs">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-600">
-              Total Receipts (IN)
+          <div className="flex items-center justify-between rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+              In
             </span>
-            <div className="text-base sm:text-xl font-bold tracking-tight text-emerald-700 mt-0.5 tabular-nums">
+            <span className="font-mono text-sm font-bold tabular-nums text-emerald-700">
               {fmt(totalIn)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-zinc-200/80 bg-white p-3 shadow-xs">
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-rose-600">
-              Total Outflow (OUT)
             </span>
-            <div className="text-base sm:text-xl font-bold tracking-tight text-rose-700 mt-0.5 tabular-nums">
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-rose-200/80 bg-rose-50/50 px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-rose-700">
+              Out
+            </span>
+            <span className="font-mono text-sm font-bold tabular-nums text-rose-700">
               {fmt(totalOut)}
-            </div>
+            </span>
           </div>
         </div>
 
         {/* Filters Bar */}
-        <div className={`space-y-3 ${showFilters ? 'block' : 'hidden sm:block'}`}>
-          <div className="rounded-xl border border-zinc-200/80 bg-white p-3.5 shadow-xs">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+        <div className={`${showFilters ? 'block' : 'hidden sm:block'}`}>
+          <div className="rounded-lg border border-zinc-200 bg-white p-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
               {/* Direction Filter */}
               <div>
                 <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
@@ -376,7 +380,7 @@ export function StockLedgerPage() {
 
         {/* Custom Table with No Outer Card Wrapper */}
         <CustomTable1
-          data={ledger.data || []}
+          data={finishedRows}
           columns={columns}
           loading={ledger.isLoading}
         />

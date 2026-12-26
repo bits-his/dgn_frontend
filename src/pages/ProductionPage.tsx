@@ -180,7 +180,7 @@ export function ProductionPage() {
                       Damage
                     </p>
                     <p className="text-sm font-bold tabular-nums text-red-800">
-                      {fmt(row.qtyDamage)} pcs
+                      {fmt(row.qtyDamage)} kg
                     </p>
                   </div>
                 </div>

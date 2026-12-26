@@ -14,6 +14,12 @@ import { colorName } from '@/pages/ProcessStagePage'
 type DamagedLot = {
   id: number
   piecesRemaining: number
+  pieces?: number
+  productName?: string | null
+  outputBatchNumber?: string | null
+  sourceBatchNumber?: string | null
+  sortColor?: string | null
+  createdAt?: string | null
 }
 
 type ColorLine = {
@@ -215,6 +221,43 @@ export function DamagedPage() {
             </p>
           </div>
         </div>
+
+        {hasDamaged && (
+          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+            <div className="border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-zinc-800">Damaged from production</h2>
+              <span className="font-mono text-[11px] font-semibold text-zinc-600">
+                {rows.reduce((s, r) => s + Number(r.piecesRemaining || 0), 0).toLocaleString()} kg waiting
+              </span>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-zinc-100 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                <tr>
+                  <th className="px-3.5 py-2">Batch</th>
+                  <th className="px-3.5 py-2">Product</th>
+                  <th className="px-3.5 py-2">Date</th>
+                  <th className="px-3.5 py-2 text-right">Weight (kg)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {rows.map((lot) => (
+                  <tr key={lot.id} className="hover:bg-zinc-50/70">
+                    <td className="px-3.5 py-2 font-mono font-semibold text-zinc-900">
+                      {lot.outputBatchNumber || lot.sourceBatchNumber || `#${lot.id}`}
+                    </td>
+                    <td className="px-3.5 py-2 text-zinc-700">{lot.productName || '—'}</td>
+                    <td className="px-3.5 py-2 text-zinc-500">
+                      {lot.createdAt ? new Date(lot.createdAt).toLocaleDateString() : '—'}
+                    </td>
+                    <td className="px-3.5 py-2 text-right font-mono font-bold text-rose-700 tabular-nums">
+                      {Number(lot.piecesRemaining || 0).toLocaleString()} kg
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <form className="space-y-3" onSubmit={submit}>
           <ErrorBanner items={errors} />

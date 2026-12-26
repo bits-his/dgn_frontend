@@ -86,12 +86,26 @@ export function canAccessNavItem(
   if (item.menuKey === 'payment_vouchers' && user.organization?.enablePaymentVouchers === false) {
     return false
   }
+  if (
+    item.menuKey === 'dashboard' &&
+    (user.roleCode === 'ADMIN' || user.roleCode === 'FACTORY_MANAGER' || user.permissions?.includes('*'))
+  ) {
+    return false
+  }
+  if (
+    item.menuKey === 'announcements' &&
+    user.roleCode !== 'ADMIN' &&
+    user.roleCode !== 'FACTORY_MANAGER' &&
+    !user.isPlatformAdmin
+  ) {
+    return false
+  }
   if (item.menuKey === 'second_grade' && user.organization?.enableSecondGrade === false) {
     return false
   }
   const fType = user.organization?.factoryType
   if (fType === 'PRODUCTION') {
-    if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling'].includes(item.menuKey || '')) {
+    if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling', 'tolling'].includes(item.menuKey || '')) {
       return false
     }
   } else if (fType === 'RECYCLING') {
@@ -99,7 +113,7 @@ export function canAccessNavItem(
       return false
     }
   } else if (fType === 'WASH_ONLY') {
-    if (['recrushing', 'recycling', 'production_store', 'production', 'damaged'].includes(item.menuKey || '')) {
+    if (['recrushing', 'recycling', 'tolling', 'production_store', 'production', 'damaged'].includes(item.menuKey || '')) {
       return false
     }
   }
@@ -198,6 +212,7 @@ const MENU_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   // drying: Sun, // retired stage
   recycle_store: Recycle,
   recrushing: RotateCcw,
+  tolling: Recycle,
   recycling: Recycle,
   production_store: Warehouse,
   production: Play,
@@ -259,9 +274,10 @@ const financeOnlyNav: NavItem[] = [
   ),
 ]
 const intelligenceAll = navItemsFor('intelligence')
-const overviewExtraNav = intelligenceAll.filter((item) => item.menuKey === 'dashboard' || item.menuKey === 'alerts')
+const overviewExtraNav = intelligenceAll.filter((item) => item.menuKey === 'dashboard')
 const intelligenceNav = intelligenceAll.filter((item) => item.menuKey === 'costs' || item.menuKey === 'machines')
 const systemNav: NavItem[] = [
+  ...intelligenceAll.filter((item) => item.menuKey === 'alerts'),
   { to: '/announcements', label: 'Announcements', icon: Megaphone, menuKey: 'announcements' },
   ...operationsAll.filter((item) => item.menuKey === 'masters'),
   { to: '/billing', label: 'Billing & invoices', icon: Receipt, permission: 'settings.manage' },
@@ -510,17 +526,8 @@ const intelligenceItemsWithReport: NavItem[] = [
           <div className="space-y-4">
             <NavList
               items={
-                user?.isGroupAdmin ||
-                Boolean(user?.organization?.parentId) ||
-                (user?.accessibleFactories?.length || 0) > 1
-                  ? [
-                      ...(user?.isGroupAdmin || (user?.accessibleFactories?.length || 0) > 1
-                        ? [{ to: '/group', label: 'Group overview', icon: Building2 }]
-                        : []),
-                      { to: '/inter-company', label: 'Factory orders', icon: ArrowLeftRight },
-                      { to: '/tolling', label: 'Tolling jobs', icon: Recycle },
-                      ...overviewItems,
-                    ]
+                user?.isGroupAdmin || (user?.accessibleFactories?.length || 0) > 1
+                  ? [{ to: '/group', label: 'Group overview', icon: Building2 }, ...overviewItems]
                   : overviewItems
               }
               user={user}
@@ -537,7 +544,18 @@ const intelligenceItemsWithReport: NavItem[] = [
               ]
               const showRecycleFlow = recycleFlowItems.some((i) => canAccessNavItem(user, i))
               const showProdFlow = productionNav.some((i) => canAccessNavItem(user, i))
-              const showOps = productionOpsNav.some((i) => canAccessNavItem(user, i))
+              const isGroupMember = Boolean(
+                user?.isGroupAdmin ||
+                  user?.organization?.parentId ||
+                  (user?.accessibleFactories?.length || 0) > 1,
+              )
+              const opsItems: NavItem[] = [
+                ...(isGroupMember
+                  ? [{ to: '/inter-company', label: 'Factory orders', icon: ArrowLeftRight }]
+                  : []),
+                ...productionOpsNav,
+              ]
+              const showOps = opsItems.some((i) => canAccessNavItem(user, i))
               return (
                 <>
                   {showRecycleFlow && (
@@ -568,7 +586,7 @@ const intelligenceItemsWithReport: NavItem[] = [
                         Operations
                       </p>
                       <div className="space-y-1">
-                        <NavList items={productionOpsNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                        <NavList items={opsItems} user={user} onNavigate={() => setMobileOpen(false)} />
                       </div>
                     </div>
                   )}

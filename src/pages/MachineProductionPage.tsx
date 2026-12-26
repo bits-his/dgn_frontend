@@ -142,7 +142,7 @@ export function MachineProductionPage() {
         header: 'Damage',
         cell: ({ row }) => (
           <span className="text-xs font-semibold tabular-nums text-red-700">
-            {fmt(row.original.qtyDamage)} pcs
+            {fmt(row.original.qtyDamage)} kg
           </span>
         ),
       },

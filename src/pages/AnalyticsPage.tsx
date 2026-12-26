@@ -16,7 +16,7 @@
  * All sections read from real API endpoints. No hardcoded chart data.
  */
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -30,11 +30,10 @@ import {
   Legend,
 } from 'recharts'
 import {
-  ArrowUp, ArrowDown, Minus,
   ShoppingCart, Recycle, Factory, Boxes,
-  Wrench, Users, TrendingUp, Banknote,
+  Users, TrendingUp, Banknote,
   AlertTriangle, ChevronRight, RefreshCw,
-  BarChart2, Layers, Cpu,
+  BarChart2, Cpu,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -566,7 +565,7 @@ function PipelineSection({ params }: { params: ReturnType<typeof dateRangeApiPar
               <PieChart>
                 <Pie data={d.colorBreakdown.slice(0, 8)} dataKey="kg" nameKey="color"
                   cx="50%" cy="50%" outerRadius={90}
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                  label={({ name, percent }) => `${name ?? ''} ${((percent ?? 0) * 100).toFixed(0)}%`}
                   labelLine={false}>
                   {d.colorBreakdown.slice(0, 8).map((_, i) => (
                     <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
@@ -1110,8 +1109,8 @@ function FinanceSection({ d, params }: { d: Dashboard | undefined; params: Retur
         <KpiCard label="Cash outflow" value={money(money_data?.cashOut)} tone="bad" />
         <KpiCard label="Net cash" value={money(money_data?.netCash)}
           tone={(money_data?.netCash ?? 0) >= 0 ? 'ok' : 'bad'} />
-        <KpiCard label="Wages outstanding" value={money(spend?.wagesOutstanding ?? 0)}
-          tone={(spend?.wagesOutstanding ?? 0) > 0 ? 'bad' : 'ok'} />
+        <KpiCard label="Wages bill" value={money(spend?.wageBill ?? 0)}
+          tone={(spend?.wageBill ?? 0) > 0 ? 'neutral' : 'ok'} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -1148,7 +1147,7 @@ function FinanceSection({ d, params }: { d: Dashboard | undefined; params: Retur
                 <PieChart>
                   <Pie data={exp!.byCategory.slice(0, 8)} dataKey="amount" nameKey="category"
                     cx="50%" cy="50%" outerRadius={90}
-                    label={({ name, percent }) => `${name.slice(0,8)} ${(percent*100).toFixed(0)}%`}
+                    label={({ name, percent }) => `${String(name ?? '').slice(0,8)} ${((percent ?? 0)*100).toFixed(0)}%`}
                     labelLine={false}>
                     {exp!.byCategory.slice(0, 8).map((_, i) => (
                       <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
@@ -1207,7 +1206,7 @@ export function AnalyticsPage() {
   const params = dateRangeApiParams(rangeState)
   const label = dateRangeLabel(rangeState)
 
-  const [activeSection, setActiveSection] = useState('exec')
+  const [activeSection] = useState('exec')
 
   // Main executive dashboard — reuse existing endpoint
   const dashQ = useQuery({
@@ -1267,7 +1266,7 @@ export function AnalyticsPage() {
         {/* Error state */}
         {dashQ.isError && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            Could not load dashboard data. {String((dashQ.error as Record<string, unknown>)?.message || '')}
+            Could not load dashboard data. {dashQ.error instanceof Error ? dashQ.error.message : ''}
           </div>
         )}
 

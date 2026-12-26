@@ -303,7 +303,7 @@ function TrendTab({ data }: { data: PipelineReport }) {
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
             <XAxis dataKey="date" tick={{ fontSize: 10 }} />
             <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={(v: number) => `${v}%`} />
-            <Tooltip content={<CustomTooltip />} formatter={(v: number) => [`${v}%`]} />
+            <Tooltip content={<CustomTooltip />} formatter={(v) => [`${v ?? 0}%`]} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
             {STAGES.filter(s => activeStages.has(s)).map(s => (
               <Line key={s} type="monotone" dataKey={s} name={LABELS[s]}
@@ -381,6 +381,7 @@ function StagesTab({ data }: { data: PipelineReport }) {
 
 // ── Costs tab ─────────────────────────────────────────────────────────────────
 
+// @ts-expect-error kept for future costs tab
 function CostsTab({ data }: { data: PipelineReport }) {
   const costsWithData = data.costBreakdown.filter(r => r.totalCost > 0)
 
@@ -431,10 +432,10 @@ function CostsTab({ data }: { data: PipelineReport }) {
         <ChartBox title="Cost mix (all stages combined)" height={300}>
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
-              <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label={({ name, percent }: { name: string; percent: number }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
+              <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label={({ name, percent }) => `${name ?? ''} ${((percent ?? 0) * 100).toFixed(0)}%`} labelLine={false}>
                 {pieData.map((_, i) => <Cell key={i} fill={COLOR_PALETTE[i % COLOR_PALETTE.length]} />)}
               </Pie>
-              <Tooltip formatter={(v: number) => `NGN ${Number(v).toLocaleString()}`} />
+              <Tooltip formatter={(v) => `NGN ${Number(v ?? 0).toLocaleString()}`} />
             </PieChart>
           </ResponsiveContainer>
         </ChartBox>
@@ -512,10 +513,10 @@ function ScrapTab({ data }: { data: PipelineReport }) {
           {colorPieData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={colorPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label={({ name, percent }: { name: string; percent: number }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
+                <Pie data={colorPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label={({ name, percent }) => `${name ?? ''} ${((percent ?? 0) * 100).toFixed(0)}%`} labelLine={false}>
                   {colorPieData.map((_, i) => <Cell key={i} fill={COLOR_PALETTE[i % COLOR_PALETTE.length]} />)}
                 </Pie>
-                <Tooltip formatter={(v: number) => `${Number(v).toLocaleString()} kg`} />
+                <Tooltip formatter={(v) => `${Number(v ?? 0).toLocaleString()} kg`} />
               </PieChart>
             </ResponsiveContainer>
           ) : (

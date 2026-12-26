@@ -823,12 +823,13 @@ export function RecordProductionPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="rounded-lg border border-red-200 bg-red-50/40 p-2.5">
                         <Label className="block text-xs font-bold text-red-900 mb-1">
-                          Damage (pieces)
+                          Damage (kg)
                         </Label>
                         <Input
                           type="number"
                           min={0}
-                          inputMode="numeric"
+                          step="any"
+                          inputMode="decimal"
                           className="h-8 text-xs bg-white"
                           value={recordDamagePcs}
                           onChange={(e) => setRecordDamagePcs(e.target.value)}

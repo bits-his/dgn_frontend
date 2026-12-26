@@ -22,6 +22,7 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'Recycling flow', key: 'recrushing', label: 'Re-crushing', to: '/process/recrushing', permission: 'batch.create', nav: 'processingMore' },
   { group: 'Recycling flow', key: 'recycling', label: 'Recycling', to: '/process/recycling', permission: 'batch.create', nav: 'processingMore' },
   { group: 'Recycling flow', key: 'recycle_store', label: 'Recycle store', to: '/recycle-store', permission: 'batch.view', nav: 'processingMore' },
+  { group: 'Recycling flow', key: 'tolling', label: 'Recycling jobs', to: '/tolling', permission: 'batch.view', nav: 'processingMore' },
   // Production flow
   { group: 'Production flow', key: 'production_store', label: 'Material store', to: '/production/store', permission: 'batch.view', end: true, nav: 'production' },
   { group: 'Production flow', key: 'store_labels', label: 'Store labels', to: '/production/store/labels', permission: 'batch.view', nav: 'production' },
@@ -101,7 +102,7 @@ export const FACTORY_TYPE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
   FULL: ALL_KEYS,
   GROUP: ALL_KEYS,
   RECYCLING: [
-    'receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling',
+    'receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling', 'tolling',
     'batches', 'security', 'distributors', 'processing_money', 'payment_vouchers', 'bank_accounts', 'expenses',
     'attendance', 'payroll', 'staff', 'operators', 'dashboard', 'machines', 'costs', 'alerts',
     'announcements', 'masters',

@@ -753,11 +753,13 @@ export function MachineWorkLogPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-lg border border-red-200 bg-red-50/40 p-2.5">
                     <Label className="text-xs font-bold text-red-900 mb-1 block">
-                      Damage (pcs)
+                      Damage (kg)
                     </Label>
                     <Input
                       type="number"
                       min={0}
+                      step="any"
+                      inputMode="decimal"
                       className="h-8 text-xs bg-white"
                       value={damagePcs}
                       onChange={(e) => setDamagePcs(e.target.value)}
@@ -1380,10 +1382,12 @@ export function MachineWorkLogPage() {
               </div>
             </div>
             <div>
-              <Label className="text-xs font-semibold mb-1 block">Damage (pcs)</Label>
+              <Label className="text-xs font-semibold mb-1 block">Damage (kg)</Label>
               <Input
                 type="number"
                 min={0}
+                step="any"
+                inputMode="decimal"
                 className="h-8 text-xs"
                 value={editDamagePcs}
                 onChange={(e) => setEditDamagePcs(e.target.value)}

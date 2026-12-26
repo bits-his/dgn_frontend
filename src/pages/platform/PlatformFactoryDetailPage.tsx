@@ -9,10 +9,9 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FACTORY_TYPE_DEFAULT_MENU_ACCESS } from '@/lib/menuAccess'
 import { MenuGrantPicker } from './MenuGrantPicker'
-import { BillingPill, StatusPill } from './status'
+import { BillingPill } from './status'
 import { mediaUrl } from '@/lib/maintenanceForm'
 import { money, periodLine, type FactoryRow, type PlanRow } from './types'
-import { factoryHostLabel } from '@/lib/tenantHost'
 
 export function PlatformFactoryDetailPage() {
   const { id } = useParams()
@@ -259,12 +258,12 @@ export function PlatformFactoryDetailPage() {
     if (!enablePaymentVouchers && key === 'payment_vouchers') return false
     if (!enableSecondGrade && key === 'second_grade') return false
     if (factoryType === 'PRODUCTION') {
-      if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling'].includes(key)) return false
+      if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling', 'tolling'].includes(key)) return false
     } else if (factoryType === 'RECYCLING') {
       if (['production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
       if (!allowRawMaterialSale && key === 'distributors') return false
     } else if (factoryType === 'WASH_ONLY') {
-      if (['recrushing', 'recycling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
+      if (['recrushing', 'recycling', 'tolling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
       if (!allowRawMaterialSale && key === 'distributors') return false
     }
     return true
@@ -299,24 +298,14 @@ export function PlatformFactoryDetailPage() {
         <p className="py-6 text-sm text-red-600">Could not load this factory.</p>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <StatusPill active={factory.isActive} />
-            <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-              {factoryType.replace('_', ' ')}
-            </span>
-            {isSubFactory && factory.parent ? (
-              <span>
-                Part of{' '}
-                <Link to={`/platform/factories/${factory.parent.id}`} className="font-semibold text-slate-900 underline">
-                  {factory.parent.name}
-                </Link>
-              </span>
-            ) : null}
-            <span className="text-slate-300">·</span>
-            <span>{factory.counts?.users ?? 0} {(factory.counts?.users ?? 0) === 1 ? 'user' : 'users'}</span>
-            <span className="text-slate-300">·</span>
-            <span>{factoryHostLabel(factory.parent ? factory.parent.slug : factory.slug)}</span>
-          </div>
+          {isSubFactory && factory.parent ? (
+            <p className="text-xs text-slate-600">
+              Part of{' '}
+              <Link to={`/platform/factories/${factory.parent.id}`} className="font-semibold text-slate-900 underline">
+                {factory.parent.name}
+              </Link>
+            </p>
+          ) : null}
 
           <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <h2 className="text-sm font-semibold">Factory details</h2>

@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Plus, Recycle } from 'lucide-react'
+import { CheckCircle2, Eye, Plus, Recycle } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { useAuthStore } from '@/stores/auth-store'
 
 type OrgRef = { id: number; name: string; slug: string; factoryType: string }
@@ -43,6 +50,7 @@ export function TollingPage() {
   const activeOrgId = user?.organization?.id
 
   const [showNew, setShowNew] = useState(false)
+  const [viewing, setViewing] = useState<TollingJob | null>(null)
   const [completing, setCompleting] = useState<TollingJob | null>(null)
   const [outKg, setOutKg] = useState('')
   const [feeBasis, setFeeBasis] = useState<'PER_OUTPUT_KG' | 'PER_INPUT_KG'>('PER_OUTPUT_KG')
@@ -144,13 +152,17 @@ export function TollingPage() {
 
   return (
     <PageLayout
-      title="Tolling & pelletizing"
-      description="Washed or sieved scrap sent from a branch to Recycling to turn into pellets for a service fee."
+      title="Recycling jobs"
+      description={
+        (sisters.data || []).length > 0
+          ? 'Recycle material for sub-factories or outside customers — track input, output, waste, fees, and handover.'
+          : 'Recycle material for outside customers — track input, output, waste, fees, and handover.'
+      }
       actions={
         user?.organization?.factoryType !== 'GROUP' ? (
           <Button size="sm" onClick={() => { setError(''); setShowNew((v) => !v) }}>
             <Plus className="mr-1.5 size-3.5" />
-            New tolling job
+            New recycling job
           </Button>
         ) : null
       }
@@ -269,6 +281,9 @@ export function TollingPage() {
                       </td>
                       <td className="px-3 py-2.5 text-right">
                         <div className="inline-flex gap-1.5">
+                          <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => setViewing(j)}>
+                            <Eye className="size-3" /> View
+                          </Button>
                           {j.status === 'SENT' && isProcessor && (
                             <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => receiveJob.mutate(j)}>
                               Receive
@@ -303,6 +318,98 @@ export function TollingPage() {
             </tbody>
           </table>
         </section>
+
+        {/* View job invoice / receipt modal */}
+        <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
+          <DialogContent className="sm:max-w-md">
+            {viewing ? (() => {
+              const total = Number(viewing.totalFee || 0)
+              const paid = Number(viewing.paidAmount || 0)
+              const due = Math.max(0, +(total - paid).toFixed(2))
+              const payLabel =
+                viewing.paymentStatus === 'PAID'
+                  ? 'Paid'
+                  : viewing.paymentStatus === 'PARTIAL'
+                    ? 'Partial'
+                    : 'Credit'
+              return (
+                <>
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2 font-mono text-base">
+                      {viewing.jobNumber}
+                      <span
+                        className={`rounded-full border px-2 py-0.5 font-sans text-[10px] font-semibold ${
+                          viewing.paymentStatus === 'PAID'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : viewing.paymentStatus === 'PARTIAL'
+                              ? 'border-amber-200 bg-amber-50 text-amber-800'
+                              : 'border-rose-200 bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {payLabel}
+                      </span>
+                    </DialogTitle>
+                    <DialogDescription className="text-xs">
+                      {viewing.ownerOrg?.name || `#${viewing.ownerOrgId}`} →{' '}
+                      {viewing.processorOrg?.name || `#${viewing.processorOrgId}`}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3 text-xs">
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-center">
+                      <div>
+                        <p className="text-[10px] text-zinc-500">Input</p>
+                        <p className="font-mono font-bold text-zinc-900">
+                          {Number(viewing.inputReceivedKg ?? viewing.inputSentKg ?? 0).toLocaleString()} kg
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-500">Output</p>
+                        <p className="font-mono font-bold text-emerald-700">
+                          {viewing.outputPelletKg != null ? `${Number(viewing.outputPelletKg).toLocaleString()} kg` : '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-zinc-500">Waste</p>
+                        <p className="font-mono font-bold text-zinc-700">
+                          {viewing.wasteKg != null ? `${Number(viewing.wasteKg).toLocaleString()} kg` : '—'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-zinc-200 px-3 py-2.5 space-y-1">
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Fee rate ({viewing.feeBasis === 'PER_INPUT_KG' ? 'per input kg' : 'per output kg'})</span>
+                        <span className="font-mono">{money(viewing.feeRatePerKg)}/kg</span>
+                      </div>
+                      {Number(viewing.extraFlatFee || 0) > 0 && (
+                        <div className="flex justify-between">
+                          <span className="text-zinc-500">Flat extra fee</span>
+                          <span className="font-mono">{money(viewing.extraFlatFee)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between border-t border-zinc-100 pt-1 font-semibold">
+                        <span>Total service fee</span>
+                        <span className="font-mono">{money(total)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-500">Paid</span>
+                        <span className="font-mono text-emerald-700">{money(paid)}</span>
+                      </div>
+                      {due > 0.01 && (
+                        <div className="flex justify-between border-t border-zinc-100 pt-1 font-semibold">
+                          <span>Balance due</span>
+                          <span className="font-mono text-rose-700">{money(due)}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setViewing(null)}>Close</Button>
+                    </div>
+                  </div>
+                </>
+              )
+            })() : null}
+          </DialogContent>
+        </Dialog>
 
         {completing && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

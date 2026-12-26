@@ -141,6 +141,11 @@ function qtyLabel(qty: number, uom?: string | null) {
 export function InventoryPage() {
   const user = useAuthStore((s) => s.user)
   const canAdjust = hasPermission(user, 'inventory.adjust')
+  const canAddInitialStock =
+    canAdjust &&
+    (user?.roleCode === 'ADMIN' ||
+      user?.roleCode === 'FACTORY_MANAGER' ||
+      Boolean(user?.isPlatformAdmin))
   const queryClient = useQueryClient()
   const [tab] = useState<TabKey>('finished')
   const [search, setSearch] = useState('')
@@ -217,7 +222,7 @@ export function InventoryPage() {
       description="Finished goods stock on hand"
       actions={
         <div className="flex items-center gap-1.5 flex-wrap justify-end">
-          {canAdjust ? (
+          {canAddInitialStock ? (
             <Button
               type="button"
               size="sm"
@@ -238,28 +243,6 @@ export function InventoryPage() {
       }
     >
       <div className="space-y-3">
-        {/* Top finished goods summary card */}
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-              Finished goods on hand
-            </span>
-            <p className="mt-0.5 text-lg font-bold tabular-nums text-zinc-900">
-              {fmtDozenPcs(finishedTotal)}
-            </p>
-          </div>
-          {finishedValue > 0 ? (
-            <div className="text-right">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                Stock value
-              </span>
-              <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-700">
-                {money(finishedValue)}
-              </p>
-            </div>
-          ) : null}
-        </div>
-
         {/* Search bar with count */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="relative w-full sm:max-w-xs">
