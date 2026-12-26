@@ -1658,7 +1658,7 @@ function AddMemberDialog({
     .filter((o) => !search.trim() || o.name.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => a.name.localeCompare(b.name))
 
-  const handleAdd = async (operatorId: number, currentTeamId: number | null) => {
+  const handleAdd = async (operatorId: number, _currentTeamId: number | null) => {
     setBusyId(operatorId)
     setError(null)
     try {

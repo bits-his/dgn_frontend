@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, Check, Play, Trash2, ArrowLeft } from 'lucide-react'
+import { Banknote, Check, Play, Trash2 } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'

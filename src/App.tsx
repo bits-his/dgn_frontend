@@ -290,6 +290,9 @@ function App() {
                 <Route path="/operators" element={<LabourPage directory="operators" />} />
                 <Route path="/labour" element={<Navigate to="/staff" replace />} />
                 <Route path="/payroll" element={<PayrollPage />} />
+                <Route path="/staff-loans" element={<StaffLoansPage />} />
+                <Route path="/loans" element={<Navigate to="/staff-loans" replace />} />
+                <Route path="/work-targets" element={<WorkTargetsPage />} />
                 <Route path="/payroll/new" element={<PayrollNewPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
                 <Route path="/intelligence" element={<IntelligencePage />} />

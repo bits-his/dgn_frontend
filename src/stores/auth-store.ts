@@ -64,6 +64,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       return { requiresTwoFactor: true, challengeId: data.challengeId, devCode: data.devCode }
     }
     queryClient.clear()
+    localStorage.removeItem('dgn_active_org_id')
     storeSession(data.token, data.user)
     set({ user: data.user, token: data.token })
     return {}
@@ -71,6 +72,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   verifyTwoFactor: async (challengeId, code) => {
     const { data } = await api.post('/auth/2fa/verify', { challengeId, code })
     queryClient.clear()
+    localStorage.removeItem('dgn_active_org_id')
     storeSession(data.token, data.user)
     set({ user: data.user, token: data.token })
   },

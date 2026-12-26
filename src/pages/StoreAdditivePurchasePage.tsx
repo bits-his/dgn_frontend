@@ -131,10 +131,10 @@ export function StoreAdditivePurchasePage() {
         </Button>
       }
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <form
           onSubmit={handleSubmit(onSubmit)}
-          className="space-y-4 rounded-xl border border-zinc-200 bg-white p-4 sm:p-5"
+          className="space-y-3 rounded-lg border border-zinc-200 bg-white p-3.5 sm:p-4 h-fit"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-800">
             <ShoppingCart className="size-4 text-violet-600" />
@@ -142,12 +142,12 @@ export function StoreAdditivePurchasePage() {
           </div>
 
           {error ? (
-            <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+            <p className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs text-rose-800">
               {error}
             </p>
           ) : null}
           {success ? (
-            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            <p className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
               {success}{' '}
               <button
                 type="button"
@@ -159,140 +159,133 @@ export function StoreAdditivePurchasePage() {
             </p>
           ) : null}
 
-          <div>
-            <label className="mb-1.5 block text-[11px] font-semibold text-zinc-600">
-              Category
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                className={cn(
-                  'h-9 rounded-lg border text-xs font-semibold transition-colors',
-                  kind === 'masterbatch'
-                    ? 'border-violet-600 bg-violet-50 text-violet-800'
-                    : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50',
-                )}
-                onClick={() => setValue('kind', 'masterbatch')}
-              >
-                Masterbatch
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  'h-9 rounded-lg border text-xs font-semibold transition-colors',
-                  kind === 'virgin'
-                    ? 'border-violet-600 bg-violet-50 text-violet-800'
-                    : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50',
-                )}
-                onClick={() => setValue('kind', 'virgin')}
-              >
-                Virgin material
-              </button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
+                Category
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  className={cn(
+                    'h-8 rounded-md border text-xs font-semibold transition-colors',
+                    kind === 'masterbatch'
+                      ? 'border-violet-600 bg-violet-50 text-violet-800'
+                      : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50',
+                  )}
+                  onClick={() => setValue('kind', 'masterbatch')}
+                >
+                  Masterbatch
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    'h-8 rounded-md border text-xs font-semibold transition-colors',
+                    kind === 'virgin'
+                      ? 'border-violet-600 bg-violet-50 text-violet-800'
+                      : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50',
+                  )}
+                  onClick={() => setValue('kind', 'virgin')}
+                >
+                  Virgin
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-zinc-600">Type / Name</label>
+              <Input
+                className="h-8 text-xs"
+                placeholder={
+                  kind === 'masterbatch' ? 'e.g. Royal Blue' : 'e.g. Virgin PP / HDPE'
+                }
+                {...register('name')}
+              />
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-zinc-600">Type</label>
-            <Input
-              className="h-9 text-sm"
-              placeholder={
-                kind === 'masterbatch' ? 'e.g. Royal Blue' : 'e.g. Virgin PP / HDPE'
-              }
-              {...register('name')}
-            />
-            <p className="mt-1 text-[10px] text-zinc-500">
-              Type the name — it shows in the material store colour select when issuing.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2.5 items-end">
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
-                Quantity (kg)
+                Qty (kg)
               </label>
               <Input
                 type="number"
                 step="any"
                 min={0}
-                className="h-9 text-sm"
+                className="h-8 text-xs font-mono"
                 placeholder="0"
                 {...register('qtyKg')}
               />
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
-                Price per kg
+                Price / kg (₦)
               </label>
               <Input
                 type="number"
                 step="any"
                 min={0}
-                className="h-9 text-sm"
+                className="h-8 text-xs font-mono"
                 placeholder="0"
                 {...register('pricePerKg')}
               />
             </div>
+            <div className="rounded-md bg-zinc-50 border border-zinc-200 px-2.5 h-8 flex items-center justify-between text-xs">
+              <span className="text-zinc-500">Total</span>
+              <span className="font-mono font-bold tabular-nums text-zinc-900">
+                ₦{total.toLocaleString()}
+              </span>
+            </div>
           </div>
 
-          <div className="rounded-lg bg-zinc-50 px-3 py-2 text-sm">
-            <span className="text-zinc-500">Total </span>
-            <span className="font-mono font-bold tabular-nums text-zinc-900">
-              ₦{total.toLocaleString()}
-            </span>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
+                Supplier (optional)
+              </label>
+              <Input className="h-8 text-xs" placeholder="Supplier name" {...register('supplierName')} />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
+                Notes (optional)
+              </label>
+              <Input className="h-8 text-xs" placeholder="Invoice / remarks" {...register('notes')} />
+            </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
-              Supplier (optional)
-            </label>
-            <Input className="h-9 text-sm" placeholder="Supplier name" {...register('supplierName')} />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
-              Notes (optional)
-            </label>
-            <Input className="h-9 text-sm" placeholder="Invoice / remarks" {...register('notes')} />
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-zinc-100 pt-3">
-            <Button type="submit" disabled={submitting} className="font-semibold">
+          <div className="flex justify-end border-t border-zinc-100 pt-2.5">
+            <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs font-semibold">
               {submitting ? 'Saving…' : 'Purchase into store'}
             </Button>
           </div>
         </form>
 
-        <aside className="rounded-xl border border-zinc-200 bg-white p-4">
-          <h2 className="text-sm font-bold tracking-tight">In store now</h2>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
-            Available masterbatch and virgin lots for issue.
-          </p>
-          <ul className="mt-3 space-y-2">
+        <aside className="rounded-lg border border-zinc-200 bg-white p-3.5 h-fit">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-zinc-700">In store now</h2>
+          <ul className="mt-2.5 divide-y divide-zinc-100">
             {stock.isLoading ? (
-              <li className="text-xs text-zinc-500">Loading…</li>
+              <li className="py-2 text-xs text-zinc-500">Loading…</li>
             ) : recentLots.length === 0 ? (
-              <li className="text-xs text-zinc-500">No purchased additives yet.</li>
+              <li className="py-2 text-xs text-zinc-500">No purchased additives yet.</li>
             ) : (
               recentLots.map((lot) => (
                 <li
                   key={lot.batchNumber}
-                  className="rounded-lg border border-zinc-100 px-3 py-2 text-xs"
+                  className="py-2 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-zinc-800">
-                      {lot.kindLabel || (lot.type === 'virgin' ? 'Virgin' : 'Masterbatch')}
+                    <span className="font-semibold text-zinc-800 truncate">
+                      {lot.colorName}
                     </span>
-                    <span className="font-mono font-bold text-emerald-700">
+                    <span className="font-mono font-bold text-emerald-700 shrink-0">
                       {lot.qtyRemaining.toLocaleString()} kg
                     </span>
                   </div>
-                  <p className="mt-0.5 text-zinc-700">{lot.colorName}</p>
                   <p className="font-mono text-[10px] text-zinc-400">
-                    {lot.batchNumber}
+                    {lot.kindLabel || (lot.type === 'virgin' ? 'Virgin' : 'Masterbatch')}
+                    {lot.costPerKg > 0 ? ` · ₦${lot.costPerKg.toLocaleString()}/kg` : ''}
                     {lot.businessDate ? ` · ${formatBusinessDate(lot.businessDate)}` : ''}
-                    {lot.costPerKg > 0
-                      ? ` · ₦${lot.costPerKg.toLocaleString()}/kg`
-                      : ''}
                   </p>
                 </li>
               ))

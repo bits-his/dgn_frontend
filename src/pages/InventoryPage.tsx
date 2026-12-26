@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, PackageCheck, Layers, Plus, ArrowRight, Search, X } from 'lucide-react'
+import { ClipboardList, Plus, ArrowRight, Search, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -141,10 +141,8 @@ function qtyLabel(qty: number, uom?: string | null) {
 export function InventoryPage() {
   const user = useAuthStore((s) => s.user)
   const canAdjust = hasPermission(user, 'inventory.adjust')
-  const allowRawMaterialSale =
-    Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const queryClient = useQueryClient()
-  const [tab, setTab] = useState<TabKey>('finished')
+  const [tab] = useState<TabKey>('finished')
   const [search, setSearch] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [sellRmOpen, setSellRmOpen] = useState(false)
@@ -196,7 +194,7 @@ export function InventoryPage() {
   }, [overview.data?.byProduct, search])
 
   const rawRows = useMemo(() => {
-    const rows = overview.data?.byMaterial || []
+    const rows = (overview.data?.byMaterial || []).filter((r) => Number(r.qty || 0) > 0.001)
     const q = search.trim().toLowerCase()
     if (!q) return rows
     return rows.filter(
@@ -216,20 +214,9 @@ export function InventoryPage() {
   return (
     <PageLayout
       title="Inventory"
-      description="Finished = recorded product stock · Raw = material on hand"
+      description="Finished goods stock on hand"
       actions={
         <div className="flex items-center gap-1.5 flex-wrap justify-end">
-          {canAdjust && allowRawMaterialSale ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 gap-1.5 text-xs font-semibold"
-              onClick={() => setSellRmOpen(true)}
-            >
-              Sell raw material
-            </Button>
-          ) : null}
           {canAdjust ? (
             <Button
               type="button"
@@ -251,60 +238,26 @@ export function InventoryPage() {
       }
     >
       <div className="space-y-3">
-        {/* Top category selector buttons */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setTab('finished')}
-            className={cn(
-              'rounded-xl border px-3 py-2.5 text-left transition-colors',
-              tab === 'finished'
-                ? 'border-emerald-300 bg-emerald-50/80 shadow-xs'
-                : 'border-zinc-200 bg-white hover:bg-zinc-50',
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                Finished
-              </span>
-              <PackageCheck
-                className={cn(
-                  'size-3.5',
-                  tab === 'finished' ? 'text-emerald-600' : 'text-zinc-400',
-                )}
-              />
-            </div>
-            <p className="mt-0.5 text-base font-bold tabular-nums text-zinc-900">
+        {/* Top finished goods summary card */}
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+              Finished goods on hand
+            </span>
+            <p className="mt-0.5 text-lg font-bold tabular-nums text-zinc-900">
               {fmtDozenPcs(finishedTotal)}
             </p>
-            {finishedValue > 0 ? (
-              <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-emerald-700">
+          </div>
+          {finishedValue > 0 ? (
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                Stock value
+              </span>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-700">
                 {money(finishedValue)}
               </p>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('raw')}
-            className={cn(
-              'rounded-xl border px-3 py-2.5 text-left transition-colors',
-              tab === 'raw'
-                ? 'border-amber-300 bg-amber-50/80 shadow-xs'
-                : 'border-zinc-200 bg-white hover:bg-zinc-50',
-            )}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                Raw material
-              </span>
-              <Layers
-                className={cn('size-3.5', tab === 'raw' ? 'text-amber-600' : 'text-zinc-400')}
-              />
             </div>
-            <p className="mt-0.5 text-base font-bold tabular-nums text-zinc-900">
-              {fmt(rawTotal)} kg
-            </p>
-          </button>
+          ) : null}
         </div>
 
         {/* Search bar with count */}

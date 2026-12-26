@@ -261,9 +261,11 @@ export function PlatformFactoryDetailPage() {
     if (factoryType === 'PRODUCTION') {
       if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling'].includes(key)) return false
     } else if (factoryType === 'RECYCLING') {
-      if (['production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing', 'distributors'].includes(key)) return false
+      if (['production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
+      if (!allowRawMaterialSale && key === 'distributors') return false
     } else if (factoryType === 'WASH_ONLY') {
-      if (['recrushing', 'recycling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing', 'distributors'].includes(key)) return false
+      if (['recrushing', 'recycling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
+      if (!allowRawMaterialSale && key === 'distributors') return false
     }
     return true
   })

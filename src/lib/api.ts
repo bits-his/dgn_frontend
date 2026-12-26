@@ -106,6 +106,7 @@ api.interceptors.response.use(
         return Promise.reject(error)
       }
       const signedIn = getStoredUser()
+      console.warn('[auth] Logging out after confirmed 401 from:', requestPath)
       queryClient.clear()
       localStorage.removeItem('dgn_token')
       localStorage.removeItem('dgn_user')

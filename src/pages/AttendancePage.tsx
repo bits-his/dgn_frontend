@@ -344,7 +344,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
         id: 'saved',
         header: 'Saved',
         // Card view (mobile) already shows change/saved state per field row.
-        meta: { hideOnMobile: true } as ColumnMeta<SheetRow>,
+        meta: { hideOnMobile: true } as ColumnMeta<SheetRow, unknown>,
         cell: ({ row }) => (draft[row.original.employeeId] ? 'Changed' : row.original.recorded ? 'Saved' : 'Not marked'),
       },
     ],

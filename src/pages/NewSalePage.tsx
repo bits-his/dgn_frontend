@@ -1449,6 +1449,7 @@ function RecycledSaleForm() {
         await api.post('/inter-company/orders', {
           buyerOrgId: Number(selectedFactoryId),
           orderType: 'PELLET_SALE',
+          paidAmount,
           items: activeItems.map((item) => ({
             sourceBatchId: item.row.batchId,
             sourceBatchNumber: item.row.batchNumber,

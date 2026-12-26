@@ -358,8 +358,14 @@ export function AppShell() {
   const openCount = alertSummary.data?.total ?? 0
   const criticalCount = alertSummary.data?.bySeverity.CRITICAL ?? 0
 
+  const canPollPv =
+    Boolean(user) &&
+    !isOutletScoped(user) &&
+    user?.organization?.enablePaymentVouchers !== false &&
+    (!user?.factoryMenuAccess?.length || user.factoryMenuAccess.includes('payment_vouchers'))
+
   const pvSummary = useQuery({
-    queryKey: ['pv-summary', user?.id],
+    queryKey: ['pv-summary', user?.id, user?.organization?.id],
     queryFn: async () => {
       const { data } = await api.get('/payment-vouchers/summary')
       return data.data as {
@@ -368,7 +374,7 @@ export function AppShell() {
         voucherActionCount?: number
       }
     },
-    enabled: Boolean(user) && !isOutletScoped(user),
+    enabled: canPollPv,
     staleTime: 0,
     gcTime: 0,
     refetchOnMount: 'always',
