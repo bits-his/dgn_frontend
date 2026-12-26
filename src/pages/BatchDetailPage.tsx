@@ -249,6 +249,8 @@ export function BatchDetailPage() {
             netBagCost?: number
             sortingPricePerKg?: number
             sortingCost?: number
+            supervisorPricePerKg?: number
+            supervisorCost?: number
             otherCost?: number
             grossWeight?: number
             wasteWeight?: number
@@ -384,6 +386,8 @@ export function BatchDetailPage() {
             netBagCost?: number
             sortingPricePerKg?: number
             sortingCost?: number
+            supervisorPricePerKg?: number
+            supervisorCost?: number
             otherCost?: number
             grossWeight?: number
             wasteWeight?: number
@@ -588,6 +592,7 @@ export function BatchDetailPage() {
         { label: 'Scale fee', amount: Number(receipt.scaleCost || 0) },
         { label: 'Net bag cost', amount: Number(receipt.netBagCost || 0) },
         { label: 'Sorting', amount: Number(receipt.sortingCost || 0) },
+        { label: 'Supervisor', amount: Number(receipt.supervisorCost || 0) },
         { label: 'Other', amount: Number(receipt.otherCost || 0) },
       ].filter((line) => line.amount > 0)
       const receiptTotal = +receiptLines
@@ -614,6 +619,14 @@ export function BatchDetailPage() {
               {
                 label: 'Sorting price',
                 text: `₦${Number(receipt.sortingPricePerKg).toLocaleString()}/kg`,
+              },
+            ]
+          : []),
+        ...(Number(receipt.supervisorPricePerKg) > 0
+          ? [
+              {
+                label: 'Supervisor price',
+                text: `₦${Number(receipt.supervisorPricePerKg).toLocaleString()}/kg`,
               },
             ]
           : []),
@@ -789,6 +802,7 @@ export function BatchDetailPage() {
     }> = []
     const pricePerKg = Number(receipt?.pricePerKg || 0)
     const sortingPricePerKg = Number(receipt?.sortingPricePerKg || 0)
+    const supervisorPricePerKg = Number(receipt?.supervisorPricePerKg || 0)
     const isBuyStage = (stage: string) => stage === 'BUY'
     const isScrapBuyLabel = (label: string) => {
       const l = label.toLowerCase()
@@ -817,6 +831,9 @@ export function BatchDetailPage() {
             rowItem.amountSecondary = amount > 0 ? money(amount) : undefined
           } else if (buyStage && lineLabel.toLowerCase().includes('sorting') && sortingPricePerKg > 0) {
             rowItem.amountPrimary = `${money(sortingPricePerKg)}/kg`
+            rowItem.amountSecondary = amount > 0 ? money(amount) : undefined
+          } else if (buyStage && lineLabel.toLowerCase().includes('supervisor') && supervisorPricePerKg > 0) {
+            rowItem.amountPrimary = `${money(supervisorPricePerKg)}/kg`
             rowItem.amountSecondary = amount > 0 ? money(amount) : undefined
           }
           expenseRowsRaw.push({

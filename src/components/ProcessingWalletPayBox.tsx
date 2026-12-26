@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Banknote } from 'lucide-react'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 function money(n: number) {
   return `₦${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
@@ -21,13 +22,17 @@ export function ProcessingWalletPayBox({
   onChange: (next: boolean) => void
   className?: string
 }) {
+  const walletEnabled = useAuthStore((s) => s.user?.organization?.enableWallet !== false)
   const wallet = useQuery({
     queryKey: ['processing-wallet-me'],
+    enabled: walletEnabled,
     queryFn: async () => {
       const { data } = await api.get('/processing-wallets/me')
       return data as MeWallet
     },
   })
+
+  if (!walletEnabled) return null
 
   const remaining = Number(wallet.data?.data?.remaining || 0)
   const hasWallet = Boolean(wallet.data?.hasWallet)

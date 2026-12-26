@@ -28,6 +28,7 @@ type FormValues = {
   kg: string
   pricePerKg: string
   sortingPricePerKg: string
+  supervisorPricePerKg: string
   transportCost: string
   scaleCost: string
   netCost: string
@@ -35,6 +36,10 @@ type FormValues = {
   unloadingCost: string
   otherCost: string
   notes: string
+}
+
+function gradeLabelForIndex(index: number) {
+  return index < 26 ? `Grade ${String.fromCharCode(65 + index)}` : `Grade ${index + 1}`
 }
 
 async function fetchMaster(path: string) {
@@ -122,6 +127,8 @@ export function ScrapReceivingPage() {
         netBagCost?: number | string
         sortingPricePerKg?: number | string
         sortingCost?: number | string
+        supervisorPricePerKg?: number | string
+        supervisorCost?: number | string
         otherCost?: number | string
         supplier?: { id: number; name: string } | null
         material?: { id: number; name: string } | null
@@ -142,6 +149,7 @@ export function ScrapReceivingPage() {
       kg: '',
       pricePerKg: '',
       sortingPricePerKg: '0',
+      supervisorPricePerKg: '0',
       transportCost: '0',
       scaleCost: '0',
       netCost: '0',
@@ -162,6 +170,7 @@ export function ScrapReceivingPage() {
       kg: String(Number(r.netWeight || 0)),
       pricePerKg: String(Number(r.pricePerKg || 0)),
       sortingPricePerKg: String(Number(r.sortingPricePerKg || 0)),
+      supervisorPricePerKg: String(Number(r.supervisorPricePerKg || 0)),
       transportCost: String(Number(r.transportCost || 0)),
       scaleCost: String(Number(r.scaleCost || 0)),
       netCost: String(Number(r.netBagCost || 0)),
@@ -203,6 +212,7 @@ export function ScrapReceivingPage() {
 
   const pricePerKg = Number(watch('pricePerKg') || 0)
   const sortingPricePerKg = Number(watch('sortingPricePerKg') || 0)
+  const supervisorPricePerKg = Number(watch('supervisorPricePerKg') || 0)
   const transportCost = Number(watch('transportCost') || 0)
   const scaleCost = Number(watch('scaleCost') || 0)
   const netCost = Number(watch('netCost') || 0)
@@ -214,13 +224,21 @@ export function ScrapReceivingPage() {
     () => (isMultiPriceMode && !isColorInbound ? activePriceLinesCost : Number((netKg * pricePerKg).toFixed(2))),
     [isMultiPriceMode, isColorInbound, activePriceLinesCost, netKg, pricePerKg],
   )
-  // In multi-price mode, sorting fee is paid on gross weight (rawKg), not net.
+  // In multi-price mode, sorting & supervisor fees are paid on gross weight (rawKg), not net.
+  const grossBasisKg = isMultiPriceMode && !isColorInbound ? Math.max(rawKg, 0) : netKg
   const sortingCost = useMemo(
     () =>
       isColorInbound
         ? 0
-        : Number((((isMultiPriceMode ? Math.max(rawKg, 0) : netKg) * sortingPricePerKg)).toFixed(2)),
-    [isColorInbound, isMultiPriceMode, rawKg, netKg, sortingPricePerKg],
+        : Number((grossBasisKg * sortingPricePerKg).toFixed(2)),
+    [isColorInbound, grossBasisKg, sortingPricePerKg],
+  )
+  const supervisorCost = useMemo(
+    () =>
+      !isColorInbound && isMultiPriceMode
+        ? Number((Math.max(rawKg, 0) * supervisorPricePerKg).toFixed(2))
+        : 0,
+    [isColorInbound, isMultiPriceMode, rawKg, supervisorPricePerKg],
   )
   const totalOtherCosts = useMemo(
     () =>
@@ -230,8 +248,8 @@ export function ScrapReceivingPage() {
     [transportCost, scaleCost, netCost, loadingCost, unloadingCost, otherCost],
   )
   const grandTotalCost = useMemo(
-    () => Number((scrapCost + sortingCost + totalOtherCosts).toFixed(2)),
-    [scrapCost, sortingCost, totalOtherCosts]
+    () => Number((scrapCost + sortingCost + supervisorCost + totalOtherCosts).toFixed(2)),
+    [scrapCost, sortingCost, supervisorCost, totalOtherCosts]
   )
   const effectiveCostPerKg = useMemo(
     () => (netKg > 0 ? Number((grandTotalCost / netKg).toFixed(2)) : 0),
@@ -333,6 +351,7 @@ export function ScrapReceivingPage() {
           colorLines: isColorInbound ? colorLines : undefined,
           pricePerKg: Number(values.pricePerKg),
           sortingPricePerKg: isColorInbound ? 0 : Number(values.sortingPricePerKg || 0),
+          supervisorPricePerKg: isMultiPriceMode && !isColorInbound ? Number(values.supervisorPricePerKg || 0) : 0,
           transportCost: Number(values.transportCost || 0),
           scaleCost: Number(values.scaleCost || 0),
           netCost: Number(values.netCost || 0),
@@ -378,6 +397,7 @@ export function ScrapReceivingPage() {
               : 0
             : Number(values.pricePerKg),
         sortingPricePerKg: isColorInbound ? 0 : Number(values.sortingPricePerKg || 0),
+        supervisorPricePerKg: isMultiPriceMode && !isColorInbound ? Number(values.supervisorPricePerKg || 0) : 0,
         transportCost: Number(values.transportCost || 0),
         scaleCost: Number(values.scaleCost || 0),
         netCost: Number(values.netCost || 0),
@@ -819,7 +839,12 @@ export function ScrapReceivingPage() {
               ))}
               <button
                 type="button"
-                onClick={() => setPriceLines((prev) => [...prev, { label: '', weightKg: '', pricePerKg: '' }])}
+                onClick={() =>
+                  setPriceLines((prev) => [
+                    ...prev,
+                    { label: gradeLabelForIndex(prev.length), weightKg: '', pricePerKg: '' },
+                  ])
+                }
                 className="text-xs font-semibold text-teal-700 hover:underline"
               >
                 + Add price line
@@ -873,7 +898,7 @@ export function ScrapReceivingPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className={cn('grid grid-cols-2 gap-3', isMultiPriceMode && !isColorInbound ? 'sm:grid-cols-6' : 'sm:grid-cols-5')}>
             <Field label="Transport (₦)">
               <div className="relative flex items-center">
                 <Truck className="pointer-events-none absolute left-2.5 z-10 h-3.5 w-3.5 text-zinc-400" />
@@ -931,6 +956,20 @@ export function ScrapReceivingPage() {
             </Field>
 
        
+
+            {isMultiPriceMode && !isColorInbound && (
+              <Field label="Supervisor / kg (₦)">
+                <input
+                  type="number"
+                  step="any"
+                  inputMode="decimal"
+                  placeholder="0"
+                  title="Calculated per kg on gross weight"
+                  className="dgn-input w-full"
+                  {...register('supervisorPricePerKg')}
+                />
+              </Field>
+            )}
 
             <Field label="Other (₦)">
               <input
@@ -1034,8 +1073,18 @@ export function ScrapReceivingPage() {
                 </div>
                 {!isColorInbound && (
                   <div className="flex justify-between text-indigo-700">
-                    <span>Sorting ({netKg.toLocaleString()} kg @ ₦{sortingPricePerKg.toLocaleString()})</span>
+                    <span>
+                      Sorting ({grossBasisKg.toLocaleString()} kg{isMultiPriceMode ? ' gross' : ''} @ ₦{sortingPricePerKg.toLocaleString()})
+                    </span>
                     <span className="font-mono font-medium">₦{sortingCost.toLocaleString()}</span>
+                  </div>
+                )}
+                {!isColorInbound && isMultiPriceMode && (
+                  <div className="flex justify-between text-indigo-700">
+                    <span>
+                      Supervisor ({Math.max(rawKg, 0).toLocaleString()} kg gross @ ₦{supervisorPricePerKg.toLocaleString()})
+                    </span>
+                    <span className="font-mono font-medium">₦{supervisorCost.toLocaleString()}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-zinc-600">

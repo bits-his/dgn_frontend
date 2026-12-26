@@ -107,7 +107,7 @@ export function canAccessNavItem(
     item.menuKey &&
     user.factoryMenuAccess &&
     user.factoryMenuAccess.length > 0 &&
-    !userHasMenuKey(user.factoryMenuAccess, item.menuKey)
+    !user.factoryMenuAccess.includes(item.menuKey)
   ) {
     return false
   }
@@ -245,9 +245,11 @@ const processingNav = navItemsFor('processing')
 const recyclingNav = navItemsFor('processingMore')
 const productionNav = navItemsFor('production')
 const operationsAll = navItemsFor('operations')
-const productionOpsNav = operationsAll.filter((item) => item.menuKey === 'batches' || item.menuKey === 'security')
+const productionOpsNav = operationsAll.filter((item) =>
+  ['batches', 'security', 'distributors'].includes(item.menuKey || ''),
+)
 const salesStockNav = operationsAll.filter((item) =>
-  ['inventory', 'pricing', 'sales', 'distributors'].includes(item.menuKey || ''),
+  ['inventory', 'pricing', 'sales'].includes(item.menuKey || ''),
 )
 const financeAll = navItemsFor('finance')
 const financeOnlyNav: NavItem[] = [
@@ -457,9 +459,13 @@ export function AppShell() {
             alt={user?.organization?.name || 'Factory'}
             className="rounded-full bg-white ring-1 ring-white/20"
           />
-          <div>
-            <p className="text-sm font-semibold tracking-tight">{user?.organization?.name || 'Factory'}</p>
-            <p className="text-xs text-zinc-400">Factory Manager</p>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold tracking-tight">{user?.organization?.name || 'Factory'}</p>
+            <p className="truncate text-xs text-zinc-400">
+              {user?.organization?.parentId
+                ? (user.accessibleFactories?.find((f) => f.id === user.organization?.parentId)?.name || 'Factory Manager')
+                : 'Factory Manager'}
+            </p>
           </div>
         </div>
       </div>
@@ -500,7 +506,7 @@ export function AppShell() {
                       ...(user?.isGroupAdmin || (user?.accessibleFactories?.length || 0) > 1
                         ? [{ to: '/group', label: 'Group overview', icon: Building2 }]
                         : []),
-                      { to: '/inter-company', label: 'Inter-company', icon: ArrowLeftRight },
+                      { to: '/inter-company', label: 'Factory orders', icon: ArrowLeftRight },
                       { to: '/tolling', label: 'Tolling jobs', icon: Recycle },
                       ...overviewItems,
                     ]
@@ -519,8 +525,8 @@ export function AppShell() {
                   : []),
               ]
               const showRecycleFlow = recycleFlowItems.some((i) => canAccessNavItem(user, i))
-              const prodFlowItems: NavItem[] = [...productionNav, ...productionOpsNav]
-              const showProdFlow = prodFlowItems.some((i) => canAccessNavItem(user, i))
+              const showProdFlow = productionNav.some((i) => canAccessNavItem(user, i))
+              const showOps = productionOpsNav.some((i) => canAccessNavItem(user, i))
               return (
                 <>
                   {showRecycleFlow && (
@@ -540,7 +546,18 @@ export function AppShell() {
                         Production flow
                       </p>
                       <div className="space-y-1">
-                        <NavList items={prodFlowItems} user={user} onNavigate={() => setMobileOpen(false)} />
+                        <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                      </div>
+                    </div>
+                  )}
+
+                  {showOps && (
+                    <div>
+                      <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                        Operations
+                      </p>
+                      <div className="space-y-1">
+                        <NavList items={productionOpsNav} user={user} onNavigate={() => setMobileOpen(false)} />
                       </div>
                     </div>
                   )}

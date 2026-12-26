@@ -22,6 +22,13 @@ type InterCompanyOrder = {
   buyerOrg?: OrgRef
   colorCode?: string | null
   description?: string | null
+  items?: Array<{
+    colorCode?: string | null
+    dispatchedKg: number | string
+    unitPrice: number | string
+    lineTotal: number | string
+    sourceBatchNumber?: string | null
+  }>
   dispatchedKg: number | string
   receivedKg?: number | string | null
   varianceKg?: number | string | null
@@ -176,8 +183,8 @@ export function InterCompanyPage() {
 
   return (
     <PageLayout
-      title="Inter-company transfers"
-      description="Pellets sales, damaged returns, receiver confirmation, and sister-company balances."
+      title="Factory orders"
+      description="Receive incoming deliveries into your store and track balances between factories."
       actions={
         user?.organization?.factoryType !== 'GROUP' ? (
           <Button size="sm" onClick={() => { setError(''); setShowNew((v) => !v) }}>
@@ -291,7 +298,7 @@ export function InterCompanyPage() {
                 <tr>
                   <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
                     <ArrowLeftRight className="mx-auto mb-1 size-6 text-slate-300" />
-                    No inter-company transfers yet.
+                    No factory orders yet.
                   </td>
                 </tr>
               ) : (
@@ -302,7 +309,23 @@ export function InterCompanyPage() {
                   return (
                     <tr key={o.id} className="hover:bg-slate-50/70">
                       <td className="px-3 py-2.5 font-mono font-semibold text-slate-900">{o.orderNumber}</td>
-                      <td className="px-3 py-2.5">{ORDER_TYPE_LABEL[o.orderType] || o.orderType}</td>
+                      <td className="px-3 py-2.5">
+                        <div>{ORDER_TYPE_LABEL[o.orderType] || o.orderType}</div>
+                        {Array.isArray(o.items) && o.items.length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {o.items.map((it, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                              >
+                                {it.colorCode || 'Mixed'} · {Number(it.dispatchedKg).toLocaleString()} kg @ ₦{Number(it.unitPrice).toLocaleString()}
+                              </span>
+                            ))}
+                          </div>
+                        ) : o.description ? (
+                          <div className="mt-0.5 text-[10px] text-slate-500">{o.description}</div>
+                        ) : null}
+                      </td>
                       <td className="px-3 py-2.5">
                         {o.sellerOrg?.name || `#${o.sellerOrgId}`} → {o.buyerOrg?.name || `#${o.buyerOrgId}`}
                       </td>

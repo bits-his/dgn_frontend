@@ -37,37 +37,43 @@ export function MenuGrantPicker({
         </button>
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         {groups.map((group) => {
           const groupItems = items.filter((item) => item.group === group)
           const groupOn = groupItems.every((item) => value.includes(item.key))
+          const groupCount = groupItems.filter((item) => value.includes(item.key)).length
           return (
-            <section key={group}>
+            <section key={group} className="rounded-lg border border-slate-100 bg-slate-50/50 p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-zinc-800">{group}</h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-700">{group}</h3>
+                  <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500 border border-slate-200">
+                    {groupCount}/{groupItems.length}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  className="text-sm font-semibold text-zinc-600 hover:text-zinc-900"
+                  className="text-xs font-semibold text-zinc-600 hover:text-zinc-900"
                   onClick={() => setGroup(group, !groupOn)}
                 >
                   {groupOn ? 'Clear' : 'All'}
                 </button>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {groupItems.map((item) => {
                   const checked = value.includes(item.key)
                   return (
                     <label
                       key={item.key}
-                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm ${
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs transition ${
                         checked
-                          ? 'border-zinc-900 bg-white font-semibold text-zinc-900'
-                          : 'border-transparent bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                          ? 'border-zinc-900 bg-white font-semibold text-zinc-900 shadow-xs'
+                          : 'border-transparent bg-white/60 text-zinc-500 hover:bg-white hover:text-zinc-800'
                       }`}
                     >
                       <input
                         type="checkbox"
-                        className="size-4 accent-zinc-900"
+                        className="size-3.5 accent-zinc-900"
                         checked={checked}
                         onChange={() => toggle(item.key)}
                       />

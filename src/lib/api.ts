@@ -47,9 +47,26 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+let verifyingSession: Promise<boolean> | null = null
+
+async function confirmSessionInvalid(token: string): Promise<boolean> {
+  if (verifyingSession) return verifyingSession
+  verifyingSession = axios
+    .get(`${api.defaults.baseURL}/auth/me`, {
+      headers: { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` },
+      params: { _t: Date.now() },
+    })
+    .then(() => false)
+    .catch((err) => err?.response?.status === 401)
+    .finally(() => {
+      verifyingSession = null
+    })
+  return verifyingSession
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const status = error.response?.status
     const requestPath = error.config?.url || ''
     if (status && status >= 500 && !String(requestPath).includes('/client-errors')) {
@@ -67,9 +84,25 @@ api.interceptors.response.use(
         path: requestPath,
       })
     }
-    if (error.response?.status === 401) {
-      // Public verify pages must not bounce scanners to login.
-      if (window.location.pathname.startsWith('/v/')) {
+    if (status === 401) {
+      // Public verify pages and login endpoints must not trigger a session wipe.
+      if (
+        window.location.pathname.startsWith('/v/') ||
+        String(requestPath).includes('/auth/login') ||
+        String(requestPath).includes('/auth/2fa')
+      ) {
+        return Promise.reject(error)
+      }
+      const currentToken = localStorage.getItem('dgn_token')
+      const reqAuth = String(error.config?.headers?.Authorization || '')
+      // Ignore 401s from stale in-flight requests sent before a re-login or token update.
+      if (!currentToken || (reqAuth && !reqAuth.endsWith(currentToken.replace(/^Bearer\s+/i, '')))) {
+        return Promise.reject(error)
+      }
+      // Only wipe the session if /auth/me confirms the token itself is invalid/expired.
+      const isAuthMe = String(requestPath).includes('/auth/me')
+      const invalid = isAuthMe ? true : await confirmSessionInvalid(currentToken)
+      if (!invalid) {
         return Promise.reject(error)
       }
       const signedIn = getStoredUser()

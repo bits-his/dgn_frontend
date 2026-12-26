@@ -224,10 +224,12 @@ function App() {
                 <Route path="/process/:stage/new" element={<ProcessStagePage />} />
                 <Route path="/production" element={<ProductionPage />} />
                 <Route path="/production/store" element={<ProductionStorePage />} />
-                <Route path="/production/recycle-store" element={<RecycleStorePage />} />
+                <Route path="/recycle-store" element={<RecycleStorePage />} />
+                <Route path="/recycle-store/history" element={<RecycleStoreHistoryPage />} />
+                <Route path="/production/recycle-store" element={<Navigate to="/recycle-store" replace />} />
                 <Route
                   path="/production/recycle-store/history"
-                  element={<RecycleStoreHistoryPage />}
+                  element={<Navigate to="/recycle-store/history" replace />}
                 />
                 <Route path="/production/store/purchase" element={<StoreAdditivePurchasePage />} />
                 <Route path="/production/store/labels" element={<StoreLabelsReprintPage />} />

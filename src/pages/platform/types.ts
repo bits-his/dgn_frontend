@@ -37,6 +37,7 @@ export type FactoryRow = {
   enableBulkProcessing?: boolean
   enableSieving?: boolean
   enableSecondGrade?: boolean
+  skipRecycleTransfer?: boolean
   allowSalesDiscount?: boolean
   maxDiscountPercent?: number
   allowRawMaterialSale?: boolean

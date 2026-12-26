@@ -67,6 +67,7 @@ export function PlatformCreateFactoryPage() {
   const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
   const [enableSieving, setEnableSieving] = useState(false)
   const [enableSecondGrade, setEnableSecondGrade] = useState(true)
+  const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
@@ -130,6 +131,7 @@ export function PlatformCreateFactoryPage() {
         enableBulkProcessing,
         enableSieving,
         enableSecondGrade,
+        skipRecycleTransfer,
         menuAccess,
       })
       return data.data as FactoryRow
@@ -397,6 +399,10 @@ export function PlatformCreateFactoryPage() {
             <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
               <input type="checkbox" checked={enableSecondGrade} onChange={(e) => setEnableSecondGrade(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
               Enable second grade
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
+              <input type="checkbox" checked={skipRecycleTransfer} onChange={(e) => setSkipRecycleTransfer(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
+              Direct Washing → Recycling → Recycle store (skip manual transfer)
             </label>
           </div>
         </section>
