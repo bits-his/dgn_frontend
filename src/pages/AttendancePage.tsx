@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef, ColumnMeta } from '@tanstack/react-table'
-import { Save } from 'lucide-react'
+import { Fingerprint, Save } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -38,8 +39,15 @@ type SheetRow = {
 
 type Shift = { id: number; code: string; name: string; startTime?: string | null; endTime?: string | null }
 
-type Sheet = {
-  businessDate: string
+/** Editable fields kept as raw strings while typing; converted to numbers on save. */
+type DraftEntry = {
+  status?: string
+  hoursWorked?: string | number
+  overtimeHours?: string | number
+  piecesProduced?: string | number
+}
+
+type Sheet = {  businessDate: string
   shiftId: number | null
   shift: Shift | null
   rows: SheetRow[]
@@ -118,6 +126,16 @@ export function AttendancePage() {
     <PageLayout
       title="Attendance"
       description="Mark who came and who did not. Managers can change a saved day."
+      actions={
+        canManage ? (
+          <Button size="sm" asChild>
+            <Link to="/attendance/check-in">
+              <Fingerprint className="size-3.5" />
+              Gate check-in
+            </Link>
+          </Button>
+        ) : null
+      }
     >
       <AttendanceSheet canManage={canManage} />
     </PageLayout>
@@ -130,7 +148,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
   const [shiftId, setShiftId] = useState<number | null>(null)
   const [workforce, setWorkforce] = useState<'all' | 'staff' | 'operators'>('all')
   const [presence, setPresence] = useState<'all' | 'came' | 'missing' | 'unmarked'>('all')
-  const [draft, setDraft] = useState<Record<number, Partial<SheetRow>>>({})
+  const [draft, setDraft] = useState<Record<number, DraftEntry>>({})
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -154,17 +172,17 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     if (current) setShiftId(current.id)
   }, [shiftId, shifts])
 
-  const effective = (row: SheetRow) => {
+  const effective = (row: SheetRow): DraftEntry => {
     const edit = draft[row.employeeId]
     return {
-      status: edit?.status ?? row.status,
-      hoursWorked: edit?.hoursWorked ?? row.hoursWorked,
-      overtimeHours: edit?.overtimeHours ?? row.overtimeHours,
-      piecesProduced: edit?.piecesProduced ?? row.piecesProduced,
+      status: edit?.status ?? row.status ?? undefined,
+      hoursWorked: edit?.hoursWorked ?? row.hoursWorked ?? '',
+      overtimeHours: edit?.overtimeHours ?? row.overtimeHours ?? '',
+      piecesProduced: edit?.piecesProduced ?? row.piecesProduced ?? '',
     }
   }
 
-  const patch = (row: SheetRow, changes: Partial<SheetRow>) => {
+  const patch = (row: SheetRow, changes: DraftEntry) => {
     setDraft((prev) => ({
       ...prev,
       [row.employeeId]: { ...effective(row), ...prev[row.employeeId], ...changes },
@@ -178,9 +196,9 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
     const hourly = row.payType === 'HOURLY'
     patch(row, {
       status,
-      hoursWorked: working && hourly ? (Number(current.hoursWorked) > 0 ? current.hoursWorked : status === 'HALF_DAY' ? 4 : 8) : 0,
-      overtimeHours: working ? current.overtimeHours ?? 0 : 0,
-      piecesProduced: working ? current.piecesProduced ?? 0 : 0,
+      hoursWorked: working && hourly ? (String(current.hoursWorked ?? '') !== '' ? current.hoursWorked : status === 'HALF_DAY' ? 4 : 8) : 0,
+      overtimeHours: working ? (current.overtimeHours ?? '') : 0,
+      piecesProduced: working ? (current.piecesProduced ?? '') : 0,
     })
   }
 
@@ -286,15 +304,17 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
               header: 'Hours',
               cell: ({ row }: { row: { original: SheetRow } }) => {
                 const entry = effective(row.original)
-                const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
-                if (!working) return '—'
+                // Editable unless the worker is explicitly absent/on leave.
+                const editable = entry.status !== 'ABSENT' && entry.status !== 'LEAVE'
+                if (!editable) return '—'
                 return (
                   <Input
                     type="number"
+                    inputMode="decimal"
                     className="h-8 w-16 text-xs"
                     disabled={!canManage}
                     value={String(entry.hoursWorked ?? '')}
-                    onChange={(e) => patch(row.original, { hoursWorked: Number(e.target.value) })}
+                    onChange={(e) => patch(row.original, { hoursWorked: e.target.value })}
                   />
                 )
               },
@@ -306,15 +326,16 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
         header: 'Overtime (hrs)',
         cell: ({ row }) => {
           const entry = effective(row.original)
-          const working = entry.status === 'PRESENT' || entry.status === 'HALF_DAY'
-          if (!working) return '—'
+          const editable = entry.status !== 'ABSENT' && entry.status !== 'LEAVE'
+          if (!editable) return '—'
           return (
             <Input
               type="number"
+              inputMode="decimal"
               className="h-8 w-16 text-xs"
               disabled={!canManage}
               value={String(entry.overtimeHours ?? '')}
-              onChange={(e) => patch(row.original, { overtimeHours: Number(e.target.value) })}
+              onChange={(e) => patch(row.original, { overtimeHours: e.target.value })}
             />
           )
         },
