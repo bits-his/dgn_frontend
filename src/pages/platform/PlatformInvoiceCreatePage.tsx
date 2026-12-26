@@ -12,6 +12,11 @@ import { money, type FactoryRow, type PlanRow } from './types'
 type Line = { description: string; quantity: string; unitAmount: string }
 type InvoiceKind = 'service' | 'subscription'
 
+const STANDARD_SERVICE_LINES: Line[] = [
+  { description: 'Software onboarding, training & customization', quantity: '1', unitAmount: '200000' },
+  { description: 'Monthly software support & subscription', quantity: '1', unitAmount: '25000' },
+]
+
 const MONTH_OPTIONS = [
   ['1', '1 month'],
   ['2', '2 months'],
@@ -48,7 +53,7 @@ export function PlatformInvoiceCreatePage() {
   const [issuedAt, setIssuedAt] = useState(todayInput)
   const [dueAt, setDueAt] = useState('')
   const [notes, setNotes] = useState('')
-  const [lines, setLines] = useState<Line[]>(kind === 'subscription' ? [] : [emptyLine()])
+  const [lines, setLines] = useState<Line[]>(kind === 'subscription' ? [] : kind === 'service' ? STANDARD_SERVICE_LINES : [emptyLine()])
   const [error, setError] = useState('')
 
   const factories = useQuery({
@@ -132,7 +137,7 @@ export function PlatformInvoiceCreatePage() {
   })
 
   useEffect(() => {
-    setLines(kind === 'subscription' ? [] : [emptyLine()])
+    setLines(kind === 'subscription' ? [] : kind === 'service' ? STANDARD_SERVICE_LINES : [emptyLine()])
     setError('')
   }, [kind])
 
@@ -145,14 +150,14 @@ export function PlatformInvoiceCreatePage() {
             className="rounded-lg border border-[var(--line)] bg-white px-4 py-4 hover:bg-zinc-50"
           >
             <p className="text-sm font-semibold">Subscription invoice</p>
-            <p className="mt-1 text-xs text-slate-700">Bill a factory plan for a number of months. Other items can be added on the same invoice.</p>
+            <p className="mt-1 text-xs text-slate-700">Bill a factory for a number of months on the monthly support plan. ₦25,000/month.</p>
           </Link>
           <Link
             to={`/platform/billing/invoices/new?kind=service${initialFactory ? `&factory=${initialFactory}` : ''}`}
             className="rounded-lg border border-[var(--line)] bg-white px-4 py-4 hover:bg-zinc-50"
           >
-            <p className="text-sm font-semibold">Service invoice</p>
-            <p className="mt-1 text-xs text-slate-700">Bill setup, training, or other work. Paying this does not change the subscription.</p>
+            <p className="text-sm font-semibold">Onboarding & services invoice</p>
+            <p className="mt-1 text-xs text-slate-700">Bill onboarding, training, and customization (₦200,000) or any other professional service.</p>
           </Link>
         </div>
       </PageLayout>
@@ -267,9 +272,16 @@ export function PlatformInvoiceCreatePage() {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{kind === 'subscription' ? 'Other items' : 'Items'}</h2>
-            <Button type="button" size="sm" variant="outline" onClick={() => setLines((current) => [...current, emptyLine()])}>
-              Add item
-            </Button>
+            <div className="flex gap-2">
+              {kind === 'service' && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setLines(STANDARD_SERVICE_LINES)}>
+                  Reset to defaults
+                </Button>
+              )}
+              <Button type="button" size="sm" variant="outline" onClick={() => setLines((current) => [...current, emptyLine()])}>
+                Add item
+              </Button>
+            </div>
           </div>
           {lines.length === 0 ? (
             <p className="rounded-lg border border-[var(--line)] bg-white px-3 py-3 text-sm text-zinc-600">
@@ -297,7 +309,6 @@ export function PlatformInvoiceCreatePage() {
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={kind === 'service' && lines.length === 1}
                 onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
               >
                 Remove

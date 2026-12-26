@@ -41,6 +41,7 @@ import {
   Recycle,
   // Sun, // drying icon — stage retired
   GitBranch,
+  BarChart2,
 } from 'lucide-react'
 import { queryClient } from '@/lib/queryClient'
 import { useAuthStore } from '@/stores/auth-store'
@@ -59,7 +60,6 @@ import { usePwaInstall } from '@/hooks/usePwaInstall'
 import { AnnouncementBanner } from '@/components/AnnouncementBanner'
 import { BrandMark } from '@/components/BrandMark'
 import { MENU_PAGES, userHasMenuKey, type MenuPage } from '@/lib/menuAccess'
-
 export type NavItem = {
   to: string
   label: string
@@ -449,6 +449,11 @@ export function AppShell() {
   )
 
   const intelligenceItems: NavItem[] = intelligenceNav
+const intelligenceItemsWithReport: NavItem[] = [
+  ...intelligenceItems,
+  { to: '/analytics', label: 'Factory analytics', icon: BarChart2, permission: 'dashboard.executive' },
+  { to: '/reports', label: 'Pipeline report', icon: BarChart2, permission: 'dashboard.executive' },
+]
   const peopleNav: NavItem[] = [
     ...financeAll.filter((item) => ['staff', 'operators', 'attendance'].includes(item.menuKey || '')),
     { to: '/staff-loans', label: 'Loans & advances', icon: Wallet, permission: 'labour.view' },
@@ -598,12 +603,12 @@ export function AppShell() {
               </div>
             )}
 
-            {intelligenceItems.some((i) => canAccessNavItem(user, i)) && (
+            {intelligenceItemsWithReport.some((i) => canAccessNavItem(user, i)) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
                   Intelligence
                 </p>
-                <NavList items={intelligenceItems} user={user} onNavigate={() => setMobileOpen(false)} />
+                <NavList items={intelligenceItemsWithReport} user={user} onNavigate={() => setMobileOpen(false)} />
               </div>
             )}
 
