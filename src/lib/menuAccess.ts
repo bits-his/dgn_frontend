@@ -59,11 +59,17 @@ export const SIDEBAR_MENU_ACCESS: MenuAccessItem[] = MENU_PAGES.map(({ key, labe
 }))
 
 export const DEPARTMENT_OPTIONS = [
-  'Production',
+  'Scrap Buying',
+  'Crushing',
+  'Washing',
+  'Re-crushing',
   'Recycling',
-  'Sales',
+  'Production',
+  'Material Store',
+  'Production Store',
   'Quality Control',
   'Inventory & Store',
+  'Sales',
   'Security',
   'Maintenance',
   'Finance & Accounts',

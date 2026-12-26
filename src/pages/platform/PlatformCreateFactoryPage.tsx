@@ -190,11 +190,11 @@ export function PlatformCreateFactoryPage() {
             errs.adminEmail = 'Enter a valid email address.'
           }
           if (
-            form.adminPassword.length < 10 ||
+            form.adminPassword.length < 8 ||
             !/[A-Za-z]/.test(form.adminPassword) ||
             !/[0-9]/.test(form.adminPassword)
           ) {
-            errs.adminPassword = 'Use at least 10 characters with a letter and a number.'
+            errs.adminPassword = 'Use at least 8 characters with a letter and a number.'
           }
           if (Object.keys(errs).length) {
             setFieldErrors(errs)

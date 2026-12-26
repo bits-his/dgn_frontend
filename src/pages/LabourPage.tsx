@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { UserPlus, Search, Pencil, Trash2, Eye } from 'lucide-react'
+import { UserPlus, Search, Pencil, Trash2, Eye, Users, Plus, X, ChevronDown, ChevronUp, CheckCircle2, Clock } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -69,6 +69,15 @@ export type ShiftOption = {
   endTime?: string | null
 }
 
+export type OperatorTeam = {
+  id: number
+  name: string
+  color: string | null
+  shiftIds?: number[]
+  isActive: boolean
+  members?: Array<{ id: number; name: string; isActive: boolean; isOperator: boolean }>
+}
+
 export type Employee = {
   id: number
   employeeCode: string
@@ -91,6 +100,8 @@ export type Employee = {
   isActive: boolean
   createdAt?: string | null
   access?: EmployeeAccess | null
+  teamId?: number | null
+  team?: { id: number; name: string; color: string | null } | null
 }
 
 function isFloorOperator(row: { roleType?: string | null; designation?: string | null }) {
@@ -116,16 +127,21 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
   const canAccess =
     hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage')
   const isOperators = directory === 'operators'
+
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = isOperators ? (searchParams.get('tab') || 'operators') : 'operators'
+  const setTab = (t: string) => setSearchParams({ tab: t }, { replace: true })
+
   return (
     <PageLayout
       title={isOperators ? 'Operators' : 'Staff'}
       description={
         isOperators
-          ? 'Floor operators — set wage rates and shifts. Mark attendance on Attendance; wages calculate on Payroll.'
+          ? 'Floor operators — set wage rates, shifts, and teams. Attendance on Attendance; wages on Payroll.'
           : 'Workforce directory, wage rates, shifts, and login access. Loans & advances are managed on Loans & advances.'
       }
       actions={
-        canManage ? (
+        canManage && tab === 'operators' ? (
           <Button size="sm" className="h-8 px-3 text-xs font-semibold gap-1.5" asChild>
             <Link to={isOperators ? '/operators/new' : '/staff/new'}>
               <UserPlus className="size-3.5" />
@@ -135,11 +151,39 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
         ) : null
       }
     >
-      <Workforce
-        directory={directory}
-        canManage={canManage}
-        canAccess={canAccess && !isOperators}
-      />
+      {/* Tab bar — operators only */}
+      {isOperators && (
+        <div className="flex gap-0.5 border-b border-zinc-200 mb-4">
+          {(['operators', 'teams'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`px-4 py-2 text-xs font-semibold transition-colors border-b-2 -mb-px ${
+                tab === t
+                  ? 'border-zinc-900 text-zinc-900'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-800'
+              }`}
+            >
+              {t === 'teams' ? 'Teams' : 'Operators'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Both views stay mounted so switching tabs is instant — only visibility toggles. */}
+      <div className={tab === 'operators' ? '' : 'hidden'}>
+        <Workforce
+          directory={directory}
+          canManage={canManage}
+          canAccess={canAccess && !isOperators}
+        />
+      </div>
+      {isOperators && (
+        <div className={tab === 'teams' ? '' : 'hidden'}>
+          <TeamsView canManage={canManage} />
+        </div>
+      )}
     </PageLayout>
   )
 }
@@ -162,6 +206,9 @@ function Workforce({
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [manageTeams, setManageTeams] = useState(false)
+  const [assignTeamFor, setAssignTeamFor] = useState<Employee | null>(null)
+  const [teamFilter, setTeamFilter] = useState<string>('all')
 
   const authUser = useAuthStore((s) => s.user)
   const showOperatorTargets = isOperators && Boolean(authUser?.organization?.enableWorkTargets)
@@ -182,6 +229,17 @@ function Workforce({
       }
     },
   })
+
+  const teamsQuery = useQuery({
+    queryKey: ['operator-teams'],
+    enabled: isOperators,
+    queryFn: async () => {
+      const { data } = await api.get('/labour/teams')
+      return data.data as OperatorTeam[]
+    },
+  })
+
+  const teams = teamsQuery.data ?? (employees.data as { teams?: OperatorTeam[] } | undefined)?.teams ?? []
 
   const targetsQuery = useQuery({
     queryKey: ['work-targets'],
@@ -262,15 +320,23 @@ function Workforce({
     const list = (employees.data?.rows ?? []).filter((e) =>
       isOperators ? isFloorOperator(e) : !isFloorOperator(e),
     )
-    if (!search.trim()) return list
+    let result = list
+    if (isOperators && teamFilter !== 'all') {
+      if (teamFilter === 'none') {
+        result = result.filter((e) => !e.teamId)
+      } else {
+        result = result.filter((e) => String(e.teamId) === teamFilter)
+      }
+    }
+    if (!search.trim()) return result
     const q = search.trim().toLowerCase()
-    return list.filter(
+    return result.filter(
       (e) =>
         e.name.toLowerCase().includes(q) ||
         (e.department && e.department.toLowerCase().includes(q)) ||
         (e.designation && e.designation.toLowerCase().includes(q))
     )
-  }, [employees.data?.rows, search, isOperators])
+  }, [employees.data?.rows, search, isOperators, teamFilter])
 
   const columns = useMemo<ColumnDef<Employee>[]>(
     () => {
@@ -324,6 +390,45 @@ function Workforce({
           </div>
         ),
       },
+      ...(isOperators
+        ? [
+            {
+              id: 'team',
+              header: 'Team',
+              cell: ({ row }: { row: { original: Employee } }) => {
+                const team = row.original.team
+                return (
+                  <div>
+                    {team ? (
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                        style={
+                          team.color
+                            ? { backgroundColor: team.color + '22', borderColor: team.color + '66', color: team.color }
+                            : undefined
+                        }
+                      >
+                        <Users className="size-2.5" />
+                        {team.name}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-zinc-400">No team</span>
+                    )}
+                    {canManage && (
+                      <button
+                        type="button"
+                        className="mt-0.5 block text-[11px] font-semibold text-zinc-600 hover:text-zinc-900 hover:underline cursor-pointer"
+                        onClick={() => setAssignTeamFor(row.original)}
+                      >
+                        {team ? 'Change team' : 'Assign team'}
+                      </button>
+                    )}
+                  </div>
+                )
+              },
+            },
+          ]
+        : []),
       {
         id: 'pay',
         header: 'Pay / Salary',
@@ -484,27 +589,61 @@ function Workforce({
       },
     ]
     if (!isOperators) return all
-    return all.filter((col) => !['access', 'department'].includes(String(col.id)))
+    return all.filter((col) => !['access'].includes(String(col.id)))
   },
-    [canManage, canAccess, isOperators, navigate]
+    [canManage, canAccess, isOperators, navigate, teams, setAssignTeamFor]
   )
 
   return (
     <div className="space-y-3">
       {/* Search & filters bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
-          <Input
-            className="pl-8 h-8 text-xs w-full"
-            placeholder={isOperators ? 'Search name…' : 'Search name, department…'}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
+            <Input
+              className="pl-8 h-8 text-xs w-full"
+              placeholder={isOperators ? 'Search name…' : 'Search name, department…'}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          {isOperators && teams.length > 0 && (
+            <Select value={teamFilter} onValueChange={setTeamFilter}>
+              <SelectTrigger className="h-8 text-xs w-40">
+                <SelectValue placeholder="All teams" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All teams</SelectItem>
+                <SelectItem value="none">No team</SelectItem>
+                {teams.map((t) => (
+                  <SelectItem key={t.id} value={String(t.id)}>
+                    <span className="flex items-center gap-1.5">
+                      <span className="size-2 rounded-full inline-block" style={{ backgroundColor: t.color || '#6b7280' }} />
+                      {t.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
-        <div className="text-xs text-zinc-500 self-end sm:self-center">
-        {filtered.length} {isOperators ? 'operator' : 'staff member'}
-        {filtered.length === 1 ? '' : 's'}
+        <div className="flex items-center gap-2">
+          {isOperators && canManage && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-3 text-xs font-semibold gap-1.5"
+              onClick={() => setManageTeams(true)}
+            >
+              <Users className="size-3.5" />
+              Manage teams
+            </Button>
+          )}
+          <div className="text-xs text-zinc-500">
+            {filtered.length} {isOperators ? 'operator' : 'staff member'}
+            {filtered.length === 1 ? '' : 's'}
+          </div>
         </div>
       </div>
 
@@ -639,7 +778,967 @@ function Workforce({
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Manage Teams Dialog */}
+      {isOperators && (
+        <ManageTeamsDialog
+          open={manageTeams}
+          onClose={() => setManageTeams(false)}
+          teams={teams}
+          shifts={employees.data?.shifts ?? []}
+          onSaved={() => {
+            queryClient.invalidateQueries({ queryKey: ['operator-teams'] })
+            queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
+            queryClient.invalidateQueries({ queryKey: ['teams-roster-operators'] })
+            queryClient.invalidateQueries({ queryKey: ['team-performance'] })
+          }}
+        />
+      )}
+
+      {/* Assign Team Dialog */}
+      {assignTeamFor && (
+        <AssignTeamDialog
+          open={Boolean(assignTeamFor)}
+          employee={assignTeamFor}
+          teams={teams}
+          shifts={employees.data?.shifts ?? []}
+          onClose={() => setAssignTeamFor(null)}
+          onSaved={() => {
+            setAssignTeamFor(null)
+            queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
+            queryClient.invalidateQueries({ queryKey: ['operator-teams'] })
+            queryClient.invalidateQueries({ queryKey: ['teams-roster-operators'] })
+            queryClient.invalidateQueries({ queryKey: ['team-performance'] })
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+// ─── Manage Teams Dialog ──────────────────────────────────────────────────────
+
+function ManageTeamsDialog({
+  open,
+  onClose,
+  teams,
+  shifts,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  teams: OperatorTeam[]
+  shifts: ShiftOption[]
+  onSaved: () => void
+}) {
+  const queryClient = useQueryClient()
+
+  // Colour is assigned by the backend — nothing colour-related is chosen here.
+  const [newName, setNewName] = useState('')
+  const [newShiftIds, setNewShiftIds] = useState<number[]>([])
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editShiftIds, setEditShiftIds] = useState<number[]>([])
+  const [propagate, setPropagate] = useState(false)
+  const [savingId, setSavingId] = useState<number | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
+
+  const toggleShift = (id: number, current: number[], set: (v: number[]) => void) => {
+    set(current.includes(id) ? current.filter((s) => s !== id) : [...current, id])
+  }
+
+  const handleCreate = async () => {
+    if (!newName.trim()) return
+    setCreateError(null)
+    setCreating(true)
+    try {
+      await api.post('/labour/teams', { name: newName.trim(), shiftIds: newShiftIds })
+      setNewName('')
+      setNewShiftIds([])
+      onSaved()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: { err?: string } } }).response?.data
+      setCreateError(body?.err || 'Failed to create team')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const handleSaveEdit = async (id: number) => {
+    if (!editName.trim()) return
+    setSavingId(id)
+    try {
+      await api.patch(`/labour/teams/${id}`, {
+        name: editName.trim(),
+        shiftIds: editShiftIds,
+        propagateShifts: propagate,
+      })
+      setEditingId(null)
+      setPropagate(false)
+      queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
+      onSaved()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: { err?: string } } }).response?.data
+      alert(body?.err || 'Failed to update team')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const handleDelete = async (id: number) => {
+    if (!confirm('Delete this team? Operators will be unassigned but not deleted.')) return
+    setDeletingId(id)
+    try {
+      await api.delete(`/labour/teams/${id}`)
+      queryClient.invalidateQueries({ queryKey: ['operator-teams'] })
+      onSaved()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: { err?: string } } }).response?.data
+      alert(body?.err || 'Failed to delete team')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const shiftName = (id: number) => shifts.find((s) => s.id === id)?.name ?? String(id)
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Users className="size-4" />
+            Manage operator teams
+          </DialogTitle>
+          <DialogDescription>
+            Create and name teams, set a default shift, and assign operators from the list.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* Create new team */}
+          <div className="rounded-lg border border-zinc-200 p-3 space-y-2.5">
+            <p className="text-xs font-semibold text-zinc-700">New team</p>
+            <div className="flex items-center gap-2">
+              <Input
+                className="h-8 text-xs flex-1"
+                placeholder="e.g. Team A"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+              />
+              <Button
+                size="sm"
+                className="h-8 px-3 text-xs font-semibold gap-1 shrink-0"
+                disabled={creating || !newName.trim()}
+                onClick={handleCreate}
+              >
+                <Plus className="size-3" />
+                Add
+              </Button>
+            </div>
+            {/* Shifts (optional) */}
+            {shifts.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[11px] font-medium text-zinc-600">Default shifts <span className="font-normal text-zinc-400">(optional)</span></p>
+                <div className="flex flex-wrap gap-1.5">
+                  {shifts.map((s) => (
+                    <button key={s.id} type="button"
+                      onClick={() => toggleShift(s.id, newShiftIds, setNewShiftIds)}
+                      className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                        newShiftIds.includes(s.id)
+                          ? 'border-zinc-900 bg-zinc-900 text-white'
+                          : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50'
+                      }`}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {createError && <p className="text-xs text-red-600">{createError}</p>}
+          </div>
+
+          {/* Existing teams */}
+          {teams.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-zinc-700">Existing teams ({teams.length})</p>
+              <div className="rounded-lg border border-zinc-200 divide-y divide-zinc-100">
+                {teams.map((team) => (
+                  <div key={team.id} className="px-3 py-2.5">
+                    {editingId === team.id ? (
+                      <div className="space-y-2.5">
+                        <Input
+                          className="h-7 text-xs"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          autoFocus
+                        />
+                        {/* Shifts */}
+                        {shifts.length > 0 && (
+                          <div className="space-y-1">
+                            <p className="text-[11px] font-medium text-zinc-600">Team shifts</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {shifts.map((s) => (
+                                <button key={s.id} type="button"
+                                  onClick={() => toggleShift(s.id, editShiftIds, setEditShiftIds)}
+                                  className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                                    editShiftIds.includes(s.id)
+                                      ? 'border-zinc-900 bg-zinc-900 text-white'
+                                      : 'border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50'
+                                  }`}
+                                >
+                                  {s.name}
+                                </button>
+                              ))}
+                            </div>
+                            {editShiftIds.length > 0 && (
+                              <label className="flex items-center gap-1.5 text-xs text-zinc-700 cursor-pointer mt-1">
+                                <input
+                                  type="checkbox"
+                                  checked={propagate}
+                                  onChange={(e) => setPropagate(e.target.checked)}
+                                  className="size-3.5 accent-zinc-900"
+                                />
+                                Apply these shifts to all operators in this team
+                              </label>
+                            )}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" className="h-7 px-2.5 text-xs" disabled={savingId === team.id} onClick={() => handleSaveEdit(team.id)}>
+                            {savingId === team.id ? 'Saving…' : 'Save'}
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => { setEditingId(null); setPropagate(false) }}>
+                            <X className="size-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="size-3 rounded-full shrink-0" style={{ backgroundColor: team.color || '#6b7280' }} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-zinc-800 truncate">{team.name}</p>
+                          {(team.shiftIds?.length ?? 0) > 0 && (
+                            <p className="text-[11px] text-zinc-500 truncate">
+                              Shifts: {team.shiftIds!.map(shiftName).join(', ')}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-zinc-400 shrink-0">
+                          {team.members?.filter((m) => m.isOperator).length ?? 0} ops
+                        </span>
+                        <button type="button"
+                          className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 hover:underline shrink-0"
+                          onClick={() => {
+                            setEditingId(team.id)
+                            setEditName(team.name)
+                            setEditShiftIds(team.shiftIds || [])
+                            setPropagate(false)
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button type="button"
+                          className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline shrink-0"
+                          disabled={deletingId === team.id}
+                          onClick={() => handleDelete(team.id)}
+                        >
+                          {deletingId === team.id ? '…' : 'Delete'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-zinc-100">
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>Done</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// ─── Assign Team Dialog ───────────────────────────────────────────────────────
+
+function AssignTeamDialog({
+  open,
+  employee,
+  teams,
+  shifts,
+  onClose,
+  onSaved,
+}: {
+  open: boolean
+  employee: Employee
+  teams: OperatorTeam[]
+  shifts: ShiftOption[]
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [selectedTeamId, setSelectedTeamId] = useState<string>(
+    employee.teamId ? String(employee.teamId) : 'none',
+  )
+  const [applyShifts, setApplyShifts] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const selectedTeam = teams.find((t) => String(t.id) === selectedTeamId)
+  const teamHasShifts = (selectedTeam?.shiftIds?.length ?? 0) > 0
+  const shiftNames = (selectedTeam?.shiftIds ?? [])
+    .map((id) => shifts.find((s) => s.id === id)?.name ?? String(id))
+    .join(', ')
+
+  const handleSave = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const teamId = selectedTeamId === 'none' ? null : Number(selectedTeamId)
+      await api.patch(`/labour/employees/${employee.id}/team`, {
+        teamId,
+        applyShifts: teamId ? applyShifts : false,
+      })
+      onSaved()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: { err?: string } } }).response?.data
+      setError(body?.err || 'Failed to update team')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Assign team · {employee.name}</DialogTitle>
+          <DialogDescription>
+            Choose the team this operator belongs to, or remove them from their current team.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 py-1">
+          <div className="space-y-1.5">
+            <Label className="text-xs font-semibold text-zinc-700">Team</Label>
+            <Select value={selectedTeamId} onValueChange={(v) => { setSelectedTeamId(v); setApplyShifts(true) }}>
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Select team…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">
+                  <span className="text-zinc-500">— No team —</span>
+                </SelectItem>
+                {teams.filter((t) => t.isActive !== false).map((team) => (
+                  <SelectItem key={team.id} value={String(team.id)}>
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full inline-block" style={{ backgroundColor: team.color || '#6b7280' }} />
+                      {team.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {teamHasShifts && (
+            <div className="rounded-lg bg-zinc-50 border border-zinc-200 px-3 py-2.5 space-y-1.5">
+              <p className="text-[11px] text-zinc-600">
+                <span className="font-semibold">{selectedTeam?.name}</span> has shifts: <span className="font-medium">{shiftNames}</span>
+              </p>
+              <label className="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={applyShifts}
+                  onChange={(e) => setApplyShifts(e.target.checked)}
+                  className="size-3.5 accent-zinc-900"
+                />
+                Apply team shifts to this operator
+              </label>
+            </div>
+          )}
+
+          {error && (
+            <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">{error}</p>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>Cancel</Button>
+          <Button size="sm" className="h-8 text-xs font-semibold" disabled={saving} onClick={handleSave}>
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+// ─── Teams View (tab) ─────────────────────────────────────────────────────────
+
+type MemberPerf = {
+  id: number
+  name: string
+  isActive: boolean
+  shift: string | null
+  attendanceStatus: string | null
+  todayOutput: { qtyGood: number; qtyReject: number; jobs: number; products: string[] }
+  target: { actual: number; target: number; unit: string; met: boolean; bonusEarned: number } | null
+}
+
+type TeamPerf = {
+  id: number
+  name: string
+  color: string | null
+  shiftIds: number[]
+  isActive: boolean
+  memberCount: number
+  members: MemberPerf[]
+  todaySummary: {
+    totalGoodOutput: number
+    totalRejectOutput: number
+    activeMembers: number
+    targetsMet: number
+    totalTargets: number
+  }
+}
+
+function fmtN(n: number, d = 1) {
+  return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d })
+}
+
+function AttendanceBadge({ status }: { status: string | null }) {
+  if (!status) return <span className="text-[11px] text-zinc-400">—</span>
+  const map: Record<string, { label: string; cls: string }> = {
+    PRESENT: { label: 'Present', cls: 'bg-teal-50 text-teal-800 border-teal-200' },
+    ABSENT:  { label: 'Absent',  cls: 'bg-red-50 text-red-700 border-red-200' },
+    LATE:    { label: 'Late',    cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+    HALF:    { label: 'Half day',cls: 'bg-orange-50 text-orange-800 border-orange-200' },
+  }
+  const info = map[status.toUpperCase()] ?? { label: status, cls: 'bg-zinc-100 text-zinc-600 border-zinc-200' }
+  return (
+    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${info.cls}`}>
+      {info.label}
+    </span>
+  )
+}
+
+function TargetBar({ target }: { target: MemberPerf['target'] }) {
+  if (!target) return <span className="text-[11px] text-zinc-400">No target</span>
+  const pct = target.target > 0 ? Math.min(100, Math.round((target.actual / target.target) * 100)) : 0
+  return (
+    <div className="space-y-0.5 min-w-[80px]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] tabular-nums font-semibold text-zinc-900">
+          {fmtN(target.actual)} / {fmtN(target.target)} {target.unit}
+        </span>
+        {target.met
+          ? <CheckCircle2 className="size-3 text-teal-600 shrink-0" />
+          : <Clock className="size-3 text-amber-500 shrink-0" />}
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-zinc-200">
+        <div
+          className={`h-1.5 rounded-full transition-all ${target.met ? 'bg-teal-500' : 'bg-amber-400'}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      {target.bonusEarned > 0 && (
+        <p className="text-[10px] font-medium text-teal-700">+₦{fmtN(target.bonusEarned, 0)} bonus</p>
+      )}
+    </div>
+  )
+}
+
+function SummaryChip({
+  label, value, color,
+}: { label: string; value: string; color: 'teal' | 'blue' | 'amber' | 'red' | 'zinc' }) {
+  const cls = {
+    teal:  'bg-teal-50  text-teal-800  border-teal-200',
+    blue:  'bg-blue-50  text-blue-800  border-blue-200',
+    amber: 'bg-amber-50 text-amber-800 border-amber-200',
+    red:   'bg-red-50   text-red-700   border-red-200',
+    zinc:  'bg-zinc-100 text-zinc-700  border-zinc-200',
+  }[color]
+  return (
+    <div className={`flex flex-col items-center px-2 py-0.5 rounded-lg border ${cls}`}>
+      <span className="text-[10px] font-medium opacity-70 whitespace-nowrap">{label}</span>
+      <span className="text-xs font-bold tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+function TeamPerfCard({
+  team,
+  canManage,
+  onAddMember,
+  onRemoveMember,
+}: {
+  team: TeamPerf
+  canManage: boolean
+  onAddMember: (team: TeamPerf) => void
+  onRemoveMember: (team: TeamPerf, member: MemberPerf) => void
+}) {
+  const [expanded, setExpanded] = useState(true)
+  const s = team.todaySummary
+  const accent = team.color || '#6b7280'
+
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
+      {/* Header */}
+      <div
+        className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none"
+        style={{ borderLeft: `4px solid ${accent}` }}
+        onClick={() => setExpanded((p) => !p)}
+      >
+        <span
+          className="size-8 rounded-full flex items-center justify-center shrink-0 text-white text-[11px] font-bold"
+          style={{ backgroundColor: accent }}
+        >
+          {team.name.slice(0, 2).toUpperCase()}
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-bold text-zinc-900 truncate">{team.name}</p>
+          <p className="text-[11px] text-zinc-500">
+            {team.memberCount} operator{team.memberCount !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <div className="hidden sm:flex items-center gap-1.5 flex-wrap justify-end">
+          <SummaryChip label="Active today"  value={`${s.activeMembers} / ${team.memberCount}`} color="teal" />
+          {s.totalTargets > 0 && (
+            <SummaryChip
+              label="Targets met"
+              value={`${s.targetsMet} / ${s.totalTargets}`}
+              color={s.targetsMet === s.totalTargets ? 'teal' : 'amber'}
+            />
+          )}
+        </div>
+        {canManage && (
+          <button
+            type="button"
+            className="shrink-0 inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50"
+            onClick={(e) => {
+              e.stopPropagation()
+              onAddMember(team)
+            }}
+          >
+            <Plus className="size-3" />
+            Add member
+          </button>
+        )}
+        <button className="ml-2 text-zinc-400 hover:text-zinc-700 shrink-0">
+          {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+        </button>
+      </div>
+
+      {/* Mobile chips */}
+      <div className="sm:hidden flex items-center gap-1.5 flex-wrap px-4 pb-2 border-b border-zinc-100">
+        <SummaryChip label="Active" value={`${s.activeMembers}/${team.memberCount}`} color="teal" />
+        {s.totalTargets > 0 && (
+          <SummaryChip label="Targets" value={`${s.targetsMet}/${s.totalTargets}`} color={s.targetsMet === s.totalTargets ? 'teal' : 'amber'} />
+        )}
+      </div>
+
+      {/* Members table */}
+      {expanded && (
+        <div className="overflow-x-auto">
+          {team.members.length === 0 ? (
+            <div className="px-4 py-6 text-center space-y-2">
+              <p className="text-xs text-zinc-400">No operators in this team yet.</p>
+              {canManage && (
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-zinc-700 hover:underline"
+                  onClick={() => onAddMember(team)}
+                >
+                  Add the first member
+                </button>
+              )}
+            </div>
+          ) : (
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-zinc-100 bg-zinc-50/80">
+                  <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 w-full">Operator</th>
+                  <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Attendance</th>
+                  <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Target</th>
+                  <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Shift</th>
+                  {canManage && (
+                    <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap"></th>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {team.members.map((m) => (
+                  <tr key={m.id} className={`hover:bg-zinc-50 transition-colors ${!m.isActive ? 'opacity-50' : ''}`}>
+                    <td className="px-4 py-2.5">
+                      <Link to={`/operators/${m.id}`} className="text-xs font-semibold text-zinc-900 hover:underline">
+                        {m.name}
+                      </Link>
+                      {!m.isActive && <span className="ml-1.5 text-[10px] text-zinc-400">(inactive)</span>}
+                      {m.todayOutput.products.length > 0 && (
+                        <p className="text-[11px] text-zinc-500 mt-0.5 truncate max-w-[180px]">
+                          {m.todayOutput.products.join(', ')}
+                        </p>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5"><AttendanceBadge status={m.attendanceStatus} /></td>
+                    <td className="px-3 py-2.5"><TargetBar target={m.target} /></td>
+                    <td className="px-3 py-2.5">
+                      <span className="text-xs text-zinc-700 whitespace-nowrap">{m.shift || '—'}</span>
+                    </td>
+                    {canManage && (
+                      <td className="px-3 py-2.5 text-right">
+                        <button
+                          type="button"
+                          className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline"
+                          onClick={() => onRemoveMember(team, m)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function UnassignedCard({ members }: { members: MemberPerf[] }) {
+  const [expanded, setExpanded] = useState(false)
+  if (members.length === 0) return null
+  return (
+    <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 overflow-hidden">
+      <div className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none" onClick={() => setExpanded((p) => !p)}>
+        <span className="size-8 rounded-full bg-zinc-300 flex items-center justify-center shrink-0">
+          <Users className="size-4 text-zinc-600" />
+        </span>
+        <div className="flex-1">
+          <p className="text-sm font-bold text-zinc-700">Unassigned</p>
+          <p className="text-[11px] text-zinc-500">{members.length} operator{members.length !== 1 ? 's' : ''} not in any team</p>
+        </div>
+        <button className="text-zinc-400 hover:text-zinc-700">
+          {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+        </button>
+      </div>
+      {expanded && (
+        <div className="overflow-x-auto border-t border-zinc-200">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="bg-zinc-100/60">
+                <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Operator</th>
+                <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Attendance</th>
+                <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Target</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {members.map((m) => (
+                <tr key={m.id} className="hover:bg-zinc-50">
+                  <td className="px-4 py-2.5">
+                    <Link to={`/operators/${m.id}`} className="text-xs font-semibold text-zinc-900 hover:underline">{m.name}</Link>
+                  </td>
+                  <td className="px-3 py-2.5"><AttendanceBadge status={m.attendanceStatus} /></td>
+                  <td className="px-3 py-2.5"><TargetBar target={m.target} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TeamsView({ canManage }: { canManage: boolean }) {
+  const queryClient = useQueryClient()
+  const [manageOpen, setManageOpen] = useState(false)
+  const [pickerTeam, setPickerTeam] = useState<TeamPerf | null>(null)
+
+  const teamsQuery = useQuery({
+    queryKey: ['operator-teams'],
+    queryFn: async () => {
+      const { data } = await api.get('/labour/teams')
+      return data.data as OperatorTeam[]
+    },
+  })
+
+  const perfQuery = useQuery({
+    queryKey: ['team-performance'],
+    queryFn: async () => {
+      const { data } = await api.get('/labour/teams/performance')
+      return data as { data: TeamPerf[]; today: string }
+    },
+    refetchInterval: 60_000,
+  })
+
+  const employeesQuery = useQuery({
+    // Distinct key from Workforce's ['labour-employees']: same key would cache
+    // a different result shape and crash whichever component reads it last.
+    queryKey: ['teams-roster-operators'],
+    queryFn: async () => {
+      const { data } = await api.get('/labour/employees', { params: { activeOnly: 'true' } })
+      return (Array.isArray(data?.data) ? data.data : []) as Array<{
+        id: number
+        name: string
+        firstname?: string
+        lastname?: string
+        roleType?: string
+        designation?: string
+        teamId?: number | null
+      }>
+    },
+  })
+
+  // Same endpoint, different shape: only the shift catalog, under its own key.
+  const shiftsQuery = useQuery({
+    queryKey: ['teams-shifts'],
+    queryFn: async () => {
+      const { data } = await api.get('/labour/employees', { params: { activeOnly: 'true' } })
+      return (Array.isArray(data?.shifts) ? data.shifts : []) as ShiftOption[]
+    },
+  })
+  const shifts = shiftsQuery.data ?? []
+
+  const teams = (Array.isArray(perfQuery.data?.data) ? perfQuery.data.data : []) as TeamPerf[]
+  const today = perfQuery.data?.today ?? new Date().toISOString().slice(0, 10)
+
+  const allOperators = (employeesQuery.data ?? []).filter((e) => {
+    const role = String(e.roleType || '').toUpperCase()
+    const title = String(e.designation || '').toUpperCase()
+    return role === 'OPERATOR' || title === 'OPERATOR'
+  })
+
+  const unassigned: MemberPerf[] = allOperators
+    .filter((e) => !e.teamId)
+    .map((e) => ({
+      id: e.id,
+      name: e.name || `${e.firstname || ''} ${e.lastname || ''}`.trim(),
+      isActive: true,
+      shift: null,
+      attendanceStatus: null,
+      todayOutput: { qtyGood: 0, qtyReject: 0, jobs: 0, products: [] },
+      target: null,
+    }))
+
+  const totalOps = teams.reduce((s, t) => s + t.memberCount, 0) + unassigned.length
+  const totalActive = teams.reduce((s, t) => s + t.todaySummary.activeMembers, 0)
+
+  const invalidateTeams = () => {
+    queryClient.invalidateQueries({ queryKey: ['operator-teams'] })
+    queryClient.invalidateQueries({ queryKey: ['team-performance'] })
+    queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
+    queryClient.invalidateQueries({ queryKey: ['teams-roster-operators'] })
+  }
+
+  const handleRemoveMember = async (team: TeamPerf, member: MemberPerf) => {
+    if (!confirm(`Remove ${member.name} from ${team.name}?`)) return
+    try {
+      await api.patch(`/labour/employees/${member.id}/team`, { teamId: null })
+      invalidateTeams()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: { err?: string } } }).response?.data
+      alert(body?.err || 'Failed to remove member')
+    }
+  }
+
+  const isLoading = perfQuery.isLoading
+
+  return (
+    <div className="space-y-4">
+      {/* Top bar */}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] text-zinc-500">Today · {today}</p>
+        {canManage && (
+          <Button variant="outline" size="sm" className="h-8 px-3 text-xs font-semibold gap-1.5" onClick={() => setManageOpen(true)}>
+            <Users className="size-3.5" />
+            Manage teams
+          </Button>
+        )}
+      </div>
+
+      {/* Summary tiles */}
+      {teams.length > 0 && (
+        <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))]">
+          {[
+            { label: 'Teams',         value: String(teams.length),   color: 'bg-blue-50  border-blue-100  text-blue-900' },
+            { label: 'Operators',     value: String(totalOps),       color: 'bg-zinc-50  border-zinc-200  text-zinc-900' },
+            { label: 'Active today',  value: String(totalActive),    color: 'bg-teal-50  border-teal-100  text-teal-900' },
+          ].map((tile) => (
+            <div key={tile.label} className={`rounded-lg border px-3 py-2 min-w-0 ${tile.color}`}>
+              <p className="text-[10px] font-medium opacity-60 truncate">{tile.label}</p>
+              <p className="text-lg font-bold tabular-nums leading-tight">{tile.value}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Loading / empty */}
+      {isLoading && <p className="py-10 text-center text-sm text-zinc-400">Loading teams…</p>}
+
+      {!isLoading && teams.length === 0 && unassigned.length === 0 && (
+        <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 py-16 text-center space-y-2">
+          <Users className="size-10 text-zinc-300 mx-auto" />
+          <p className="text-sm font-semibold text-zinc-500">No teams yet</p>
+          <p className="text-xs text-zinc-400">Click "Manage teams" to create your first team, then assign operators.</p>
+        </div>
+      )}
+
+      {/* Team cards */}
+      {teams.map((team) => (
+        <TeamPerfCard
+          key={team.id}
+          team={team}
+          canManage={canManage}
+          onAddMember={(t) => setPickerTeam(t)}
+          onRemoveMember={handleRemoveMember}
+        />
+      ))}
+
+      {/* Unassigned */}
+      <UnassignedCard members={unassigned} />
+
+      {/* Manage teams dialog */}
+      <ManageTeamsDialog
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        teams={teamsQuery.data ?? []}
+        shifts={shifts}
+        onSaved={() => invalidateTeams()}
+      />
+
+      {/* Add member picker */}
+      {pickerTeam && (
+        <AddMemberDialog
+          team={pickerTeam}
+          operators={allOperators.map((e) => ({
+            id: e.id,
+            name: e.name || `${e.firstname || ''} ${e.lastname || ''}`.trim(),
+            teamId: e.teamId ?? null,
+          }))}
+          onClose={() => setPickerTeam(null)}
+          onSaved={() => {
+            invalidateTeams()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+// ─── Add Member Dialog ────────────────────────────────────────────────────────
+
+function AddMemberDialog({
+  team,
+  operators,
+  onClose,
+  onSaved,
+}: {
+  team: TeamPerf
+  operators: Array<{ id: number; name: string; teamId: number | null }>
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [search, setSearch] = useState('')
+  const [busyId, setBusyId] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const memberIds = new Set(team.members.map((m) => m.id))
+  // Candidates: operators not already in this team. Operators in other teams can be moved here.
+  const candidates = operators
+    .filter((o) => !memberIds.has(o.id))
+    .filter((o) => !search.trim() || o.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  const handleAdd = async (operatorId: number, currentTeamId: number | null) => {
+    setBusyId(operatorId)
+    setError(null)
+    try {
+      await api.patch(`/labour/employees/${operatorId}/team`, {
+        teamId: team.id,
+        applyShifts: (team.shiftIds?.length ?? 0) > 0,
+      })
+      onSaved()
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: { err?: string } } }).response?.data
+      setError(body?.err || 'Failed to add member')
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="size-3 rounded-full" style={{ backgroundColor: team.color || '#6b7280' }} />
+            Add member · {team.name}
+          </DialogTitle>
+          <DialogDescription>
+            Pick operators to join this team. Operators already in another team will be moved here.
+            {(team.shiftIds?.length ?? 0) > 0 && ' Team shifts will be applied automatically.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
+            <Input
+              className="pl-8 h-8 text-xs w-full"
+              placeholder="Search operator…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              autoFocus
+            />
+          </div>
+
+          {error && (
+            <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md px-3 py-2">{error}</p>
+          )}
+
+          <div className="rounded-lg border border-zinc-200 divide-y divide-zinc-100 max-h-72 overflow-y-auto">
+            {candidates.length === 0 ? (
+              <p className="px-3 py-6 text-xs text-zinc-400 text-center">
+                {search.trim() ? 'No operators match your search.' : 'All operators are already in this team.'}
+              </p>
+            ) : (
+              candidates.map((o) => (
+                <div key={o.id} className="flex items-center gap-2 px-3 py-2">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium text-zinc-800 truncate">{o.name}</p>
+                    {o.teamId && (
+                      <p className="text-[10px] text-amber-700">
+                        in another team · will be moved
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-7 px-2.5 text-xs font-semibold shrink-0"
+                    disabled={busyId === o.id}
+                    onClick={() => handleAdd(o.id, o.teamId)}
+                  >
+                    {busyId === o.id ? 'Adding…' : 'Add'}
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-zinc-100">
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>Done</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -827,7 +1926,7 @@ export function AccessPanelForm({
             className="h-8 text-xs"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={employee.access ? 'Update password (leave blank to keep current)' : 'Set login password (min 10 characters, letter and number)'}
+            placeholder={employee.access ? 'Update password (leave blank to keep current)' : 'Set login password (min 8 characters, letter and number)'}
           />
         </div>
         <div className="flex items-center gap-2 pt-5">
