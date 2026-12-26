@@ -63,7 +63,12 @@ export function AttendanceRatesPage() {
     onSuccess: async () => {
       setDraft({})
       setMessage('Pay rates saved.')
+      // Attendance sheets and payroll previews read live employee rates —
+      // refresh them too so the new rates show up immediately.
       await qc.invalidateQueries({ queryKey: ['labour-employees'] })
+      await qc.invalidateQueries({ queryKey: ['attendance'] })
+      await qc.invalidateQueries({ queryKey: ['labour-summary'] })
+      await qc.invalidateQueries({ queryKey: ['staff-form-meta'] })
     },
     onError: (err: unknown) => {
       setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not save rates.')
@@ -150,7 +155,7 @@ export function AttendanceRatesPage() {
     >
       {message && <p className="mb-3 text-xs text-emerald-800">{message}</p>}
       {error && <p className="mb-3 text-xs text-red-600">{error}</p>}
-      <CustomTable1 data={workers.data || []} columns={columns} filter loading={workers.isLoading} />
+      <CustomTable1 data={workers.data || []} columns={columns} loading={workers.isLoading} card pagination={(workers.data || []).length > 25} />
     </PageLayout>
   )
 }

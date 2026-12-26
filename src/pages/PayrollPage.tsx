@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, Check, Play, Trash2, Eye } from 'lucide-react'
+import { Banknote, Check, Play, Trash2, ArrowLeft } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -141,6 +141,7 @@ function fmt(n: number) {
 export function PayrollPage() {
   const user = useAuthStore((s) => s.user)
   const canRun = hasPermission(user, 'payroll.run')
+  const navigate = useNavigate()
 
   const runs = useQuery({
     queryKey: ['payroll-runs'],
@@ -257,70 +258,74 @@ export function PayrollPage() {
     []
   )
 
-  const runTotals = useMemo(() => {
-    if (!runs.data || runs.data.length === 0) return null
-    return runs.data.reduce(
-      (acc, r) => ({
-        gross: acc.gross + (Number(r.totalGross) || 0),
-        net: acc.net + (Number(r.totalNet) || 0),
-        paid: acc.paid + (Number(r.totalPaid) || 0),
-        due: acc.due + (Number(r.outstanding) || 0),
-        workers: Math.max(acc.workers, Number(r.employeeCount) || 0),
-      }),
-      { gross: 0, net: 0, paid: 0, due: 0, workers: 0 }
-    )
-  }, [runs.data])
-
   return (
     <PageLayout
       title="Payroll"
-      description="Select pay window → preview wages → create run. History is below."
+      description="Open a run to see its wage register, approve it, and record disbursements."
+      actions={
+        canRun ? (
+          <Button
+            size="sm"
+            className="h-8 px-3 text-xs font-semibold gap-1.5"
+            onClick={() => navigate('/payroll/new')}
+          >
+            <Play className="size-3.5" />
+            New payroll run
+          </Button>
+        ) : null
+      }
     >
-      <div className="space-y-2.5">
-        {runTotals && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-200/80 bg-white px-3 py-2 text-[11px] text-zinc-600">
-            <span>
-              Net{' '}
-              <span className="font-semibold tabular-nums text-teal-700">{money(runTotals.net)}</span>
-            </span>
-            <span className="text-zinc-300">·</span>
-            <span>
-              Paid{' '}
-              <span className="font-semibold tabular-nums text-zinc-900">{money(runTotals.paid)}</span>
-            </span>
-            <span className="text-zinc-300">·</span>
-            <span>
-              Due{' '}
-              <span
-                className={`font-semibold tabular-nums ${
-                  runTotals.due > 0 ? 'text-amber-700' : 'text-zinc-900'
-                }`}
-              >
-                {money(runTotals.due)}
-              </span>
-            </span>
-            <span className="text-zinc-300">·</span>
-            <span>
-              <span className="font-semibold text-zinc-900">{runs.data?.length ?? 0}</span> runs
-              <span className="text-zinc-400"> · peak {runTotals.workers}</span>
-            </span>
-          </div>
-        )}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold text-zinc-900">Run history</h2>
+          <span className="text-[11px] text-zinc-500">{runs.data?.length ?? 0} runs</span>
+        </div>
 
-        {canRun && <PayrollPreview onCreated={() => runs.refetch()} />}
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-zinc-900">Run history</h2>
-            <span className="text-[11px] text-zinc-500">{runs.data?.length ?? 0}</span>
+        {runs.isLoading ? (
+          <p className="py-6 text-center text-xs text-zinc-400">Loading runs…</p>
+        ) : (runs.data?.length ?? 0) === 0 ? (
+          <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 py-14 text-center space-y-2">
+            <p className="text-sm font-semibold text-zinc-500">No payroll runs yet</p>
+            {canRun ? (
+              <p className="text-xs text-zinc-400">
+                Click “New payroll run”, pick a pay window, preview the wages, then create it.
+              </p>
+            ) : null}
           </div>
+        ) : (
           <CustomTable1
             columns={runColumns}
             data={runs.data ?? []}
             loading={runs.isLoading}
+            card
+            pagination={(runs.data?.length ?? 0) > 25}
           />
-        </div>
+        )}
       </div>
+
+
+    </PageLayout>
+  )
+}
+
+
+export function PayrollNewPage() {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  return (
+    <PageLayout
+      back
+      backTo="/payroll"
+      backLabel="Payroll"
+      title="New payroll run"
+      description="Pick the pay window. Wages are calculated from attendance. Advances deduct automatically."
+    >
+      <PayrollPreview
+        onCreated={() => {
+          qc.invalidateQueries({ queryKey: ['payroll-runs'] })
+          navigate('/payroll')
+        }}
+      />
     </PageLayout>
   )
 }
@@ -340,11 +345,6 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [previewParams, setPreviewParams] = useState<{
-    periodKey?: string
-    periodStart?: string
-    periodEnd?: string
-  } | null>(null)
 
   const periods = useQuery({
     queryKey: ['overhead-periods'],
@@ -354,19 +354,21 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
     },
   })
 
-  const monthKey = periodKey || (periods.data?.[0]?.periodKey ?? '')
+  // Fall back to the running month when no allocated periods exist yet.
+  const currentYm = `${String(new Date().getFullYear()).slice(-2)}${String(new Date().getMonth() + 1).padStart(2, '0')}`
+  const monthKey = periodKey || periods.data?.[0]?.periodKey || currentYm
 
-  const buildRangeParams = () => {
-    const key = periodKey || undefined
+  // Params derive from the selections, so the preview refetches by itself
+  // whenever the month, window, or custom dates change — no Preview click.
+  const params = useMemo(() => {
     if (rangeMode === 'CUSTOM') {
       if (!customStart || !customEnd) return null
       return {
-        periodKey: key,
+        periodKey: periodKey || undefined,
         periodStart: isoToYymmdd(customStart) || customStart,
         periodEnd: isoToYymmdd(customEnd) || customEnd,
       }
     }
-    if (!monthKey) return { periodKey: key }
     const yy = monthKey.slice(0, 2)
     const mm = monthKey.slice(2, 4)
     const lastDay = new Date(2000 + Number(yy), Number(mm), 0).getDate()
@@ -377,29 +379,18 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
     if (rangeMode === 'H1') return { periodKey: monthKey, periodStart: start, periodEnd: mid }
     if (rangeMode === 'H2') return { periodKey: monthKey, periodStart: second, periodEnd: end }
     return { periodKey: monthKey, periodStart: start, periodEnd: end }
-  }
+  }, [periodKey, rangeMode, customStart, customEnd, monthKey])
 
   const preview = useQuery({
-    queryKey: ['payroll-preview', previewParams],
+    queryKey: ['payroll-preview', params],
     queryFn: async () => {
       const { data } = await api.get('/payroll/preview', {
-        params: previewParams || {},
+        params: params || {},
       })
       return data.data as Preview
     },
-    enabled: Boolean(previewParams),
+    enabled: Boolean(params),
   })
-
-  const runPreview = () => {
-    setError(null)
-    const params = buildRangeParams()
-    if (!params) {
-      setError('Pick a pay window (and both dates for custom).')
-      return
-    }
-    setPreviewParams(params)
-  }
-
   const create = async () => {
     if (!preview.data) return
     setError(null)
@@ -415,7 +406,6 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
       queryClient.invalidateQueries({ queryKey: ['payroll-runs'] })
       queryClient.invalidateQueries({ queryKey: ['payroll-preview'] })
       queryClient.invalidateQueries({ queryKey: ['labour-employees'] })
-      setPreviewParams(null)
       onCreated()
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -429,8 +419,7 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
     }
   }
 
-  const p = previewParams ? preview.data : undefined
-  const canClickPreview = rangeMode !== 'CUSTOM' || Boolean(customStart && customEnd)
+  const p = preview.data
 
   const previewColumns = useMemo<ColumnDef<PreviewLine>[]>(
     () => [
@@ -447,82 +436,50 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         ),
       },
       {
-        accessorKey: 'payType',
-        header: 'Basis',
-        cell: ({ row }) => (
-          <div>
-            <p className="text-xs text-zinc-700">
-              {PAY_TYPE_LABEL[row.original.payType] ?? row.original.payType}
-            </p>
-            <p className="text-[11px] text-zinc-400">{money(row.original.payRate)}</p>
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'daysWorked',
-        header: 'Days',
-        cell: ({ row }) => (
-          <span className="tabular-nums text-xs text-zinc-800">
-            {fmt(row.original.daysWorked)}
-            {row.original.daysAbsent > 0 ? ` (${fmt(row.original.daysAbsent)} abs)` : ''}
-          </span>
-        ),
-      },
-      {
-        accessorKey: 'hoursWorked',
-        header: 'Hours',
-        cell: ({ row }) => (
-          <span className="tabular-nums text-xs text-zinc-800">
-            {fmt(row.original.hoursWorked)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: 'overtimeHours',
-        header: 'Overtime',
-        cell: ({ row }) => (
-          <span className="tabular-nums text-xs text-zinc-800">
-            {row.original.overtimeHours > 0 ? `${fmt(row.original.overtimeHours)} hrs` : '—'}
-          </span>
-        ),
-      },
-      {
-        id: 'deductions',
-        header: 'Deductions',
+        id: 'work',
+        header: 'Work',
         cell: ({ row }) => {
-          const loan = Number(row.original.loanDeduction || 0)
-          const total = Number(row.original.deductions ?? (row.original.advanceRecovery + loan))
-          return total > 0 ? (
-            <div className="tabular-nums text-xs">
-              <span className="font-medium text-rose-700">−{money(total)}</span>
-              {loan > 0 ? <p className="text-[10px] text-zinc-500">Loan {money(loan)}</p> : null}
+          const l = row.original
+          return (
+            <div className="text-xs text-zinc-700 space-y-0.5">
+              <p>{fmt(l.daysWorked)} day{l.daysWorked !== 1 ? 's' : ''}{l.daysAbsent > 0 ? `, ${fmt(l.daysAbsent)} absent` : ''}</p>
+              <p className="text-[11px] text-zinc-400">
+                {PAY_TYPE_LABEL[l.payType] ?? l.payType} · {money(l.payRate)}
+              </p>
             </div>
-          ) : (
-            <span className="text-xs text-zinc-400">—</span>
           )
         },
       },
       {
-        id: 'advance',
-        header: 'Advance',
-        cell: ({ row }) =>
-          row.original.advanceRecovery > 0 ? (
-            <span className="tabular-nums text-xs text-amber-700 font-medium">
-              −{money(row.original.advanceRecovery)}
-            </span>
-          ) : Number(row.original.advanceBalance) > 0 ? (
-            <span className="text-[11px] text-zinc-400">
-              owed {money(row.original.advanceBalance)}
-            </span>
-          ) : (
-            <span className="text-xs text-zinc-400">—</span>
-          ),
+        id: 'breakdown',
+        header: 'Pay breakdown',
+        cell: ({ row }) => {
+          const l = row.original
+          const loan = Number(l.loanDeduction || 0)
+          const totalDed = Number(l.deductions ?? (l.advanceRecovery + loan))
+          return (
+            <div className="text-xs space-y-0.5">
+              <p className="text-zinc-700">Base <span className="font-semibold tabular-nums text-zinc-900">{money(l.basePay)}</span></p>
+              {l.overtimePay > 0 && (
+                <p className="text-zinc-700">OT <span className="font-semibold tabular-nums text-blue-700">{money(l.overtimePay)}</span>
+                  <span className="text-[10px] text-zinc-400 ml-1">({fmt(l.overtimeHours)} hrs)</span>
+                </p>
+              )}
+              {totalDed > 0 && (
+                <p className="text-zinc-700">Deductions <span className="font-semibold tabular-nums text-rose-700">−{money(totalDed)}</span></p>
+              )}
+              {l.overtimeUnpaid && l.overtimeHours > 0 && (
+                <p className="text-[10px] text-amber-700">{fmt(l.overtimeHours)} OT hrs unpaid</p>
+              )}
+            </div>
+          )
+        },
       },
       {
         accessorKey: 'netPay',
         header: 'Net pay',
         cell: ({ row }) => (
-          <span className="font-semibold text-xs tabular-nums text-teal-700">
+          <span className="font-bold text-sm tabular-nums text-teal-700">
             {money(row.original.netPay)}
           </span>
         ),
@@ -532,7 +489,7 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
   )
 
   return (
-    <div className="rounded-lg border border-zinc-200/80 bg-white px-2.5 py-2.5 space-y-2.5">
+    <div className="space-y-2.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2">
         <div className="grid grid-cols-2 gap-2 flex-1 sm:flex sm:flex-wrap sm:items-end">
           <div className="min-w-0 sm:w-40">
@@ -541,7 +498,6 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
               value={periodKey || 'CURRENT'}
               onValueChange={(val) => {
                 setPeriodKey(val === 'CURRENT' ? '' : val)
-                setPreviewParams(null)
               }}
             >
               <SelectTrigger className="h-8 text-xs">
@@ -564,7 +520,6 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
               value={rangeMode}
               onValueChange={(val) => {
                 setRangeMode(val as typeof rangeMode)
-                setPreviewParams(null)
               }}
             >
               <SelectTrigger className="h-8 text-xs">
@@ -589,7 +544,6 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
                   value={customStart}
                   onChange={(e) => {
                     setCustomStart(e.target.value)
-                    setPreviewParams(null)
                   }}
                 />
               </div>
@@ -601,7 +555,6 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
                   value={customEnd}
                   onChange={(e) => {
                     setCustomEnd(e.target.value)
-                    setPreviewParams(null)
                   }}
                 />
               </div>
@@ -610,16 +563,9 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 px-3 text-xs font-semibold gap-1.5"
-            disabled={!canClickPreview || preview.isFetching}
-            onClick={runPreview}
-          >
-            <Eye className="size-3.5" />
-            {preview.isFetching ? 'Loading…' : 'Preview'}
-          </Button>
+          {preview.isLoading || preview.isFetching ? (
+            <span className="text-[11px] text-zinc-400">Loading wages…</span>
+          ) : null}
           {p && !p.existingRun && p.lines.length > 0 && (
             <Button
               size="sm"
@@ -628,15 +574,11 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
               onClick={create}
             >
               <Play className="size-3.5" />
-              {saving ? 'Creating…' : 'Create'}
+              {saving ? 'Creating…' : 'Create run'}
             </Button>
           )}
         </div>
       </div>
-
-      <p className="text-[11px] text-zinc-500">
-        Choose the pay window, click Preview, then Create. Advances deduct automatically.
-      </p>
 
       {error && (
         <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 border border-red-200">
@@ -644,10 +586,14 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
         </p>
       )}
 
-      {!previewParams && (
+      {rangeMode === 'CUSTOM' && (!customStart || !customEnd) && (
         <div className="rounded-md border border-dashed border-zinc-200 px-3 py-5 text-center text-[11px] text-zinc-500">
-          Select month and pay window, then click <span className="font-semibold">Preview</span>.
+          Pick both custom dates to load the wage preview.
         </div>
+      )}
+
+      {!p && preview.isLoading && (
+        <p className="py-5 text-center text-[11px] text-zinc-400">Loading wages…</p>
       )}
 
       {p && p.existingRun && (
@@ -720,6 +666,8 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
             columns={previewColumns}
             data={p.lines}
             loading={preview.isLoading || preview.isFetching}
+            card
+            pagination={p.lines.length > 25}
           />
 
           {!p.existingRun && (
@@ -772,6 +720,8 @@ function RunDetailView({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [paying, setPaying] = useState<RunLine | null>(null)
+  const [payAllMethod, setPayAllMethod] = useState('CASH')
+  const [payAllConfirm, setPayAllConfirm] = useState(false)
 
   const run = useQuery({
     queryKey: ['payroll-run', runNumber],
@@ -796,6 +746,27 @@ function RunDetailView({
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
       setError(String((body && body.err) || 'Could not approve the run'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const payAll = async () => {
+    setError(null)
+    setBusy(true)
+    try {
+      const { data } = await api.post(`/payroll/${runNumber}/pay-all`, {
+        paymentMethod: payAllMethod,
+      })
+      setPayAllConfirm(false)
+      refresh()
+      setError(null)
+      // Surface the success message briefly as an info banner
+      setTimeout(() => {}, 0)
+      alert(data.message)
+    } catch (err: unknown) {
+      const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
+      setError(String((body && body.err) || 'Could not pay all workers'))
     } finally {
       setBusy(false)
     }
@@ -916,7 +887,7 @@ function RunDetailView({
       backLabel="All runs"
       onBack={onBack}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {canApprove && r.status === 'DRAFT' && (
             <Button
               size="sm"
@@ -924,7 +895,17 @@ function RunDetailView({
               disabled={busy}
               onClick={approve}
             >
-              <Check className="size-3.5" /> Approve payroll
+              <Check className="size-3.5" /> Approve
+            </Button>
+          )}
+          {canRun && r.status === 'APPROVED' && r.outstanding > 0 && (
+            <Button
+              size="sm"
+              className="h-8 px-3 text-xs font-semibold gap-1.5"
+              disabled={busy}
+              onClick={() => setPayAllConfirm(true)}
+            >
+              <Banknote className="size-3.5" /> Pay all workers
             </Button>
           )}
           {canRun && r.status === 'DRAFT' && (
@@ -948,7 +929,7 @@ function RunDetailView({
                 }
               }}
             >
-              <Trash2 className="size-3.5" /> Discard draft
+              <Trash2 className="size-3.5" /> Discard
             </Button>
           )}
         </div>
@@ -1021,6 +1002,8 @@ function RunDetailView({
             columns={lineColumns}
             data={r.lines}
             loading={false}
+            card
+            pagination={r.lines.length > 25}
           />
         </div>
 
@@ -1033,6 +1016,47 @@ function RunDetailView({
               refresh()
             }}
           />
+        )}
+
+        {payAllConfirm && r && (
+          <Dialog open onOpenChange={(open) => !open && setPayAllConfirm(false)}>
+            <DialogContent className="max-w-sm">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Banknote className="size-4" />
+                  Pay all workers
+                </DialogTitle>
+                <DialogDescription>
+                  This will mark all {r.lines.filter(l => l.outstanding > 0).length} unpaid workers as fully paid.
+                  Total: <span className="font-semibold">{money(r.outstanding)}</span>.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 mt-1">
+                <div>
+                  <Label className="text-xs mb-1 block">Payment method</Label>
+                  <Select value={payAllMethod} onValueChange={setPayAllMethod}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {['CASH', 'TRANSFER', 'POS', 'CHEQUE'].map((m) => (
+                        <SelectItem key={m} value={m}>{m}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setPayAllConfirm(false)}>
+                  Cancel
+                </Button>
+                <Button size="sm" className="h-8 text-xs font-semibold gap-1.5" disabled={busy} onClick={payAll}>
+                  <Banknote className="size-3.5" />
+                  {busy ? 'Paying…' : `Confirm · ${money(r.outstanding)}`}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         )}
       </div>
     </PageLayout>

@@ -42,8 +42,8 @@ export function PlatformAdminCreatePage() {
             setError('Enter the admin name and email.')
             return
           }
-          if (form.password.length < 10) {
-            setError('Use a password of at least 10 characters with a letter and a number.')
+          if (form.password.length < 8) {
+            setError('Use a password of at least 8 characters with a letter and a number.')
             return
           }
           if (form.password !== form.confirm) {

@@ -98,7 +98,7 @@ import { AttendancePage } from '@/pages/AttendancePage'
 import { AttendanceRatesPage } from '@/pages/AttendanceRatesPage'
 import { AttendanceCheckInPage } from '@/pages/AttendanceCheckInPage'
 import { OperatorWorkPage } from '@/pages/OperatorWorkPage'
-import { PayrollPage, PayrollRunPage } from '@/pages/PayrollPage'
+import { PayrollPage, PayrollRunPage, PayrollNewPage } from '@/pages/PayrollPage'
 import { StaffLoansPage } from '@/pages/StaffLoansPage'
 import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
@@ -290,8 +290,7 @@ function App() {
                 <Route path="/operators" element={<LabourPage directory="operators" />} />
                 <Route path="/labour" element={<Navigate to="/staff" replace />} />
                 <Route path="/payroll" element={<PayrollPage />} />
-                <Route path="/staff-loans" element={<StaffLoansPage />} />
-                <Route path="/targets" element={<WorkTargetsPage />} />
+                <Route path="/payroll/new" element={<PayrollNewPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
                 <Route path="/intelligence" element={<IntelligencePage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />
