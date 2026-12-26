@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FACTORY_TYPE_DEFAULT_MENU_ACCESS } from '@/lib/menuAccess'
+import { FACTORY_TYPE_DEFAULT_MENU_ACCESS, SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
 import { MenuGrantPicker } from './MenuGrantPicker'
 import { BillingPill } from './status'
 import { mediaUrl } from '@/lib/maintenanceForm'
-import { money, periodLine, type FactoryRow, type PlanRow } from './types'
+import { money, periodLine, type FactoryRow } from './types'
 
 export function PlatformFactoryDetailPage() {
   const { id } = useParams()
@@ -23,13 +23,6 @@ export function PlatformFactoryDetailPage() {
     queryFn: async () => {
       const { data } = await api.get(`/platform/organizations/${id}`)
       return data.data as FactoryRow
-    },
-  })
-  const plans = useQuery({
-    queryKey: ['platform-plans'],
-    queryFn: async () => {
-      const { data } = await api.get('/platform/plans')
-      return data.data as PlanRow[]
     },
   })
   const factory = factoryQuery.data
@@ -249,11 +242,10 @@ export function PlatformFactoryDetailPage() {
     },
   })
 
-  const selectedPlan = (plans.data || []).find((plan) => plan.id === factory?.plan?.id)
   const isSubFactory = Boolean(factory?.parentId)
 
-  const planAllowed = selectedPlan?.menuAccess || factory?.plan?.menuAccess || []
-  const allowedMenuKeys = planAllowed.filter((key) => {
+  const allMenuKeys = SIDEBAR_MENU_ACCESS.map((item) => item.key)
+  const allowedMenuKeys = allMenuKeys.filter((key) => {
     if (!enableWallet && key === 'processing_money') return false
     if (!enablePaymentVouchers && key === 'payment_vouchers') return false
     if (!enableSecondGrade && key === 'second_grade') return false

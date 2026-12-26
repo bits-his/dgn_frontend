@@ -1,22 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check } from 'lucide-react'
 import { api } from '@/lib/api'
+import { SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { MenuGrantPicker } from './MenuGrantPicker'
-import { money, type FactoryRow, type PlanRow } from './types'
+import type { FactoryRow } from './types'
 
-const MONTH_OPTIONS = [
-  ['1', '1 month'],
-  ['2', '2 months'],
-  ['3', '3 months'],
-  ['6', '6 months'],
-  ['12', '12 months'],
-] as const
+const ALL_MENU_KEYS = SIDEBAR_MENU_ACCESS.map((item) => item.key)
 
 const emptyForm = {
   name: '',
@@ -33,9 +29,6 @@ const emptyForm = {
   adminLastname: '',
   adminEmail: '',
   adminPassword: '',
-  planId: '',
-  billingAmount: '',
-  billingMonths: '1',
 }
 
 function slugify(name: string) {
@@ -52,7 +45,7 @@ export function PlatformCreateFactoryPage() {
   const [form, setForm] = useState(emptyForm)
   const [slugTouched, setSlugTouched] = useState(false)
   const [logo, setLogo] = useState('')
-  const [menuAccess, setMenuAccess] = useState<string[]>([])
+  const [menuAccess, setMenuAccess] = useState<string[]>(ALL_MENU_KEYS)
   const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
   const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
   const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
@@ -80,43 +73,12 @@ export function PlatformCreateFactoryPage() {
   })
   const groupOptions = (allFactories.data || []).filter((f) => f.factoryType === 'GROUP')
 
-  const plans = useQuery({
-    queryKey: ['platform-plans'],
-    queryFn: async () => {
-      const { data } = await api.get('/platform/plans')
-      return data.data as PlanRow[]
-    },
-  })
-
-  const selectedPlan = (plans.data || []).find((plan) => String(plan.id) === form.planId) || plans.data?.[0]
-  const months = Number(form.billingMonths || 1)
-  const monthlyAmount = Number(form.billingAmount || selectedPlan?.price || 0)
-  const invoiceTotal = monthlyAmount * months
-
-  useEffect(() => {
-    if (!selectedPlan) return
-    setForm((current) =>
-      current.planId
-        ? current
-        : {
-            ...current,
-            planId: String(selectedPlan.id),
-            billingAmount: String(selectedPlan.price),
-          },
-    )
-    setMenuAccess((current) => (current.length ? current : selectedPlan.menuAccess))
-  }, [selectedPlan])
-
   const createFactory = useMutation({
     mutationFn: async () => {
       const { data } = await api.post('/platform/organizations', {
         ...form,
         currency: 'NGN',
         logo: logo || undefined,
-        planId: Number(form.planId || selectedPlan?.id),
-        billingAmount: monthlyAmount,
-        billingMonths: months,
-        billingInterval: months >= 12 ? 'YEARLY' : 'MONTHLY',
         allowSalesDiscount,
         maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
         allowRawMaterialSale,
@@ -140,7 +102,7 @@ export function PlatformCreateFactoryPage() {
       await qc.invalidateQueries({ queryKey: ['platform-overview'] })
       await qc.invalidateQueries({ queryKey: ['platform-factories'] })
       await qc.invalidateQueries({ queryKey: ['platform-invoices'] })
-      navigate(factory.invoiceId ? `/platform/billing/invoices/${factory.invoiceId}` : `/platform/billing/subscriptions/${factory.id}`)
+      navigate(factory.invoiceId ? `/platform/billing/invoices/${factory.invoiceId}` : `/platform/factories/${factory.id}`)
     },
     onError: (err: unknown) => {
       const msg =
@@ -165,15 +127,6 @@ export function PlatformCreateFactoryPage() {
       delete copy[key]
       return copy
     })
-  }
-
-  const choosePlan = (plan: PlanRow) => {
-    setForm((current) => ({
-      ...current,
-      planId: String(plan.id),
-      billingAmount: String(plan.price),
-    }))
-    setMenuAccess(plan.menuAccess)
   }
 
   return (
@@ -207,14 +160,17 @@ export function PlatformCreateFactoryPage() {
           createFactory.mutate()
         }}
       >
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold">Factory</h2>
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <h2 className="text-sm font-semibold">Factory details</h2>
+            <p className="text-xs text-zinc-500">Basic identity and contact details for this factory account.</p>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-[var(--line)] bg-white">
+            <label className="flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-300 bg-slate-50 transition hover:border-slate-400">
               {logo ? (
                 <img src={logo} alt="Factory logo" className="size-full object-contain" />
               ) : (
-                <span className="px-1 text-center text-[11px] text-zinc-500">Logo</span>
+                <span className="px-1 text-center text-[11px] font-medium text-zinc-500">Logo</span>
               )}
               <input
                 type="file"
@@ -231,7 +187,7 @@ export function PlatformCreateFactoryPage() {
             </label>
             <p className="text-xs text-zinc-500">Upload the factory logo. It shows in that factory’s sidebar after login.</p>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Field
               label="Factory name"
               value={form.name}
@@ -259,56 +215,16 @@ export function PlatformCreateFactoryPage() {
           </div>
         </section>
 
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">First admin</h2>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <h2 className="text-sm font-semibold">First admin</h2>
+            <p className="text-xs text-zinc-500">The admin is emailed the app link and temporary password, and must change it after signing in.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Field label="First name" value={form.adminFirstname} error={fieldErrors.adminFirstname} onChange={(value) => set('adminFirstname', value)} />
             <Field label="Last name" value={form.adminLastname} onChange={(value) => set('adminLastname', value)} required={false} />
             <Field label="Login email" type="email" value={form.adminEmail} error={fieldErrors.adminEmail} onChange={(value) => set('adminEmail', value)} />
             <Field label="Temporary password" type="password" value={form.adminPassword} error={fieldErrors.adminPassword} onChange={(value) => set('adminPassword', value)} />
-            <p className="text-xs text-zinc-500">The admin is emailed the app link and this password, and must change it after signing in.</p>
-          </div>
-        </section>
-
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Plan</h2>
-          <div className="grid grid-cols-3 gap-1.5">
-            {(plans.data || []).map((plan) => {
-              const selected = String(plan.id) === form.planId
-              return (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => choosePlan(plan)}
-                  className={`flex min-h-9 flex-col items-start justify-center gap-0 rounded-md border px-2 py-1.5 text-left sm:h-9 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:px-2.5 sm:py-0 ${selected ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-[var(--line)] bg-white text-zinc-800'}`}
-                >
-                  <span className="text-xs font-semibold">{plan.name}</span>
-                  <span className="text-[11px] tabular-nums">{money(plan.price, plan.currency || 'NGN')}</span>
-                </button>
-              )
-            })}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Field label="Monthly amount" value={form.billingAmount} onChange={(value) => set('billingAmount', value)} />
-            <label className="space-y-1">
-              <Label className="text-xs font-medium">Pay for</Label>
-              <Select value={form.billingMonths} onValueChange={(value) => set('billingMonths', value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MONTH_OPTIONS.map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">Invoice total</Label>
-              <p className="flex h-9 items-center text-sm font-semibold tabular-nums">{money(invoiceTotal, 'NGN')}</p>
-            </div>
           </div>
         </section>
 
@@ -375,35 +291,50 @@ export function PlatformCreateFactoryPage() {
               </div>
             ) : null}
           </div>
-          <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={enableWallet} onChange={(e) => setEnableWallet(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Enable processing wallet
-            </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={enablePaymentVouchers} onChange={(e) => setEnablePaymentVouchers(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Enable payment vouchers (PV)
-            </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={requireScrapGpsPhoto} onChange={(e) => setRequireScrapGpsPhoto(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Require GPS & photo on scrap buying
-            </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={enableBulkProcessing} onChange={(e) => setEnableBulkProcessing(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Enable bulk crushing / washing
-            </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={enableSieving} onChange={(e) => setEnableSieving(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Enable sieving stage
-            </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={enableSecondGrade} onChange={(e) => setEnableSecondGrade(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Enable second grade
-            </label>
-            <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-              <input type="checkbox" checked={skipRecycleTransfer} onChange={(e) => setSkipRecycleTransfer(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-              Direct Washing → Recycling → Recycle store (skip manual transfer)
-            </label>
+          <div className="grid gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+            <ToggleCard
+              checked={enableWallet}
+              onChange={setEnableWallet}
+              title="Processing wallet"
+              description="Track operator float and pay stages from wallet"
+            />
+            <ToggleCard
+              checked={enablePaymentVouchers}
+              onChange={setEnablePaymentVouchers}
+              title="Payment vouchers (PV)"
+              description="Voucher request and approval workflow"
+            />
+            <ToggleCard
+              checked={requireScrapGpsPhoto}
+              onChange={setRequireScrapGpsPhoto}
+              title="Scrap GPS & photo"
+              description="Require live location and photo on buying"
+            />
+            <ToggleCard
+              checked={enableBulkProcessing}
+              onChange={setEnableBulkProcessing}
+              title="Bulk crushing / washing"
+              description="Merge multiple scrap lots before processing"
+            />
+            <ToggleCard
+              checked={enableSieving}
+              onChange={setEnableSieving}
+              title="Sieving stage"
+              description="Allow Wash or Sieve selection per lot"
+            />
+            <ToggleCard
+              checked={enableSecondGrade}
+              onChange={setEnableSecondGrade}
+              title="Second grade"
+              description="Track and separate second-grade material"
+            />
+            <ToggleCard
+              checked={skipRecycleTransfer}
+              onChange={setSkipRecycleTransfer}
+              title="Direct Washing → Recycling"
+              description="Skip manual transfer to Recycle store"
+              className="sm:col-span-2 lg:col-span-3"
+            />
           </div>
         </section>
 
@@ -414,49 +345,42 @@ export function PlatformCreateFactoryPage() {
               Set defaults for discounts, raw material sales, shift targets, and approvals. You can change these anytime later.
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input
-                  type="checkbox"
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:col-span-2">
+              <div className="space-y-2">
+                <ToggleCard
                   checked={allowSalesDiscount}
-                  onChange={(e) => setAllowSalesDiscount(e.target.checked)}
-                  className="size-4 rounded border-slate-300 accent-slate-900"
+                  onChange={setAllowSalesDiscount}
+                  title="Allow sales discounts"
+                  description="Let sales staff apply discounts at checkout"
                 />
-                Allow sales staff to give discounts
-              </label>
-              {allowSalesDiscount ? (
-                <div className="max-w-xs space-y-1 pl-6">
-                  <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    className="h-8 text-xs"
-                    value={maxDiscountPercent}
-                    onChange={(e) => setMaxDiscountPercent(e.target.value)}
-                  />
-                </div>
-              ) : null}
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowRawMaterialSale}
-                  onChange={(e) => setAllowRawMaterialSale(e.target.checked)}
-                  className="size-4 rounded border-slate-300 accent-slate-900"
-                />
-                Allow selling raw materials directly
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={enableWorkTargets}
-                  onChange={(e) => setEnableWorkTargets(e.target.checked)}
-                  className="size-4 rounded border-slate-300 accent-slate-900"
-                />
-                Enable shift / daily targets & bonuses
-              </label>
+                {allowSalesDiscount ? (
+                  <div className="space-y-1 pl-1">
+                    <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      className="h-8 max-w-[180px] text-xs"
+                      value={maxDiscountPercent}
+                      onChange={(e) => setMaxDiscountPercent(e.target.value)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+              <ToggleCard
+                checked={allowRawMaterialSale}
+                onChange={setAllowRawMaterialSale}
+                title="Raw material sales"
+                description="Allow selling pellets or flakes directly"
+              />
+              <ToggleCard
+                checked={enableWorkTargets}
+                onChange={setEnableWorkTargets}
+                title="Shift targets & bonuses"
+                description="Enable daily output targets for staff"
+              />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">Approval flow</Label>
@@ -479,7 +403,7 @@ export function PlatformCreateFactoryPage() {
 
         <section>
           <h2 className="mb-2 text-sm font-semibold">Sidebar access</h2>
-          <MenuGrantPicker value={menuAccess} allowed={selectedPlan?.menuAccess} onChange={setMenuAccess} />
+          <MenuGrantPicker value={menuAccess} onChange={setMenuAccess} />
         </section>
 
         {error && <p className="text-xs text-red-600">{error}</p>}
@@ -488,11 +412,62 @@ export function PlatformCreateFactoryPage() {
             {createFactory.isPending ? 'Creating…' : 'Create factory'}
           </Button>
           <p className="text-xs text-zinc-500">
-            This creates an unpaid invoice. Record the payment later to activate the subscription.
+            You can set up onboarding and subscription invoices after creating the factory.
           </p>
         </div>
       </form>
     </PageLayout>
+  )
+}
+
+function ToggleCard({
+  checked,
+  onChange,
+  title,
+  description,
+  className = '',
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  title: string
+  description?: string
+  className?: string
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition ${
+        checked
+          ? 'border-zinc-900 bg-zinc-50/80 shadow-xs'
+          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+      } ${className}`}
+    >
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition ${
+          checked
+            ? 'border-zinc-900 bg-zinc-900 text-white'
+            : 'border-slate-300 bg-white text-transparent'
+        }`}
+      >
+        <Check className="size-3 stroke-[3]" />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className={`block text-xs font-semibold ${checked ? 'text-zinc-900' : 'text-slate-700'}`}>
+          {title}
+        </span>
+        {description ? (
+          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
+            {description}
+          </span>
+        ) : null}
+      </span>
+    </label>
   )
 }
 
