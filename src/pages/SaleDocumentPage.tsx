@@ -4,6 +4,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect } from 'react'
 import { api } from '@/lib/api'
 import { BrandMark } from '@/components/BrandMark'
+import { useAuthStore } from '@/stores/auth-store'
 import { dozenPriceFromUnit, isPieceUom, perDozenOf, qtyDozenLabel } from '@/lib/units'
 
 type DocLine = {
@@ -134,12 +135,17 @@ function paymentsForDocument(sale: DocSale): DocPayment[] {
 }
 
 function FactoryMark() {
+  const user = useAuthStore((s) => s.user)
+  const orgName = user?.organization?.name || 'Factory'
+  const meta = [user?.organization?.currency || 'NGN', user?.organization?.timezone || 'Africa/Lagos']
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div className="flex items-center gap-3">
       <BrandMark size={56} />
       <div>
-        <p className="text-xl font-semibold tracking-tight">DGN Factory</p>
-        <p className="mt-0.5 text-sm text-zinc-600">Plastics recycling · NGN · Africa/Lagos</p>
+        <p className="text-xl font-semibold tracking-tight">{orgName}</p>
+        <p className="mt-0.5 text-sm text-zinc-600">{meta}</p>
       </div>
     </div>
   )

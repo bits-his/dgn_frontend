@@ -1,4 +1,5 @@
 import { CheckCircle2, Clock, Printer, Wallet } from 'lucide-react'
+import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -101,7 +102,11 @@ function buildSteps(row: PaymentRecord): Step[] {
   ].filter((step) => voucher || step.key === 'raised' || step.key === 'admin' || step.key === 'raise')
 }
 
-function printVoucherSlip(row: PaymentRecord, categories?: Array<{ code: string; label: string }>) {
+function printVoucherSlip(
+  row: PaymentRecord,
+  categories?: Array<{ code: string; label: string }>,
+  factoryName = 'Factory',
+) {
   const win = window.open('', '_blank', 'width=820,height=720')
   if (!win) return
   const esc = (s: unknown) =>
@@ -132,7 +137,7 @@ function printVoucherSlip(row: PaymentRecord, categories?: Array<{ code: string;
   </style>
 </head>
 <body>
-  <h1>DGN Factory — Payment Voucher</h1>
+  <h1>${esc(factoryName)} — Payment Voucher</h1>
   <p class="muted">PV ${esc(row.pvNumber || 'Pending')} · Request ${esc(row.requestNumber)}</p>
   <div class="amt"><div><strong>${esc(row.title)}</strong><div class="muted">${esc(recordCategoryLabel(row, categories))}</div></div><strong>${esc(money(paymentAmount(row)))}</strong></div>
   <table>
@@ -167,6 +172,8 @@ export function PaymentRecordModal({
   onApprovePv?: (row: PaymentRecord) => void
   onMarkPaid?: (row: PaymentRecord) => void
 }) {
+  const user = useAuthStore((s) => s.user)
+  const factoryName = user?.organization?.name || 'Factory'
   const status = row ? PAYMENT_STATUS_META[row.status] : null
   const steps = row ? buildSteps(row) : []
   const voucher = row ? isVoucherStage(row) : false
@@ -368,7 +375,7 @@ export function PaymentRecordModal({
                   variant="outline"
                   size="sm"
                   className="h-8 gap-1.5 text-xs"
-                  onClick={() => printVoucherSlip(row, categories)}
+                  onClick={() => printVoucherSlip(row, categories, factoryName)}
                 >
                   <Printer className="size-3.5" />
                   Print

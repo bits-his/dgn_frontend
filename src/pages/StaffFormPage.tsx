@@ -197,58 +197,25 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
     )
   }
 
-  const SIDEBAR_ACCESS_GROUPS = [
-    {
-      label: 'Overview',
-      keys: ['dashboard', 'alerts'],
-    },
-    {
-      label: 'Production flow',
-      keys: [
-        'receiving',
-        'crushing',
-        'washing',
-        'second_grade',
-        'recycle_store',
-        'recrushing',
-        'recycling',
-        'production_store',
-        'store_labels',
-        'store_purchase',
-        'production',
-        'damaged',
-        'batches',
-        'security',
-      ],
-    },
-    {
-      label: 'Sales & stock',
-      keys: ['inventory', 'pricing', 'sales', 'distributors'],
-    },
-    {
-      label: 'Finance',
-      keys: ['payment_vouchers', 'processing_money', 'expenses', 'bank_accounts'],
-    },
-    {
-      label: 'People & payroll',
-      keys: ['staff', 'operators', 'attendance', 'payroll'],
-    },
-    {
-      label: 'Intelligence',
-      keys: ['costs', 'machines'],
-    },
-    {
-      label: 'System',
-      keys: ['announcements', 'masters'],
-    },
-  ]
+  const sidebarGroups = (() => {
+    const order: string[] = []
+    const map = new Map<string, typeof menuItems>()
+    for (const item of menuItems) {
+      if (!map.has(item.group)) {
+        order.push(item.group)
+        map.set(item.group, [])
+      }
+      map.get(item.group)!.push(item)
+    }
+    return order.map((label) => ({ label, items: map.get(label)! }))
+  })()
 
-  const sidebarGroups = SIDEBAR_ACCESS_GROUPS.map((g) => ({
-    label: g.label,
-    items: g.keys
-      .map((k) => menuItems.find((item) => item.key === k))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item)),
-  })).filter((g) => g.items.length > 0)
+  const toggleMenuGroup = (keys: string[]) => {
+    const allOn = keys.every((k) => menuAccess.includes(k))
+    setMenuAccess((prev) =>
+      allOn ? prev.filter((k) => !keys.includes(k)) : Array.from(new Set([...prev, ...keys])),
+    )
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -651,26 +618,54 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                        <KeyRound className="size-3.5" />
-                        Allowed pages ({menuAccess.length})
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                          <KeyRound className="size-3.5" />
+                          Allowed pages ({menuAccess.length})
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const all = menuItems.map((i) => i.key)
+                            const allOn = all.length > 0 && all.every((k) => menuAccess.includes(k))
+                            setMenuAccess(allOn ? [] : all)
+                          }}
+                          className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+                        >
+                          {menuItems.length > 0 && menuItems.every((i) => menuAccess.includes(i.key))
+                            ? 'Clear all'
+                            : 'Select all'}
+                        </button>
                       </div>
                       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                        {sidebarGroups.map((group) => (
-                          <div key={group.label} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
-                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{group.label}</p>
-                            <div className="grid gap-1.5">
-                              {group.items.map((item) => (
-                                <CheckOption
-                                  key={item.key}
-                                  checked={menuAccess.includes(item.key)}
-                                  onChange={() => toggleMenu(item.key)}
-                                  label={item.label}
-                                />
-                              ))}
+                        {sidebarGroups.map((group) => {
+                          const keys = group.items.map((i) => i.key)
+                          const allOn = keys.every((k) => menuAccess.includes(k))
+                          return (
+                            <div key={group.label} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{group.label}</p>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleMenuGroup(keys)}
+                                  className="text-[10px] font-semibold text-slate-600 hover:text-slate-900"
+                                >
+                                  {allOn ? 'Clear' : 'All'}
+                                </button>
+                              </div>
+                              <div className="grid gap-1.5">
+                                {group.items.map((item) => (
+                                  <CheckOption
+                                    key={item.key}
+                                    checked={menuAccess.includes(item.key)}
+                                    onChange={() => toggleMenu(item.key)}
+                                    label={item.label}
+                                  />
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </div>
                     </div>
                   )}

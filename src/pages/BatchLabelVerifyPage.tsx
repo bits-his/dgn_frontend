@@ -29,7 +29,7 @@ export function BatchLabelVerifyPage() {
       <div className="mx-auto w-full max-w-lg px-4 py-8 sm:py-12">
         <header className="mb-6">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-violet-700">
-            DGN · Verify
+            Batch · Verify
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Batch label</h1>
         </header>

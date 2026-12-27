@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Download, X, Smartphone, Share, PlusSquare, CheckCircle2 } from 'lucide-react'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
+import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 
 export function PwaInstallPrompt() {
+  const orgName = useAuthStore((s) => s.user?.organization?.name)
   const { isInstallable, isInstalled, isIos, isDismissed, promptInstall, dismissPrompt } =
     usePwaInstall()
   const [showIosGuide, setShowIosGuide] = useState(false)
@@ -144,7 +146,8 @@ export function PwaInstallPrompt() {
                   3
                 </span>
                 <p>
-                  Tap <strong className="text-white">Add</strong> in the top right corner. The DGN icon will appear on your home screen.
+                  Tap <strong className="text-white">Add</strong> in the top right corner. The{' '}
+                  {orgName ? `${orgName} ` : 'app '}icon will appear on your home screen.
                 </p>
               </div>
             </div>

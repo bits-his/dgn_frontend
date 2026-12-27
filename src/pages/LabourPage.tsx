@@ -328,50 +328,111 @@ function Workforce({
         result = result.filter((e) => String(e.teamId) === teamFilter)
       }
     }
-    if (!search.trim()) return result
-    const q = search.trim().toLowerCase()
-    return result.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        (e.department && e.department.toLowerCase().includes(q)) ||
-        (e.designation && e.designation.toLowerCase().includes(q))
-    )
+    if (search.trim()) {
+      const q = search.trim().toLowerCase()
+      result = result.filter(
+        (e) =>
+          e.name.toLowerCase().includes(q) ||
+          (e.department && e.department.toLowerCase().includes(q)) ||
+          (e.designation && e.designation.toLowerCase().includes(q)) ||
+          (e.access?.outlet?.name && e.access.outlet.name.toLowerCase().includes(q)),
+      )
+    }
+    const adminRoles = new Set(['ADMIN', 'FACTORY_MANAGER', 'MANAGEMENT', 'CEO'])
+    const rankOf = (e: Employee) => {
+      if (!e.isActive) return 4
+      const isAdminDept = String(e.department || '').toLowerCase() === 'administration'
+      const isAdminRole = adminRoles.has(String(e.access?.roleCode || e.roleType || '').toUpperCase())
+      const hasActiveLogin = Boolean(e.access?.isActive)
+      if ((isAdminRole || isAdminDept) && hasActiveLogin) return 0
+      if (hasActiveLogin) return 1
+      if (isAdminRole || isAdminDept) return 2
+      return 3
+    }
+    return [...result].sort((a, b) => {
+      const diff = rankOf(a) - rankOf(b)
+      if (diff !== 0) return diff
+      return a.name.localeCompare(b.name)
+    })
   }, [employees.data?.rows, search, isOperators, teamFilter])
+
+  const showMarketShops = authUser?.organization?.enableMarketShops !== false
 
   const columns = useMemo<ColumnDef<Employee>[]>(
     () => {
+      const adminRoles = new Set(['ADMIN', 'FACTORY_MANAGER', 'MANAGEMENT', 'CEO'])
       const all: ColumnDef<Employee>[] = [
       {
         accessorKey: 'name',
         header: isOperators ? 'Operator' : 'Staff Member',
-        cell: ({ row }) => (
-          <div>
-            {isOperators ? (
-              <Link
-                to={`/operators/${row.original.id}`}
-                className="font-semibold text-xs text-zinc-900 hover:underline"
-              >
-                {row.original.name}
-              </Link>
-            ) : (
-              <p className="font-semibold text-xs text-zinc-900">{row.original.name}</p>
-            )}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const e = row.original
+          const isAdminRow =
+            adminRoles.has(String(e.access?.roleCode || e.roleType || '').toUpperCase()) ||
+            String(e.department || '').toLowerCase() === 'administration'
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isOperators ? (
+                <Link
+                  to={`/operators/${e.id}`}
+                  className="font-semibold text-xs text-zinc-900 hover:underline"
+                >
+                  {e.name}
+                </Link>
+              ) : (
+                <p className="font-semibold text-xs text-zinc-900">{e.name}</p>
+              )}
+              {!isOperators && isAdminRow ? (
+                <span className="inline-flex rounded bg-zinc-900 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white">
+                  Admin
+                </span>
+              ) : null}
+            </div>
+          )
+        },
       },
       {
         id: 'department',
         accessorKey: 'department',
-        header: 'Department / Role',
+        header: 'Department',
         cell: ({ row }) => (
           <div>
-            <p className="text-xs text-zinc-800">{row.original.department || '—'}</p>
-            {row.original.designation && (
-              <p className="text-[11px] text-zinc-400">{row.original.designation}</p>
+            {row.original.department ? (
+              <span className="inline-flex items-center rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-800">
+                {row.original.department}
+              </span>
+            ) : (
+              <span className="text-[11px] text-zinc-400">Unassigned</span>
             )}
+            {row.original.designation &&
+            row.original.designation.toLowerCase() !==
+              String(row.original.department || '').toLowerCase() ? (
+              <p className="mt-0.5 text-[11px] text-zinc-400">{row.original.designation}</p>
+            ) : null}
           </div>
         ),
       },
+      ...(showMarketShops && !isOperators
+        ? [
+            {
+              id: 'shop',
+              header: 'Shop',
+              cell: ({ row }: { row: { original: Employee } }) => {
+                const outlet = row.original.access?.outlet
+                return outlet?.name ? (
+                  <div>
+                    <p className="text-xs font-medium text-zinc-800">{outlet.name}</p>
+                    {outlet.kind ? (
+                      <p className="text-[10px] text-zinc-400">{kindLabel(outlet.kind)}</p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-zinc-400">—</span>
+                )
+              },
+            },
+          ]
+        : []),
       {
         id: 'shift',
         header: 'Shift',
@@ -430,34 +491,6 @@ function Workforce({
           ]
         : []),
       {
-        id: 'pay',
-        header: 'Pay / Salary',
-        cell: ({ row }) => (
-          <div>
-            <p className="text-[11px] text-zinc-400">
-              {PAY_TYPE_LABEL[row.original.payType] ?? row.original.payType}
-            </p>
-            <p className="font-semibold text-xs tabular-nums text-zinc-900">
-              {Number(row.original.payRate) > 0 ? (
-                <>
-                  {money(row.original.payRate)}
-                  {row.original.payType === 'MONTHLY' ? (
-                    <span className="text-[10px] font-normal text-zinc-500 ml-1">/mo</span>
-                  ) : null}
-                </>
-              ) : (
-                <span className="text-zinc-400 font-normal">Not set</span>
-              )}
-            </p>
-            {Number(row.original.advanceBalance) > 0 && (
-              <p className="text-[11px] font-medium text-amber-700 mt-0.5">
-                Advance {money(row.original.advanceBalance || 0)}
-              </p>
-            )}
-          </div>
-        ),
-      },
-      {
         id: 'access',
         header: 'Login Access',
         cell: ({ row }) => {
@@ -476,11 +509,6 @@ function Workforce({
                     {a.isActive ? 'Login on' : 'Login off'}
                   </span>
                   <p className="mt-0.5 text-[11px] text-zinc-500">{roleLabel(row.original)}</p>
-                  {a.outlet?.name ? (
-                    <p className="mt-0.5 text-[11px] text-zinc-600">
-                      {a.outlet.name} · {kindLabel(a.outlet.kind)}
-                    </p>
-                  ) : null}
                 </>
               ) : (
                 <span className="text-[11px] text-zinc-400">No login</span>

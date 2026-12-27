@@ -127,11 +127,7 @@ export function canAccessNavItem(
   // Admin has full access to everything the factory was given
   if (user.roleCode === 'ADMIN' || user.permissions?.includes('*')) return true
 
-  if (item.menuKey === 'security') {
-    if (user.roleCode === 'STOREKEEPER' || user.roleCode === 'FACTORY_MANAGER') return true
-    return userHasMenuKey(user.menuAccess, 'security')
-  }
-
+  // Explicit menuAccess strictly controls which sidebar items this staff member sees.
   if (user.menuAccess && Array.isArray(user.menuAccess) && user.menuAccess.length > 0) {
     if (item.menuKey) {
       if (userHasMenuKey(user.menuAccess, item.menuKey)) return true
@@ -143,42 +139,17 @@ export function canAccessNavItem(
       ) {
         return true
       }
-      if (
-        item.menuKey === 'processing_money' &&
-        (hasPermission(user, 'float.give') || hasPermission(user, 'float.view') || hasPermission(user, 'float.spend'))
-      ) {
-        return true
-      }
-      if (
-        item.menuKey === 'expenses' &&
-        (hasPermission(user, 'expense.view') ||
-          hasPermission(user, 'expense.create') ||
-          hasPermission(user, 'float.spend'))
-      ) {
-        return true
-      }
-      if (item.menuKey === 'bank_accounts' && hasPermission(user, 'float.give')) {
-        return true
-      }
-      if (
-        item.menuKey === 'payment_vouchers' &&
-        (hasPermission(user, 'pv.request') ||
-          hasPermission(user, 'pv.admin_approve') ||
-          hasPermission(user, 'pv.raise') ||
-          hasPermission(user, 'pv.manager_approve') ||
-          hasPermission(user, 'pv.pay') ||
-          hasPermission(user, 'float.spend') ||
-          hasPermission(user, 'float.give') ||
-          hasPermission(user, 'expense.approve'))
-      ) {
-        return true
-      }
       return false
     }
     if (item.permission) {
       return hasPermission(user, item.permission)
     }
     return true
+  }
+
+  if (item.menuKey === 'security') {
+    if (user.roleCode === 'STOREKEEPER' || user.roleCode === 'FACTORY_MANAGER') return true
+    return false
   }
 
   if (item.permission) {
@@ -763,7 +734,7 @@ export function AppShell() {
                     } catch {
                       // continue to target route
                     }
-                    await queryClient.invalidateQueries()
+                    queryClient.clear()
                     navigate(chosen?.factoryType === 'GROUP' ? '/group' : '/')
                   }}
                 >
