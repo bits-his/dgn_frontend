@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { queryClient } from '@/lib/queryClient'
@@ -11,29 +11,32 @@ import { PlatformLoginPage } from '@/pages/PlatformLoginPage'
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
-import { PlatformSecurityPage } from '@/pages/platform/PlatformSecurityPage'
-import { AccountSecurityPage } from '@/pages/AccountSecurityPage'
-import { FactoryBillingPage } from '@/pages/FactoryBillingPage'
-import { PlatformOverviewPage } from '@/pages/platform/PlatformOverviewPage'
-import { PlatformFactoriesPage } from '@/pages/platform/PlatformFactoriesPage'
-import { PlatformCreateFactoryPage } from '@/pages/platform/PlatformCreateFactoryPage'
-import { PlatformFactoryDetailPage } from '@/pages/platform/PlatformFactoryDetailPage'
-import { PlatformAuditPage } from '@/pages/platform/PlatformAuditPage'
-import { PlatformAnalyticsPage } from '@/pages/platform/PlatformAnalyticsPage'
-import { PlatformErrorsPage } from '@/pages/platform/PlatformErrorsPage'
-import { PlatformErrorDetailPage } from '@/pages/platform/PlatformErrorDetailPage'
 import { ActivityTracker } from '@/components/ActivityTracker'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
-import { PlatformBillingPage } from '@/pages/platform/PlatformBillingPage'
-import { PlatformInvoiceCreatePage } from '@/pages/platform/PlatformInvoiceCreatePage'
-import { PlatformInvoicePage } from '@/pages/platform/PlatformInvoicePage'
-import { PlatformInvoicePrintPage } from '@/pages/platform/PlatformInvoicePrintPage'
-import { PlatformInvoiceReceiptPage, PlatformPaymentReceiptPage } from '@/pages/platform/PlatformReceiptPage'
-import { PlatformPlansPage } from '@/pages/platform/PlatformPlansPage'
-import { PlatformPlanEditPage } from '@/pages/platform/PlatformPlanEditPage'
-import { PlatformSubscriptionPage } from '@/pages/platform/PlatformSubscriptionPage'
-import { PlatformAdminsPage } from '@/pages/platform/PlatformAdminsPage'
-import { PlatformAdminCreatePage } from '@/pages/platform/PlatformAdminCreatePage'
+import { OfflineBanner } from '@/components/OfflineBanner'
+
+const PlatformSecurityPage = lazy(() => import('@/pages/platform/PlatformSecurityPage').then((m) => ({ default: m.PlatformSecurityPage })))
+const PlatformOverviewPage = lazy(() => import('@/pages/platform/PlatformOverviewPage').then((m) => ({ default: m.PlatformOverviewPage })))
+const PlatformFactoriesPage = lazy(() => import('@/pages/platform/PlatformFactoriesPage').then((m) => ({ default: m.PlatformFactoriesPage })))
+const PlatformCreateFactoryPage = lazy(() => import('@/pages/platform/PlatformCreateFactoryPage').then((m) => ({ default: m.PlatformCreateFactoryPage })))
+const PlatformFactoryDetailPage = lazy(() => import('@/pages/platform/PlatformFactoryDetailPage').then((m) => ({ default: m.PlatformFactoryDetailPage })))
+const PlatformAuditPage = lazy(() => import('@/pages/platform/PlatformAuditPage').then((m) => ({ default: m.PlatformAuditPage })))
+const PlatformAnalyticsPage = lazy(() => import('@/pages/platform/PlatformAnalyticsPage').then((m) => ({ default: m.PlatformAnalyticsPage })))
+const PlatformErrorsPage = lazy(() => import('@/pages/platform/PlatformErrorsPage').then((m) => ({ default: m.PlatformErrorsPage })))
+const PlatformErrorDetailPage = lazy(() => import('@/pages/platform/PlatformErrorDetailPage').then((m) => ({ default: m.PlatformErrorDetailPage })))
+const PlatformBillingPage = lazy(() => import('@/pages/platform/PlatformBillingPage').then((m) => ({ default: m.PlatformBillingPage })))
+const PlatformInvoiceCreatePage = lazy(() => import('@/pages/platform/PlatformInvoiceCreatePage').then((m) => ({ default: m.PlatformInvoiceCreatePage })))
+const PlatformInvoicePage = lazy(() => import('@/pages/platform/PlatformInvoicePage').then((m) => ({ default: m.PlatformInvoicePage })))
+const PlatformInvoicePrintPage = lazy(() => import('@/pages/platform/PlatformInvoicePrintPage').then((m) => ({ default: m.PlatformInvoicePrintPage })))
+const PlatformInvoiceReceiptPage = lazy(() => import('@/pages/platform/PlatformReceiptPage').then((m) => ({ default: m.PlatformInvoiceReceiptPage })))
+const PlatformPaymentReceiptPage = lazy(() => import('@/pages/platform/PlatformReceiptPage').then((m) => ({ default: m.PlatformPaymentReceiptPage })))
+const PlatformPlansPage = lazy(() => import('@/pages/platform/PlatformPlansPage').then((m) => ({ default: m.PlatformPlansPage })))
+const PlatformPlanEditPage = lazy(() => import('@/pages/platform/PlatformPlanEditPage').then((m) => ({ default: m.PlatformPlanEditPage })))
+const PlatformSubscriptionPage = lazy(() => import('@/pages/platform/PlatformSubscriptionPage').then((m) => ({ default: m.PlatformSubscriptionPage })))
+const PlatformAdminsPage = lazy(() => import('@/pages/platform/PlatformAdminsPage').then((m) => ({ default: m.PlatformAdminsPage })))
+const PlatformAdminCreatePage = lazy(() => import('@/pages/platform/PlatformAdminCreatePage').then((m) => ({ default: m.PlatformAdminCreatePage })))
+const ReportPage = lazy(() => import('@/pages/ReportPage').then((m) => ({ default: m.ReportPage })))
+const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
 import { FactoryMenuGate } from '@/components/FactoryMenuGate'
 import { HomePage } from '@/pages/HomePage'
 import { ScrapReceivingListPage } from '@/pages/ScrapReceivingListPage'
@@ -103,15 +106,33 @@ import { StaffLoansPage } from '@/pages/StaffLoansPage'
 import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { AnnouncementsPage } from '@/pages/AnnouncementsPage'
+import { AccountSecurityPage } from '@/pages/AccountSecurityPage'
+import { FactoryBillingPage } from '@/pages/FactoryBillingPage'
 import { AlertsPage } from '@/pages/AlertsPage'
-import { ReportPage } from '@/pages/ReportPage'
-import { AnalyticsPage } from '@/pages/AnalyticsPage'
 import { GroupOverviewPage } from '@/pages/GroupOverviewPage'
+const GroupFactoryDetailPage = lazy(() => import('@/pages/GroupFactoryDetailPage').then((m) => ({ default: m.GroupFactoryDetailPage })))
+const GroupInventoryPage = lazy(() => import('@/pages/GroupInventoryPage').then((m) => ({ default: m.GroupInventoryPage })))
+const GroupSalesPage = lazy(() => import('@/pages/GroupSalesPage').then((m) => ({ default: m.GroupSalesPage })))
+const GroupExpensesPage = lazy(() => import('@/pages/GroupExpensesPage').then((m) => ({ default: m.GroupExpensesPage })))
+const GroupPeoplePage = lazy(() => import('@/pages/GroupPeoplePage').then((m) => ({ default: m.GroupPeoplePage })))
+const GroupAlertsPage = lazy(() => import('@/pages/GroupAlertsPage').then((m) => ({ default: m.GroupAlertsPage })))
+const GroupReportsPage = lazy(() => import('@/pages/GroupReportsPage').then((m) => ({ default: m.GroupReportsPage })))
+const GroupOrdersPage = lazy(() => import('@/pages/GroupOrdersPage').then((m) => ({ default: m.GroupOrdersPage })))
+const GroupStaffPage = lazy(() => import('@/pages/GroupStaffPage').then((m) => ({ default: m.GroupStaffPage })))
+const GroupStaffFormPage = lazy(() => import('@/pages/GroupStaffFormPage').then((m) => ({ default: m.GroupStaffFormPage })))
 import { InterCompanyPage } from '@/pages/InterCompanyPage'
 import { TollingPage } from '@/pages/TollingPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
 import { extractSlugFromPath, updatePwaManifest } from '@/lib/pwaManifest'
+
+function HomeOrGroup() {
+  const user = useAuthStore((s) => s.user)
+  if (user?.organization?.factoryType === 'GROUP') {
+    return <Navigate to="/group" replace />
+  }
+  return <HomePage />
+}
 
 function ProductionRunRedirect() {
   const { id } = useParams()
@@ -184,8 +205,10 @@ function App() {
       <AuthHydrator>
         <BrowserRouter>
           <PwaManifestSync />
+          <OfflineBanner />
           <ErrorBoundary>
           <ActivityTracker />
+          <Suspense fallback={<div className="flex min-h-[40vh] items-center justify-center text-xs text-zinc-400">Loading…</div>}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/login/:slug" element={<LoginPage />} />
@@ -230,12 +253,23 @@ function App() {
               <Route path="/shop/sales/:saleNumber/receipt" element={<ShopSaleReceiptPage />} />
               <Route element={<FactoryMenuGate />}>
               <Route element={<AppShell />}>
-                <Route path="/" element={<HomePage />} />
+                <Route path="/" element={<HomeOrGroup />} />
                 <Route path="/account" element={<AccountSecurityPage />} />
                 <Route path="/billing" element={<FactoryBillingPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
                 <Route path="/group" element={<GroupOverviewPage />} />
+                <Route path="/group/factories/:id" element={<GroupFactoryDetailPage />} />
+                <Route path="/group/inventory" element={<GroupInventoryPage />} />
+                <Route path="/group/sales" element={<GroupSalesPage />} />
+                <Route path="/group/expenses" element={<GroupExpensesPage />} />
+                <Route path="/group/people" element={<GroupPeoplePage />} />
+                <Route path="/group/alerts" element={<GroupAlertsPage />} />
+                <Route path="/group/reports" element={<GroupReportsPage />} />
+                <Route path="/group/orders" element={<GroupOrdersPage />} />
+                <Route path="/group/staff" element={<GroupStaffPage />} />
+                <Route path="/group/staff/new" element={<GroupStaffFormPage />} />
+                <Route path="/group/staff/:id" element={<GroupStaffFormPage />} />
                 <Route path="/inter-company" element={<InterCompanyPage />} />
                 <Route path="/tolling" element={<TollingPage />} />
                 <Route path="/announcements" element={<AnnouncementsPage />} />
@@ -334,6 +368,7 @@ function App() {
             <Route path="/:slug" element={<LoginPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
           </ErrorBoundary>
         </BrowserRouter>
       </AuthHydrator>

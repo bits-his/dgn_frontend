@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
 import { api } from '@/lib/api'
+import { ToggleCard } from '@/components/ui/toggle-card'
 import { SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -61,6 +61,8 @@ export function PlatformCreateFactoryPage() {
   const [enableSieving, setEnableSieving] = useState(false)
   const [enableSecondGrade, setEnableSecondGrade] = useState(true)
   const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
+  const [enableMarketShops, setEnableMarketShops] = useState(true)
+  const [enableTeams, setEnableTeams] = useState(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
@@ -94,6 +96,8 @@ export function PlatformCreateFactoryPage() {
         enableSieving,
         enableSecondGrade,
         skipRecycleTransfer,
+        enableMarketShops,
+        enableTeams,
         menuAccess,
       })
       return data.data as FactoryRow
@@ -333,7 +337,18 @@ export function PlatformCreateFactoryPage() {
               onChange={setSkipRecycleTransfer}
               title="Direct Washing → Recycling"
               description="Skip manual transfer to Recycle store"
-              className="sm:col-span-2 lg:col-span-3"
+            />
+            <ToggleCard
+              checked={enableMarketShops}
+              onChange={setEnableMarketShops}
+              title="Market shops"
+              description="Track internal shops, stock transfers, and shop sellers"
+            />
+            <ToggleCard
+              checked={enableTeams}
+              onChange={setEnableTeams}
+              title="Teams & multi-operator"
+              description="Allow selecting a team or 2+ operators per run"
             />
           </div>
         </section>
@@ -417,57 +432,6 @@ export function PlatformCreateFactoryPage() {
         </div>
       </form>
     </PageLayout>
-  )
-}
-
-function ToggleCard({
-  checked,
-  onChange,
-  title,
-  description,
-  className = '',
-}: {
-  checked: boolean
-  onChange: (checked: boolean) => void
-  title: string
-  description?: string
-  className?: string
-}) {
-  return (
-    <label
-      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition ${
-        checked
-          ? 'border-zinc-900 bg-zinc-50/80 shadow-xs'
-          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
-      } ${className}`}
-    >
-      <input
-        type="checkbox"
-        className="sr-only"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span
-        aria-hidden="true"
-        className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition ${
-          checked
-            ? 'border-zinc-900 bg-zinc-900 text-white'
-            : 'border-slate-300 bg-white text-transparent'
-        }`}
-      >
-        <Check className="size-3 stroke-[3]" />
-      </span>
-      <span className="min-w-0 leading-tight">
-        <span className={`block text-xs font-semibold ${checked ? 'text-zinc-900' : 'text-slate-700'}`}>
-          {title}
-        </span>
-        {description ? (
-          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
-            {description}
-          </span>
-        ) : null}
-      </span>
-    </label>
   )
 }
 

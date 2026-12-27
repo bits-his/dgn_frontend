@@ -422,12 +422,24 @@ function money(n: number | null | undefined) {
   })}`
 }
 
-export function DashboardPage() {
+export function DashboardPage({
+  factoryId,
+  factoryTitle,
+  backTo,
+  backLabel,
+  enableMarketShops,
+}: {
+  factoryId?: number
+  factoryTitle?: string
+  backTo?: string
+  backLabel?: string
+  enableMarketShops?: boolean
+} = {}) {
   const user = useAuthStore((s) => s.user)
-  const canExec = hasPermission(user, 'dashboard.executive')
-  const canSales = hasPermission(user, 'sales.view')
-  const canExpense = hasPermission(user, 'expense.view')
-  const canCosts = hasPermission(user, 'costs.view')
+  const canExec = Boolean(factoryId) || hasPermission(user, 'dashboard.executive')
+  const canSales = Boolean(factoryId) || hasPermission(user, 'sales.view')
+  const canExpense = Boolean(factoryId) || hasPermission(user, 'expense.view')
+  const canCosts = Boolean(factoryId) || hasPermission(user, 'costs.view')
 
   const [rangeState, setRangeState] = useState<DateRangeState>({ rangePreset: 'this_month' })
   const apiParams = dateRangeApiParams(rangeState)
@@ -443,10 +455,13 @@ export function DashboardPage() {
   } | null>(null)
   const [expandedShopTransferId, setExpandedShopTransferId] = useState<number | null>(null)
 
+  const dashUrl = factoryId ? `/group/factories/${factoryId}/dashboard` : '/dashboard/executive'
+  const drillUrl = factoryId ? `/group/factories/${factoryId}/drill` : '/dashboard/drill'
+
   const dash = useQuery({
-    queryKey: ['executive-dashboard', apiParams, compare],
+    queryKey: ['executive-dashboard', factoryId || 'self', apiParams, compare],
     queryFn: async () => {
-      const { data } = await api.get('/dashboard/executive', {
+      const { data } = await api.get(dashUrl, {
         params: { ...apiParams, compare: compare ? '1' : undefined },
       })
       return data.data as Dashboard
@@ -456,9 +471,9 @@ export function DashboardPage() {
   })
 
   const drill = useQuery({
-    queryKey: ['dashboard-drill', drillKpi, apiParams],
+    queryKey: ['dashboard-drill', factoryId || 'self', drillKpi, apiParams],
     queryFn: async () => {
-      const { data } = await api.get('/dashboard/drill', {
+      const { data } = await api.get(drillUrl, {
         params: { kpi: drillKpi, ...apiParams },
       })
       return data.data as DrillPayload
@@ -534,7 +549,10 @@ export function DashboardPage() {
 
   return (
     <PageLayout
-      title="Executive Command Centre"
+      back={Boolean(backTo)}
+      backTo={backTo}
+      backLabel={backLabel}
+      title={factoryTitle || 'Executive Command Centre'}
       description={d ? `${d.range.label} · Strategic Factory Intelligence` : 'Strategic Factory Intelligence'}
       actions={
         <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
@@ -993,6 +1011,7 @@ export function DashboardPage() {
                 </div>
 
                 {/* Card 4: Market shops */}
+                {(enableMarketShops ?? (user?.organization?.enableMarketShops !== false)) && (
                 <div
                   role="button"
                   tabIndex={0}
@@ -1031,6 +1050,7 @@ export function DashboardPage() {
                     </div>
                   </div>
                 </div>
+                )}
 
                 {/* Card 5: Sales — under market shops */}
                 <div

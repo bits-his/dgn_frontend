@@ -1,5 +1,5 @@
-import { Check } from 'lucide-react'
 import { SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
+import { CheckOption } from '@/components/ui/toggle-card'
 
 export function MenuGrantPicker({
   value,
@@ -48,7 +48,7 @@ export function MenuGrantPicker({
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-700">{group}</h3>
-                  <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500 border border-slate-200">
+                  <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500">
                     {groupCount}/{groupItems.length}
                   </span>
                 </div>
@@ -61,37 +61,14 @@ export function MenuGrantPicker({
                 </button>
               </div>
               <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {groupItems.map((item) => {
-                  const checked = value.includes(item.key)
-                  return (
-                    <label
-                      key={item.key}
-                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs transition ${
-                        checked
-                          ? 'border-zinc-900 bg-white font-semibold text-zinc-900 shadow-xs'
-                          : 'border-slate-200/80 bg-white/70 text-zinc-600 hover:border-slate-300 hover:bg-white hover:text-zinc-900'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        className="sr-only"
-                        checked={checked}
-                        onChange={() => toggle(item.key)}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`flex size-4 shrink-0 items-center justify-center rounded border transition ${
-                          checked
-                            ? 'border-zinc-900 bg-zinc-900 text-white'
-                            : 'border-slate-300 bg-white text-transparent'
-                        }`}
-                      >
-                        <Check className="size-3 stroke-[3]" />
-                      </span>
-                      {item.label}
-                    </label>
-                  )
-                })}
+                {groupItems.map((item) => (
+                  <CheckOption
+                    key={item.key}
+                    checked={value.includes(item.key)}
+                    onChange={() => toggle(item.key)}
+                    label={item.label}
+                  />
+                ))}
               </div>
             </section>
           )

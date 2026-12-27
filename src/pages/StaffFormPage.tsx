@@ -7,6 +7,7 @@ import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { CheckOption } from '@/components/ui/toggle-card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAuthStore } from '@/stores/auth-store'
 import { hasPermission } from '@/lib/auth'
@@ -429,7 +430,9 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                 <Select value={roleType} onValueChange={handleRoleChange}>
                   <SelectTrigger className="h-8 text-xs text-slate-900"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {ROLE_OPTIONS.map((role) => (
+                    {ROLE_OPTIONS.filter(
+                      (role) => role.code !== 'OUTLET_SELLER' || user?.organization?.enableMarketShops !== false,
+                    ).map((role) => (
                       <SelectItem key={role.code} value={role.code}>{role.label}</SelectItem>
                     ))}
                   </SelectContent>
@@ -657,37 +660,14 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                           <div key={group.label} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
                             <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{group.label}</p>
                             <div className="grid gap-1.5">
-                              {group.items.map((item) => {
-                                const checked = menuAccess.includes(item.key)
-                                return (
-                                  <label
-                                    key={item.key}
-                                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2.5 text-xs transition sm:py-2 ${
-                                      checked
-                                        ? 'border-zinc-900 bg-white font-semibold text-zinc-900 shadow-xs'
-                                        : 'border-slate-200/80 bg-white/70 text-slate-600 hover:border-slate-300 hover:bg-white'
-                                    }`}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() => toggleMenu(item.key)}
-                                      className="sr-only"
-                                    />
-                                    <span
-                                      aria-hidden="true"
-                                      className={`flex size-4.5 shrink-0 items-center justify-center rounded border transition sm:size-4 ${
-                                        checked
-                                          ? 'border-zinc-900 bg-zinc-900 text-white'
-                                          : 'border-slate-300 bg-white text-transparent'
-                                      }`}
-                                    >
-                                      <Check className="size-3 stroke-[3]" />
-                                    </span>
-                                    <span className="truncate">{item.label}</span>
-                                  </label>
-                                )
-                              })}
+                              {group.items.map((item) => (
+                                <CheckOption
+                                  key={item.key}
+                                  checked={menuAccess.includes(item.key)}
+                                  onChange={() => toggleMenu(item.key)}
+                                  label={item.label}
+                                />
+                              ))}
                             </div>
                           </div>
                         ))}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
 import { api } from '@/lib/api'
+import { ToggleCard } from '@/components/ui/toggle-card'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -57,6 +57,8 @@ export function PlatformFactoryDetailPage() {
   const [enableSieving, setEnableSieving] = useState(false)
   const [enableSecondGrade, setEnableSecondGrade] = useState(true)
   const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
+  const [enableMarketShops, setEnableMarketShops] = useState(true)
+  const [enableTeams, setEnableTeams] = useState(false)
   const [showAddSub, setShowAddSub] = useState(false)
   const [subForm, setSubForm] = useState({
     name: '',
@@ -69,6 +71,8 @@ export function PlatformFactoryDetailPage() {
     enableSieving: true,
     enableSecondGrade: false,
     skipRecycleTransfer: false,
+    enableMarketShops: true,
+    enableTeams: false,
     allowRawMaterialSale: true,
   })
   const [logo, setLogo] = useState('')
@@ -102,6 +106,8 @@ export function PlatformFactoryDetailPage() {
         enableSieving: true,
         enableSecondGrade: false,
         skipRecycleTransfer: false,
+    enableMarketShops: true,
+    enableTeams: false,
         allowRawMaterialSale: true,
       })
       setMessage('Sub-factory created.')
@@ -140,6 +146,8 @@ export function PlatformFactoryDetailPage() {
     setEnableSieving(Boolean(factory.enableSieving))
     setEnableSecondGrade(factory.enableSecondGrade !== false)
     setSkipRecycleTransfer(Boolean(factory.skipRecycleTransfer))
+    setEnableMarketShops(factory.enableMarketShops !== false)
+    setEnableTeams(Boolean(factory.enableTeams))
     setLogo('')
   }, [factory])
 
@@ -169,6 +177,8 @@ export function PlatformFactoryDetailPage() {
         enableSieving,
         enableSecondGrade,
         skipRecycleTransfer,
+        enableMarketShops,
+        enableTeams,
         logo: logo || undefined,
       })
     },
@@ -434,6 +444,8 @@ export function PlatformFactoryDetailPage() {
                         ['enableSieving', 'Sieving stage'],
                         ['enableSecondGrade', 'Second grade'],
                         ['skipRecycleTransfer', 'Washing → Recycling → Store'],
+                        ['enableMarketShops', 'Market shops'],
+                        ['enableTeams', 'Teams & multi-operator'],
                         ['allowRawMaterialSale', 'Raw / pellet sales'],
                       ] as const
                     ).map(([key, label]) => (
@@ -584,7 +596,18 @@ export function PlatformFactoryDetailPage() {
                 onChange={setSkipRecycleTransfer}
                 title="Direct Washing → Recycling"
                 description="Skip manual transfer to Recycle store"
-                className="sm:col-span-2 lg:col-span-3"
+              />
+              <ToggleCard
+                checked={enableMarketShops}
+                onChange={setEnableMarketShops}
+                title="Market shops"
+                description="Track internal shops, stock transfers, and shop sellers"
+              />
+              <ToggleCard
+                checked={enableTeams}
+                onChange={setEnableTeams}
+                title="Teams & multi-operator"
+                description="Allow selecting a team or 2+ operators per run"
               />
             </div>
           </section>
@@ -751,57 +774,6 @@ export function PlatformFactoryDetailPage() {
         </div>
       )}
     </PageLayout>
-  )
-}
-
-function ToggleCard({
-  checked,
-  onChange,
-  title,
-  description,
-  className = '',
-}: {
-  checked: boolean
-  onChange: (checked: boolean) => void
-  title: string
-  description?: string
-  className?: string
-}) {
-  return (
-    <label
-      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition ${
-        checked
-          ? 'border-zinc-900 bg-zinc-50/80 shadow-xs'
-          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
-      } ${className}`}
-    >
-      <input
-        type="checkbox"
-        className="sr-only"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span
-        aria-hidden="true"
-        className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition ${
-          checked
-            ? 'border-zinc-900 bg-zinc-900 text-white'
-            : 'border-slate-300 bg-white text-transparent'
-        }`}
-      >
-        <Check className="size-3 stroke-[3]" />
-      </span>
-      <span className="min-w-0 leading-tight">
-        <span className={`block text-xs font-semibold ${checked ? 'text-zinc-900' : 'text-slate-700'}`}>
-          {title}
-        </span>
-        {description ? (
-          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
-            {description}
-          </span>
-        ) : null}
-      </span>
-    </label>
   )
 }
 

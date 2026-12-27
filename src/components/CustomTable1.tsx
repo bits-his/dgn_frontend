@@ -43,6 +43,7 @@ export interface CustomTable1Props<TData = any> {
   loading?: boolean;
   pagination?: boolean;
   card?: boolean;
+  renderMobileCard?: (row: TData) => React.ReactNode;
 }
 
 export default function CustomTable1<TData = any>({
@@ -52,6 +53,7 @@ export default function CustomTable1<TData = any>({
   loading = false,
   pagination: showPagination = true,
   card = false,
+  renderMobileCard,
 }: CustomTable1Props<TData>) {
   const [rowSelection, setRowSelection] = React.useState({});
   const [sorting, setSorting] = React.useState<any[]>([]);
@@ -178,7 +180,12 @@ export default function CustomTable1<TData = any>({
             </div>
           )}
           {!loading && (table.getRowModel().rows?.length ? (
-            table.getRowModel().rows.map((row) => (
+            table.getRowModel().rows.map((row) =>
+              renderMobileCard ? (
+                <React.Fragment key={row.id}>
+                  {renderMobileCard(row.original)}
+                </React.Fragment>
+              ) : (
               <div
                 key={row.id}
                 className="rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 shadow-xs space-y-1.5"
@@ -232,7 +239,8 @@ export default function CustomTable1<TData = any>({
                   );
                 })}
               </div>
-            ))
+              )
+            )
           ) : (
             <div className="p-8 text-center text-xs text-zinc-400 rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xs">
               No results found.

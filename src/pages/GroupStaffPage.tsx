@@ -1,0 +1,311 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Search, Users } from 'lucide-react'
+import { api } from '@/lib/api'
+import { PageLayout } from '@/components/PageLayout'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ROLE_OPTIONS } from '@/lib/menuAccess'
+import { cn } from '@/lib/utils'
+
+type StaffMember = {
+  id: number
+  firstname: string
+  lastname: string
+  email: string
+  roleCode: string
+  isActive: boolean
+  organizationId: number
+  factoryName: string
+  factoryType: string
+}
+
+type StaffData = {
+  factories: Array<{ id: number; name: string; factoryType: string }>
+  staff: StaffMember[]
+}
+
+const ROLE_LABEL = new Map<string, string>(ROLE_OPTIONS.map((r) => [r.code, r.label]))
+
+function initials(first?: string, last?: string) {
+  return `${(first || '').trim()[0] || ''}${(last || '').trim()[0] || ''}`.toUpperCase() || '?'
+}
+
+function roleBadgeClass(roleCode: string) {
+  if (roleCode === 'ADMIN') return 'bg-slate-900 text-white'
+  if (roleCode === 'FACTORY_MANAGER') return 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+  if (roleCode === 'FINANCE_OFFICER') return 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+  if (roleCode === 'PROD_SUPERVISOR') return 'bg-amber-50 text-amber-800 border border-amber-200'
+  return 'bg-slate-100 text-slate-700'
+}
+
+export function GroupStaffPage() {
+  const qc = useQueryClient()
+  const [filterOrgId, setFilterOrgId] = useState('all')
+  const [roleFilter, setRoleFilter] = useState('all')
+  const [search, setSearch] = useState('')
+
+  const q = useQuery({
+    queryKey: ['group-staff'],
+    queryFn: async () => {
+      const { data } = await api.get('/group/staff')
+      return data.data as StaffData
+    },
+  })
+
+  const toggleStatus = useMutation({
+    mutationFn: async ({ userId, isActive }: { userId: number; isActive: boolean }) => {
+      await api.patch(`/group/staff/${userId}/status`, { isActive })
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['group-staff'] })
+      await qc.invalidateQueries({ queryKey: ['group-overview'] })
+    },
+  })
+
+  const factories = q.data?.factories || []
+  const allStaff = q.data?.staff || []
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return allStaff.filter((u) => {
+      if (filterOrgId !== 'all' && String(u.organizationId) !== filterOrgId) return false
+      if (roleFilter !== 'all' && u.roleCode !== roleFilter) return false
+      if (term) {
+        const hay = `${u.firstname} ${u.lastname} ${u.email} ${u.factoryName} ${u.roleCode}`.toLowerCase()
+        if (!hay.includes(term)) return false
+      }
+      return true
+    })
+  }, [allStaff, filterOrgId, roleFilter, search])
+
+  const counts = useMemo(() => {
+    const byFactory = new Map<number, number>()
+    let managers = 0
+    let active = 0
+    for (const u of allStaff) {
+      byFactory.set(u.organizationId, (byFactory.get(u.organizationId) || 0) + 1)
+      if (u.roleCode === 'FACTORY_MANAGER' || u.roleCode === 'ADMIN') managers += 1
+      if (u.isActive) active += 1
+    }
+    return { total: allStaff.length, managers, active, inactive: allStaff.length - active, byFactory }
+  }, [allStaff])
+
+  const showFactoryCol = filterOrgId === 'all'
+
+  return (
+    <PageLayout
+      title="Staff & managers"
+      description="Manage logins and page access across every sub-factory."
+      actions={
+        <Button size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold" asChild>
+          <Link to={filterOrgId !== 'all' ? `/group/staff/new?factory=${filterOrgId}` : '/group/staff/new'}>
+            <Plus className="size-3.5" />
+            Add staff
+          </Link>
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        {/* Factory selector buttons on top */}
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setFilterOrgId('all')}
+            className={cn(
+              'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+              filterOrgId === 'all'
+                ? 'border-slate-900 bg-slate-900 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+            )}
+          >
+            All factories <span className="ml-1 opacity-75 tabular-nums">{counts.total}</span>
+          </button>
+          {factories.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilterOrgId(String(f.id))}
+              className={cn(
+                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                filterOrgId === String(f.id)
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+              )}
+            >
+              {f.name}{' '}
+              <span className="ml-1 opacity-75 tabular-nums">{counts.byFactory.get(f.id) || 0}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Compact stat row */}
+        <div className="grid grid-cols-4 gap-1.5">
+          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Total</p>
+            <p className="text-sm font-bold tabular-nums text-slate-900">{counts.total}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Managers</p>
+            <p className="text-sm font-bold tabular-nums text-indigo-700">{counts.managers}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Active</p>
+            <p className="text-sm font-bold tabular-nums text-emerald-700">{counts.active}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Inactive</p>
+            <p className="text-sm font-bold tabular-nums text-slate-500">{counts.inactive}</p>
+          </div>
+        </div>
+
+        {/* Search + role filter */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, email, or factory…"
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="All roles" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All roles</SelectItem>
+                {ROLE_OPTIONS.map((r) => (
+                  <SelectItem key={r.code} value={r.code}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Loading / Empty / Directory */}
+        {q.isLoading ? (
+          <div className="space-y-2">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-12 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center">
+            <Users className="mx-auto size-7 text-slate-400" />
+            <p className="mt-2 text-sm font-semibold text-slate-800">No matching staff found</p>
+            <p className="mt-0.5 text-xs text-slate-500">Try clearing filters or add a new staff account.</p>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            {/* Mobile */}
+            <div className="divide-y divide-slate-100 md:hidden">
+              {filtered.map((u) => (
+                <div key={u.id} className="flex items-start gap-2.5 px-3 py-2.5">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
+                    {initials(u.firstname, u.lastname)}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-900">{u.firstname} {u.lastname}</p>
+                        <p className="truncate text-[11px] text-slate-500">{u.email}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" asChild>
+                          <Link to={`/group/staff/${u.id}`}>Edit</Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-[10px]"
+                          disabled={toggleStatus.isPending}
+                          onClick={() => toggleStatus.mutate({ userId: u.id, isActive: !u.isActive })}
+                        >
+                          {u.isActive ? 'Disable' : 'Enable'}
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${roleBadgeClass(u.roleCode)}`}>
+                        {ROLE_LABEL.get(u.roleCode) || u.roleCode}
+                      </span>
+                      {showFactoryCol && (
+                        <span className="text-[10px] font-medium text-slate-600">{u.factoryName}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop */}
+            <table className="hidden w-full text-left text-xs md:table">
+              <thead className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2">Person</th>
+                  {showFactoryCol && <th className="px-3 py-2">Factory</th>}
+                  <th className="px-3 py-2">Role</th>
+                  <th className="px-4 py-2 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((u) => (
+                  <tr key={u.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                          {initials(u.firstname, u.lastname)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">{u.firstname} {u.lastname}</p>
+                          <p className="truncate text-[11px] text-slate-500">{u.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    {showFactoryCol && (
+                      <td className="px-3 py-2 text-[11px] font-medium text-slate-700">{u.factoryName}</td>
+                    )}
+                    <td className="px-3 py-2">
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${roleBadgeClass(u.roleCode)}`}>
+                        {ROLE_LABEL.get(u.roleCode) || u.roleCode}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold mr-1 ${u.isActive ? 'text-emerald-700' : 'text-slate-400'}`}>
+                          <span className={`size-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                          {u.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                        <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]" asChild>
+                          <Link to={`/group/staff/${u.id}`}>Edit</Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-[11px]"
+                          disabled={toggleStatus.isPending}
+                          onClick={() => toggleStatus.mutate({ userId: u.id, isActive: !u.isActive })}
+                        >
+                          {u.isActive ? 'Disable' : 'Enable'}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </PageLayout>
+  )
+}

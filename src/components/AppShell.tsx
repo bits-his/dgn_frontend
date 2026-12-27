@@ -39,7 +39,7 @@ import {
   Tag,
   Download,
   Recycle,
-  // Sun, // drying icon — stage retired
+  BarChart2,
   GitBranch,
 } from 'lucide-react'
 import { queryClient } from '@/lib/queryClient'
@@ -214,6 +214,8 @@ const MENU_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   tolling: Recycle,
   recycling: Recycle,
   production_store: Warehouse,
+  store_labels: Tag,
+  store_purchase: PackagePlus,
   production: Play,
   damaged: AlertTriangle,
   qc: ShieldCheck,
@@ -236,8 +238,11 @@ const MENU_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   machines: Gauge,
   sales_margins: TrendingUp,
   costs: Calculator,
+  analytics: BarChart2,
+  reports: BarChart2,
   overhead: Layers,
   alerts: Bell,
+  announcements: Megaphone,
 }
 
 function navItemsFor(slot: MenuPage['nav']): NavItem[] {
@@ -274,7 +279,9 @@ const financeOnlyNav: NavItem[] = [
 ]
 const intelligenceAll = navItemsFor('intelligence')
 const overviewExtraNav = intelligenceAll.filter((item) => item.menuKey === 'dashboard')
-const intelligenceNav = intelligenceAll.filter((item) => item.menuKey === 'costs' || item.menuKey === 'machines')
+const intelligenceNav = intelligenceAll.filter((item) =>
+  ['costs', 'machines', 'analytics', 'reports'].includes(item.menuKey || ''),
+)
 const systemNav: NavItem[] = [
   ...intelligenceAll.filter((item) => item.menuKey === 'alerts'),
   { to: '/announcements', label: 'Announcements', icon: Megaphone, menuKey: 'announcements' },
@@ -494,9 +501,41 @@ export function AppShell() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
         <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-          {isOutletScoped(user) ? 'Shop' : 'Overview'}
+          {user?.organization?.factoryType === 'GROUP' ? 'Group' : isOutletScoped(user) ? 'Shop' : 'Overview'}
         </p>
-        {isOutletScoped(user) ? (
+        {user?.organization?.factoryType === 'GROUP' ? (
+          <div className="space-y-4">
+            <NavList
+              items={[
+                { to: '/group', label: 'Overview', icon: LayoutDashboard, end: true },
+                { to: '/group/inventory', label: 'Factory stock', icon: Warehouse },
+                { to: '/group/sales', label: 'Sales & balances', icon: Truck },
+                { to: '/group/expenses', label: 'Expenses & approvals', icon: Receipt },
+                { to: '/group/people', label: 'Payroll & attendance', icon: ClipboardCheck },
+                { to: '/group/alerts', label: 'Alerts', icon: Bell },
+                { to: '/group/reports', label: 'Reports', icon: BarChart2 },
+                { to: '/group/orders', label: 'Factory orders', icon: ArrowLeftRight },
+                { to: '/group/staff', label: 'Staff & managers', icon: Users },
+              ]}
+              user={user}
+              onNavigate={() => setMobileOpen(false)}
+            />
+            <div>
+              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+                System
+              </p>
+              <NavList
+                items={[
+                  { to: '/announcements', label: 'Announcements', icon: Megaphone },
+                  { to: '/billing', label: 'Billing & invoices', icon: Receipt },
+                  { to: '/account', label: 'Security', icon: ShieldCheck },
+                ]}
+                user={user}
+                onNavigate={() => setMobileOpen(false)}
+              />
+            </div>
+          </div>
+        ) : isOutletScoped(user) ? (
           <NavList
             items={[
               { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -629,7 +668,11 @@ export function AppShell() {
               <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
                 System
               </p>
-              <NavList items={systemNav} user={user} onNavigate={() => setMobileOpen(false)} />
+              <NavList
+                items={systemNav.filter((item) => !(item.to === '/billing' && user?.organization?.parentId))}
+                user={user}
+                onNavigate={() => setMobileOpen(false)}
+              />
             </div>
           </div>
         )}
@@ -694,14 +737,18 @@ export function AppShell() {
               </button>
              {/* <BrandMark size={32} className="lg:hidden" /> */}
               <div>
-                <p className="text-sm font-semibold tracking-tight">Factory floor control</p>
+                <p className="text-sm font-semibold tracking-tight">
+                  {user?.organization?.factoryType === 'GROUP' ? 'Group control' : 'Factory floor control'}
+                </p>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Batch-first operations · NGN · Africa/Lagos
+                  {user?.organization?.factoryType === 'GROUP'
+                    ? `${user.organization.name} · All sub-factories`
+                    : 'Batch-first operations · NGN · Africa/Lagos'}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {(user?.accessibleFactories?.length || 0) > 1 && (
+              {user?.organization?.factoryType !== 'GROUP' && (user?.accessibleFactories?.length || 0) > 1 && (
                 <select
                   aria-label="Switch factory"
                   className="h-8 max-w-[180px] rounded-full border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 shadow-xs focus:border-slate-400 focus:outline-none"

@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, CheckCircle2, Clock, Eye } from 'lucide-react'
+import { ArrowLeftRight, CheckCircle2, Clock, Eye, Recycle } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
@@ -12,6 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useAuthStore } from '@/stores/auth-store'
 
 type OrgRef = { id: number; name: string; slug: string; factoryType: string }
@@ -68,6 +77,26 @@ const ORDER_TYPE_LABEL: Record<string, string> = {
   PELLET_SALE: 'Pellets sale',
   DAMAGED_RETURN: 'Damaged return',
   RAW_SALE: 'Raw / washed sale',
+  TOLLING_RETURN: 'Recycling return',
+}
+
+type RecycleStoreColor = {
+  color: string
+  qtyAvailable?: number | string | null
+  qtyDried?: number | string | null
+  qtyWashed?: number | string | null
+  qtyCrushed?: number | string | null
+}
+
+type RecycleStoreBatch = {
+  id: number
+  batchNumber: string
+  batchType: string
+  qtyRemaining?: number | string
+  availableKg?: number | string | null
+  sortColor?: string | null
+  colorItems?: RecycleStoreColor[]
+  material?: { name?: string | null } | null
 }
 
 function paymentBadge(status: string) {
@@ -94,8 +123,114 @@ export function InterCompanyPage() {
   const user = useAuthStore((s) => s.user)
   const activeOrgId = user?.organization?.id
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [viewing, setViewing] = useState<InterCompanyOrder | null>(null)
   const [acceptingId, setAcceptingId] = useState<number | null>(null)
+  const [sendOpen, setSendOpen] = useState(false)
+  const [sendProcessorId, setSendProcessorId] = useState('')
+  const [sendMaterialLabel, setSendMaterialLabel] = useState('Washed / sieved scrap')
+  const [sendNotes, setSendNotes] = useState('')
+  const [sendQtyMap, setSendQtyMap] = useState<Record<string, string>>({})
+  const [sendError, setSendError] = useState('')
+
+  const sistersQuery = useQuery({
+    queryKey: ['ic-sisters'],
+    queryFn: async () => {
+      const { data } = await api.get('/inter-company/sisters')
+      return (data.data || []) as OrgRef[]
+    },
+    enabled: Boolean(activeOrgId),
+  })
+
+  const storeQuery = useQuery({
+    queryKey: ['recycle-store'],
+    queryFn: async () => {
+      const { data } = await api.get('/recycle-store')
+      return (data.data || []) as RecycleStoreBatch[]
+    },
+    enabled: sendOpen,
+  })
+
+  const sisterOptions = (sistersQuery.data || []).filter((s) => s.id !== activeOrgId)
+  const storeLots = (storeQuery.data || []).flatMap((b) => {
+    const availBatch = Number(b.availableKg ?? b.qtyRemaining ?? 0)
+    if (Array.isArray(b.colorItems) && b.colorItems.length > 0) {
+      return b.colorItems
+        .map((c) => {
+          const avail =
+            c.qtyAvailable !== undefined && c.qtyAvailable !== null
+              ? Number(c.qtyAvailable) || 0
+              : Number(c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0)
+          return {
+            key: `${b.id}:${c.color}`,
+            batchId: b.id,
+            batchNumber: b.batchNumber,
+            color: String(c.color || 'MIXED').toUpperCase(),
+            material: b.material?.name || b.batchType,
+            availableKg: Math.max(0, avail),
+          }
+        })
+        .filter((l) => l.availableKg > 0.001)
+    }
+    if (availBatch <= 0.001) return []
+    return [
+      {
+        key: `${b.id}:${b.sortColor || 'MIXED'}`,
+        batchId: b.id,
+        batchNumber: b.batchNumber,
+        color: String(b.sortColor || 'MIXED').toUpperCase(),
+        material: b.material?.name || b.batchType,
+        availableKg: Math.max(0, availBatch),
+      },
+    ]
+  })
+
+  const sendTotalKg = storeLots.reduce((sum, lot) => {
+    const n = Number(sendQtyMap[lot.key] || 0)
+    return sum + (Number.isFinite(n) && n > 0 ? n : 0)
+  }, 0)
+
+  const sendForRecycling = useMutation({
+    mutationFn: async () => {
+      const items = storeLots
+        .map((lot) => ({
+          batchId: lot.batchId,
+          color: lot.color,
+          qtyKg: Number(sendQtyMap[lot.key] || 0),
+        }))
+        .filter((i) => Number.isFinite(i.qtyKg) && i.qtyKg > 0)
+      if (!sendProcessorId) throw new Error('Choose a sister recycling factory.')
+      if (!items.length) throw new Error('Enter weight (kg) for at least one lot.')
+      const { data } = await api.post('/tolling/jobs/send', {
+        processorOrgId: Number(sendProcessorId),
+        materialLabel: sendMaterialLabel.trim() || 'Washed / sieved scrap',
+        notes: sendNotes.trim() || undefined,
+        items,
+      })
+      return data
+    },
+    onSuccess: async () => {
+      setSendOpen(false)
+      setSendQtyMap({})
+      setSendNotes('')
+      setSendError('')
+      setNotice('Material deducted from your store and sent to the recycling queue.')
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['recycle-store'] }),
+        qc.invalidateQueries({ queryKey: ['tolling-jobs'] }),
+        qc.invalidateQueries({ queryKey: ['ic-orders'] }),
+        qc.invalidateQueries({ queryKey: ['batches'] }),
+      ])
+    },
+    onError: (err: unknown) => {
+      setSendError(
+        (err as { response?: { data?: { err?: string } }; message?: string })?.response?.data
+          ?.err ||
+          (err as Error)?.message ||
+          'Could not send material for recycling.',
+      )
+    },
+  })
 
   const orders = useQuery({
     queryKey: ['ic-orders'],
@@ -124,7 +259,7 @@ export function InterCompanyPage() {
         qc.invalidateQueries({ queryKey: ['recycle-store'] }),
         qc.invalidateQueries({ queryKey: ['batches'] }),
       ])
-      if (order.orderType === 'DAMAGED_RETURN') {
+      if (order.orderType === 'DAMAGED_RETURN' || order.orderType === 'TOLLING_RETURN') {
         navigate('/recycle-store')
       } else {
         navigate('/production/store')
@@ -148,8 +283,33 @@ export function InterCompanyPage() {
     <PageLayout
       title="Factory orders"
       description="Orders sent from Pellet / raw sales or Damaged. View items and accept incoming deliveries into your store."
+      actions={
+        sisterOptions.length > 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              setSendError('')
+              setSendQtyMap({})
+              if (!sendProcessorId && sisterOptions[0]) {
+                setSendProcessorId(String(sisterOptions[0].id))
+              }
+              setSendOpen(true)
+            }}
+          >
+            <Recycle className="size-3.5" />
+            Send for recycling
+          </Button>
+        ) : null
+      }
     >
       <div className="space-y-3">
+        {notice ? (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            {notice}
+          </p>
+        ) : null}
         {error ? (
           <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
             {error}
@@ -379,6 +539,157 @@ export function InterCompanyPage() {
               </>
             )
           })() : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Send for recycling modal */}
+      <Dialog open={sendOpen} onOpenChange={(open) => !open && setSendOpen(false)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Recycle className="size-4 text-emerald-600" />
+              Send material for recycling
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Stock is deducted from your Recycle store immediately and appears in the sister
+              factory&apos;s Recycling jobs queue to receive and process.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 text-xs">
+            {sendError ? (
+              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {sendError}
+              </p>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-[11px]">Sister recycling factory *</Label>
+                <Select value={sendProcessorId} onValueChange={setSendProcessorId}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Choose factory…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sisterOptions.map((s) => (
+                      <SelectItem key={s.id} value={String(s.id)} className="text-xs">
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px]">Material label</Label>
+                <Input
+                  value={sendMaterialLabel}
+                  onChange={(e) => setSendMaterialLabel(e.target.value)}
+                  className="h-9 text-xs"
+                  placeholder="Washed / sieved scrap"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-[11px] font-semibold">Pick lots from Recycle store</Label>
+                <span className="font-mono text-[11px] font-semibold text-emerald-700">
+                  Total: {sendTotalKg.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg
+                </span>
+              </div>
+
+              {storeQuery.isLoading ? (
+                <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-6 text-center text-zinc-500">
+                  Loading store lots…
+                </p>
+              ) : storeLots.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50 px-3 py-6 text-center text-zinc-500">
+                  No stock available in your Recycle store.
+                </p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto rounded-lg border border-zinc-200 divide-y divide-zinc-100">
+                  {storeLots.map((lot) => (
+                    <div
+                      key={lot.key}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-zinc-900">
+                          {lot.color}{' '}
+                          <span className="font-normal text-zinc-500">· {lot.material}</span>
+                        </p>
+                        <p className="font-mono text-[10px] text-zinc-500">
+                          {lot.batchNumber} · Avail:{' '}
+                          <strong className="text-zinc-800">
+                            {lot.availableKg.toLocaleString()} kg
+                          </strong>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          type="number"
+                          min="0"
+                          max={lot.availableKg}
+                          step="any"
+                          value={sendQtyMap[lot.key] || ''}
+                          onChange={(e) =>
+                            setSendQtyMap((prev) => ({ ...prev, [lot.key]: e.target.value }))
+                          }
+                          placeholder="0"
+                          className="h-8 w-24 text-right font-mono text-xs"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2 text-[10px]"
+                          onClick={() =>
+                            setSendQtyMap((prev) => ({
+                              ...prev,
+                              [lot.key]: String(lot.availableKg),
+                            }))
+                          }
+                        >
+                          Max
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-[11px]">Notes (optional)</Label>
+              <Input
+                value={sendNotes}
+                onChange={(e) => setSendNotes(e.target.value)}
+                className="h-9 text-xs"
+                placeholder="Driver, truck plate, or instructions…"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSendOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="gap-1.5"
+                disabled={sendForRecycling.isPending || !sendProcessorId || sendTotalKg <= 0}
+                onClick={() => sendForRecycling.mutate()}
+              >
+                <Recycle className="size-3.5" />
+                {sendForRecycling.isPending ? 'Sending…' : 'Deduct & send'}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </PageLayout>

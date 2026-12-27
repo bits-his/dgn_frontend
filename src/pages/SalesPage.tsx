@@ -397,10 +397,12 @@ export function SalesPage() {
     [],
   )
 
+  const shopsEnabled = user?.organization?.enableMarketShops !== false
+
   return (
     <PageLayout
       title="Sales & distribution"
-      description="Invoices and shop stock issues"
+      description={shopsEnabled ? 'Invoices and shop stock issues' : 'Invoices and sales'}
       actions={
         canSell ? (
           <Button asChild size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold">
@@ -469,6 +471,7 @@ export function SalesPage() {
               {commercialSales.length}
             </span>
           </button>
+          {user?.organization?.enableMarketShops !== false && (
           <button
             type="button"
             onClick={() => setMainTab('transfers')}
@@ -484,9 +487,10 @@ export function SalesPage() {
               {transfers.length}
             </span>
           </button>
+          )}
         </div>
 
-        {mainTab === 'sales' ? (
+        {mainTab === 'sales' || !shopsEnabled ? (
           <>
             <div className="flex flex-wrap items-center gap-1.5">
               {(

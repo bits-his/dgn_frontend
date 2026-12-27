@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import CustomTable1 from '@/components/CustomTable1'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { formatDateTime } from '@/lib/dates'
 import { MATERIAL_CATEGORIES } from '@/lib/materials'
@@ -78,6 +79,7 @@ export function MastersPage() {
   const [tab, setTab] = useState<TabKey>('materials')
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<MasterItem | null>(null)
+  const [deletingShift, setDeletingShift] = useState<MasterItem | null>(null)
 
   // Add form states
   const [code, setCode] = useState('')
@@ -150,6 +152,7 @@ export function MastersPage() {
     onSuccess: async () => {
       setMessage('Shift deleted')
       setError('')
+      setDeletingShift(null)
       await qc.invalidateQueries({ queryKey: ['masters', 'shifts'] })
       await qc.invalidateQueries({ queryKey: ['shifts'] })
     },
@@ -242,11 +245,7 @@ export function MastersPage() {
                 size="sm"
                 disabled={deleteShiftMutation.isPending}
                 className="h-7 px-2 text-xs font-medium gap-1 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                onClick={() => {
-                  if (window.confirm(`Delete shift "${row.original.name}"?`)) {
-                    deleteShiftMutation.mutate(row.original.id)
-                  }
-                }}
+                onClick={() => setDeletingShift(row.original)}
               >
                 <Trash2 className="size-3" />
                 <span>Delete</span>
@@ -347,6 +346,16 @@ export function MastersPage() {
       </div>
 
       {/* Add Master Item Modal Dialog */}
+      <ConfirmDialog
+        open={Boolean(deletingShift)}
+        onOpenChange={(open) => { if (!open) setDeletingShift(null) }}
+        title="Delete shift"
+        description={deletingShift ? `Remove "${deletingShift.name}" from active shifts? Past attendance records will be kept.` : undefined}
+        confirmLabel="Delete"
+        destructive
+        loading={deleteShiftMutation.isPending}
+        onConfirm={() => { if (deletingShift) deleteShiftMutation.mutate(deletingShift.id) }}
+      />
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

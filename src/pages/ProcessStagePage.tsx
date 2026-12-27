@@ -22,6 +22,7 @@ import {
   type StoreLabelData,
 } from '@/components/StoreBatchLabelModal'
 import { useOperators } from '@/lib/useOperators'
+import { cn } from '@/lib/utils'
 
 export const STAGE_META: Record<
   string,
@@ -306,6 +307,18 @@ export function ProcessStageForm({
   const authUser = useAuthStore((s) => s.user)
   const sievingEnabled = Boolean(authUser?.organization?.enableSieving)
   const skipRecycleTransfer = Boolean(authUser?.organization?.skipRecycleTransfer)
+  const enableTeams = Boolean(authUser?.organization?.enableTeams)
+  const [assignMode, setAssignMode] = useState<'operators' | 'team'>('operators')
+  const [selectedOperators, setSelectedOperators] = useState<string[]>([])
+  const teamsQuery = useQuery({
+    queryKey: ['operator-teams-picker'],
+    enabled: enableTeams,
+    queryFn: async () => {
+      const { data } = await api.get('/labour/employees', { params: { activeOnly: 'true' } })
+      return (Array.isArray(data?.teams) ? data.teams : []) as Array<{ id: number; name: string; color?: string | null }>
+    },
+  })
+  const teamOptions = (teamsQuery.data || []).map((t) => ({ value: t.name, label: t.name }))
   const secondGradeEnabled = authUser?.organization?.enableSecondGrade !== false
   const bulkEnabled = false
   const [washMethod, setWashMethod] = useState<'WASHING' | 'SIEVING'>('WASHING')
@@ -1098,7 +1111,7 @@ export function ProcessStageForm({
         downtimeReason: meta.showDowntime ? values.downtimeReason || null : null,
         operatorName: meta.showOperator ? values.operatorName || null : null,
         machineName: meta.showMachine ? values.machineName || null : null,
-        teamName: meta.showTeam ? values.teamName : undefined,
+        teamName: meta.showTeam || enableTeams ? values.teamName || undefined : undefined,
         confirmUnusualYield,
         payFromProcessingWallet: walletEnabled && payFromProcessingWallet,
         photoUrls: isCrushing || isWashing ? photos : undefined,
@@ -2410,19 +2423,108 @@ export function ProcessStageForm({
                   </Field>
                 )}
                 {meta.showOperator !== false && (
-                  <Field label={meta.operatorLabel || 'Operator'}>
-                    <SearchableSelect
-                      value={watch('operatorName') || ''}
-                      onChange={(val) =>
-                        setValue('operatorName', val, { shouldValidate: true, shouldDirty: true })
-                      }
-                      options={staffOptions}
-                      placeholder={`Select ${meta.operatorLabel?.toLowerCase() || 'operator'}…`}
-                      searchPlaceholder="Search operators by name or code…"
-                      onOpenChange={(open) => {
-                        if (open) void staff.refetch()
-                      }}
-                    />
+                  <Field label={enableTeams ? `${meta.operatorLabel || 'Operator'} / Team` : meta.operatorLabel || 'Operator'}>
+                    {enableTeams ? (
+                      <div className="space-y-1.5">
+                        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssignMode('operators')
+                              setValue('teamName', '', { shouldDirty: true })
+                              setValue('operatorName', selectedOperators.join(', '), { shouldDirty: true })
+                            }}
+                            className={cn(
+                              'rounded px-2 py-0.5 font-semibold transition',
+                              assignMode === 'operators' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+                            )}
+                          >
+                            Operator(s)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssignMode('team')
+                              setSelectedOperators([])
+                              setValue('operatorName', '', { shouldDirty: true })
+                            }}
+                            className={cn(
+                              'rounded px-2 py-0.5 font-semibold transition',
+                              assignMode === 'team' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800',
+                            )}
+                          >
+                            Team
+                          </button>
+                        </div>
+
+                        {assignMode === 'team' ? (
+                          <SearchableSelect
+                            value={watch('teamName') || ''}
+                            onChange={(val) => {
+                              setValue('teamName', val, { shouldValidate: true, shouldDirty: true })
+                              setValue('operatorName', val, { shouldValidate: true, shouldDirty: true })
+                            }}
+                            options={teamOptions}
+                            placeholder="Select team…"
+                            searchPlaceholder="Search teams…"
+                          />
+                        ) : (
+                          <div className="space-y-1.5">
+                            <SearchableSelect
+                              value=""
+                              onChange={(val) => {
+                                if (!val) return
+                                setSelectedOperators((prev) => {
+                                  const next = prev.includes(val) ? prev : [...prev, val]
+                                  setValue('operatorName', next.join(', '), { shouldValidate: true, shouldDirty: true })
+                                  return next
+                                })
+                              }}
+                              options={staffOptions.filter((o: { value: string }) => !selectedOperators.includes(o.value))}
+                              placeholder={selectedOperators.length ? 'Add another operator…' : `Select ${meta.operatorLabel?.toLowerCase() || 'operator'}…`}
+                              searchPlaceholder="Search operators by name or code…"
+                              onOpenChange={(open) => {
+                                if (open) void staff.refetch()
+                              }}
+                            />
+                            {selectedOperators.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {selectedOperators.map((op) => (
+                                  <button
+                                    key={op}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedOperators((prev) => {
+                                        const next = prev.filter((item) => item !== op)
+                                        setValue('operatorName', next.join(', '), { shouldValidate: true, shouldDirty: true })
+                                        return next
+                                      })
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-800 hover:bg-red-50 hover:text-red-700 hover:border-red-200"
+                                    title="Remove operator"
+                                  >
+                                    {op} ×
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <SearchableSelect
+                        value={watch('operatorName') || ''}
+                        onChange={(val) =>
+                          setValue('operatorName', val, { shouldValidate: true, shouldDirty: true })
+                        }
+                        options={staffOptions}
+                        placeholder={`Select ${meta.operatorLabel?.toLowerCase() || 'operator'}…`}
+                        searchPlaceholder="Search operators by name or code…"
+                        onOpenChange={(open) => {
+                          if (open) void staff.refetch()
+                        }}
+                      />
+                    )}
                   </Field>
                 )}
                 {meta.showTeam && (

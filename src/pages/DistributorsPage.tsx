@@ -596,7 +596,9 @@ export function DistributorsPage() {
                 <SelectContent>
                   <SelectItem value="all">All distributors ({distributors.data?.length ?? 0})</SelectItem>
                   <SelectItem value="internal">Internal network</SelectItem>
-                  <SelectItem value="shop">Market shops</SelectItem>
+                  {user?.organization?.enableMarketShops !== false && (
+                    <SelectItem value="shop">Market shops</SelectItem>
+                  )}
                   <SelectItem value="external">External dealers</SelectItem>
                   <SelectItem value="owing">Owing factory</SelectItem>
                   <SelectItem value="limit">At credit limit</SelectItem>
@@ -765,7 +767,9 @@ export function DistributorsPage() {
                   <SelectContent>
                     <SelectItem value="EXTERNAL">External dealer</SelectItem>
                     <SelectItem value="INTERNAL">Internal distributor</SelectItem>
-                    <SelectItem value="SHOP">Market shop</SelectItem>
+                    {user?.organization?.enableMarketShops !== false && (
+                      <SelectItem value="SHOP">Market shop</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
