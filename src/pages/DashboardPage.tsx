@@ -440,6 +440,7 @@ export function DashboardPage({
   const canSales = Boolean(factoryId) || hasPermission(user, 'sales.view')
   const canExpense = Boolean(factoryId) || hasPermission(user, 'expense.view')
   const canCosts = Boolean(factoryId) || hasPermission(user, 'costs.view')
+  const showMarketShops = enableMarketShops ?? (user?.organization?.enableMarketShops !== false)
 
   const [rangeState, setRangeState] = useState<DateRangeState>({ rangePreset: 'this_month' })
   const apiParams = dateRangeApiParams(rangeState)
@@ -502,6 +503,9 @@ export function DashboardPage({
       OUTLET_SELLER: 'Shop / distributor seller',
       FINANCE_OFFICER: 'Finance Officer',
       MAINTENANCE_OFFICER: 'Maintenance Officer',
+      ENGINEER: 'Engineer',
+      SECURITY: 'Security',
+      CLEANER: 'Cleaner',
       FACTORY_MANAGER: 'Factory Manager',
       MANAGEMENT: 'Management',
       ADMIN: 'System Administrator',
@@ -795,11 +799,17 @@ export function DashboardPage({
                         kg: d.materialFlow.wasteKg || 0,
                         tone: 'waste',
                       },
-                      {
-                        label: '2nd grade',
-                        kg: d.materialFlow.secondGradeKg || d.inventory.secondGradeKg || 0,
-                        tone: 'second',
-                      },
+                      ...(
+                        (d.materialFlow.secondGradeKg || d.inventory.secondGradeKg || 0) > 0
+                          ? [
+                              {
+                                label: '2nd grade',
+                                kg: d.materialFlow.secondGradeKg || d.inventory.secondGradeKg || 0,
+                                tone: 'second' as const,
+                              },
+                            ]
+                          : []
+                      ),
                     ]
                     const toneClass = (tone: Tone) =>
                       tone === 'avail'
@@ -1072,7 +1082,7 @@ export function DashboardPage({
                     ₦
                     {fmt(
                       (d.sales.factoryRevenue ?? d.sales.revenue ?? 0) +
-                        (d.sales.shopRevenue ?? 0),
+                        (showMarketShops ? (d.sales.shopRevenue ?? 0) : 0),
                       0,
                     )}
                   </p>
@@ -1083,12 +1093,14 @@ export function DashboardPage({
                         ₦{fmt(d.sales.factoryRevenue ?? d.sales.revenue, 0)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span>Shop sales</span>
-                      <span className="text-[13px] font-semibold tabular-nums text-foreground">
-                        ₦{fmt(d.sales.shopRevenue ?? 0, 0)}
-                      </span>
-                    </div>
+                    {showMarketShops ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Shop sales</span>
+                        <span className="text-[13px] font-semibold tabular-nums text-foreground">
+                          ₦{fmt(d.sales.shopRevenue ?? 0, 0)}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex items-center justify-between gap-2">
                       <span>Receivables</span>
                       <span className="text-[13px] font-semibold tabular-nums text-amber-600">
@@ -1426,132 +1438,295 @@ export function DashboardPage({
               )}
             </div>
 
-            {/* Financial truth & margins */}
-            <div className="space-y-4 pt-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-4 dark:border-zinc-800">
-                <div>
-                  <h2 className="text-base font-semibold tracking-tight text-foreground">Financial Truth &amp; Cash Flow</h2>
-                  <p className="text-xs text-muted-foreground">True net margins, liquidity movements, and customer credit exposure</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {canCosts && (
-                    <Button variant="outline" size="sm" className="h-7 text-xs font-medium shrink-0" asChild>
-                      <Link to="/costs">Cost Intelligence →</Link>
-                    </Button>
-                  )}
-                  {canSales && (
-                    <Button variant="outline" size="sm" className="h-7 text-xs font-medium shrink-0" asChild>
-                      <Link to="/distributors">Distributors &amp; Receivables →</Link>
-                    </Button>
-                  )}
-                </div>
-              </div>
+            {/* Money & cash flow */}
+            {(() => {
+              const totalSalesRev =
+                (d.sales.factoryRevenue ?? d.sales.revenue ?? 0) +
+                (showMarketShops ? (d.sales.shopRevenue ?? 0) : 0)
+              const totalSalesCount =
+                (d.sales.factorySaleCount ?? d.sales.saleCount ?? 0) +
+                (showMarketShops ? (d.sales.shopSaleCount ?? 0) : 0)
+              const payablesVal = d.money.payables ?? d.customerBalances?.totalPayable ?? 0
+              const rawStockVal =
+                d.materialFlow.availableMaterialValue ??
+                d.inventory.availableMaterialValue ??
+                0
+              const netCustomerPos = (d.money.receivables || 0) - payablesVal
+              const netCashPos = d.money.netCash >= 0
+              const overheadDone = Boolean(d.costTruth?.overheadAllocated)
 
-              <div className="grid gap-4 lg:grid-cols-2">
-                {/* Margin Restatement Card */}
-                <Card className="p-4 sm:p-5">
-                  <div className="mb-2 flex items-center justify-between">
-                    <h3 className="text-sm font-semibold tracking-tight text-foreground">Margin Restatement</h3>
-                    {canCosts && (
-                      <Button variant="ghost" size="sm" className="h-6 text-xs font-semibold text-primary" asChild>
-                        <Link to="/costs">Details →</Link>
-                      </Button>
-                    )}
-                  </div>
-                  {restated ? (
-                    <div className="space-y-2.5">
-                      <div className="rounded-xl bg-teal-50 border border-teal-200 p-3 dark:bg-teal-950 dark:border-teal-800">
-                        <p className="text-xs font-semibold uppercase text-teal-800 dark:text-teal-300">True Net Margin</p>
-                        <p className="mt-0.5 text-2xl font-bold text-teal-900 tabular-nums dark:text-teal-100">
-                          {money(restated.restatedMargin)}
-                        </p>
-                        <p className="text-xs text-teal-700 font-medium mt-0.5">
-                          {restated.restatedMarginPercent}% after full overhead allocation
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-between text-xs py-1 border-b border-zinc-100 dark:border-zinc-800">
-                        <span className="text-muted-foreground">Recorded Gross Margin</span>
-                        <span className="font-semibold tabular-nums text-foreground">{restated.recordedMarginPercent}%</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs py-1">
-                        <span className="text-muted-foreground">Overhead Absorption</span>
-                        <span className="font-semibold text-foreground">
-                          {d.costTruth.overheadAllocated ? 'Allocated' : 'Pending'}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">Restatement not available for period.</p>
-                  )}
-                </Card>
-
-                {/* Cash Flow Card */}
-                <Card className="p-4 sm:p-5">
-                  <h3 className="mb-3 text-sm font-semibold tracking-tight text-foreground">Cash Flow &amp; Liabilities</h3>
-                  <div className="space-y-2.5">
-                    <BigStat label="Cash Inflow" value={money(d.money.cashIn)} />
-                    <BigStat label="Cash Outflow" value={money(d.money.cashOut)} />
-                    <BigStat label="Net Cash Movement" value={money(d.money.netCash)} danger={d.money.netCash < 0} />
-                    <BigStat label="Wages Outstanding" value={money(d.spend.wagesOutstanding)} danger={d.spend.wagesOutstanding > 0} />
-                  </div>
-                </Card>
-              </div>
-
-              {/* Minimal Receivables Aging Table */}
-              {canSales && (d.receivables.rows || []).length > 0 && (
-                <Card className="p-0 overflow-hidden">
-                  <div className="border-b border-zinc-200/80 px-4 py-2.5 sm:px-5 flex items-center justify-between dark:border-zinc-800">
+              return (
+                <div className="space-y-3 pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-4 dark:border-zinc-800">
                     <div>
-                      <h3 className="text-sm font-semibold text-foreground">Outstanding Customer Receivables</h3>
-                      <p className="text-xs text-muted-foreground">Unpaid sales balances with overdue age</p>
+                      <h2 className="text-base font-semibold tracking-tight text-foreground">
+                        Money &amp; Cash Flow
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Sales, cash movement, expenses, and customer balances for {d.range.label}
+                      </p>
                     </div>
-                    <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary" asChild>
-                      <Link to="/distributors">View All Receivables →</Link>
-                    </Button>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[540px] text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-zinc-100 bg-zinc-50/70 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
-                          <th className="px-4 py-2 font-semibold">Sale #</th>
-                          <th className="px-4 py-2 font-semibold">Customer / Distributor</th>
-                          <th className="px-4 py-2 font-semibold text-right">Balance Due</th>
-                          <th className="px-4 py-2 font-semibold text-right">Age (Days)</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {d.receivables.rows.slice(0, 4).map((r) => (
-                          <tr key={r.saleNumber} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50">
-                            <td className="px-4 py-2.5 font-semibold text-xs text-[var(--accent-strong)]">
-                              <Link to={`/sales/${r.saleNumber}`} className="hover:underline">
-                                {r.saleNumber}
-                              </Link>
-                            </td>
-                            <td className="px-4 py-2.5 text-foreground">{r.customerName || '—'}</td>
-                            <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-foreground">
-                              {money(r.balanceDue)}
-                            </td>
-                            <td className="px-4 py-2.5 text-right tabular-nums">
-                              <span className={cn('rounded-md px-2 py-0.5 text-xs font-semibold', r.ageDays > 30 ? 'bg-red-100 text-red-700' : 'bg-zinc-100 text-zinc-700')}>
-                                {r.ageDays}d
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {d.receivables.rows.length > 4 && (
-                    <div className="border-t border-zinc-100 px-4 py-2 flex items-center justify-between text-xs text-muted-foreground dark:border-zinc-800">
-                      <span>Showing 4 of {d.receivables.rows.length} overdue customer balances</span>
-                      <Button variant="ghost" size="sm" className="h-6 text-xs font-semibold text-primary" asChild>
-                        <Link to="/distributors">View all {d.receivables.rows.length} balances →</Link>
-                      </Button>
+                    <div className="flex items-center gap-2">
+                      {canCosts && (
+                        <Button variant="outline" size="sm" className="h-7 text-xs font-medium shrink-0" asChild>
+                          <Link to="/costs">Cost Intelligence →</Link>
+                        </Button>
+                      )}
+                      {canSales && (
+                        <Button variant="outline" size="sm" className="h-7 text-xs font-medium shrink-0" asChild>
+                          <Link to="/distributors">Customers &amp; Balances →</Link>
+                        </Button>
+                      )}
                     </div>
+                  </div>
+
+                  {/* Top 4 plain-English cash tiles */}
+                  <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                    <Card className="p-3 sm:p-3.5">
+                      <p className="text-[11px] font-medium text-muted-foreground">Total sales</p>
+                      <p className="mt-1 text-base sm:text-lg font-bold tabular-nums text-foreground">
+                        {money(totalSalesRev)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                        {totalSalesCount} {totalSalesCount === 1 ? 'order' : 'orders'}
+                      </p>
+                    </Card>
+                    <Card className="p-3 sm:p-3.5">
+                      <p className="text-[11px] font-medium text-muted-foreground">Cash collected</p>
+                      <p className="mt-1 text-base sm:text-lg font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {money(d.money.cashIn)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Money received in period
+                      </p>
+                    </Card>
+                    <Card className="p-3 sm:p-3.5">
+                      <p className="text-[11px] font-medium text-muted-foreground">Money out</p>
+                      <p className="mt-1 text-base sm:text-lg font-bold tabular-nums text-foreground">
+                        {money(d.money.cashOut)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                        Expenses: {money(d.spend.approvedExpenses)}
+                      </p>
+                    </Card>
+                    <Card
+                      className={cn(
+                        'p-3 sm:p-3.5 border',
+                        netCashPos
+                          ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/30'
+                          : 'border-rose-200 bg-rose-50/60 dark:border-rose-900 dark:bg-rose-950/30',
+                      )}
+                    >
+                      <p className="text-[11px] font-medium text-muted-foreground">Net cash</p>
+                      <p
+                        className={cn(
+                          'mt-1 text-base sm:text-lg font-bold tabular-nums',
+                          netCashPos
+                            ? 'text-emerald-800 dark:text-emerald-300'
+                            : 'text-rose-700 dark:text-rose-300',
+                        )}
+                      >
+                        {money(d.money.netCash)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Collected minus paid out
+                      </p>
+                    </Card>
+                  </div>
+
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    {/* Profit & Costs Card */}
+                    <Card className="p-4">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                            Profit &amp; Margin
+                          </h3>
+                          <p className="text-[11px] text-muted-foreground">
+                            {overheadDone
+                              ? 'Includes allocated overhead'
+                              : 'Gross estimate — overhead not allocated yet'}
+                          </p>
+                        </div>
+                        {canCosts && (
+                          <Button variant="ghost" size="sm" className="h-6 text-xs font-semibold text-primary" asChild>
+                            <Link to="/costs">Breakdown →</Link>
+                          </Button>
+                        )}
+                      </div>
+                      {restated ? (
+                        <div className="space-y-2 text-xs">
+                          <div className="flex items-baseline justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50/80 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/60">
+                            <div>
+                              <p className="text-[11px] font-medium text-muted-foreground">
+                                {overheadDone ? 'Net margin' : 'Estimated profit'}
+                              </p>
+                              <p className="mt-0.5 text-xl font-bold tabular-nums text-foreground">
+                                {money(restated.restatedMargin)}
+                              </p>
+                            </div>
+                            <span
+                              className={cn(
+                                'rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
+                                restated.restatedMarginPercent >= 0
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+                              )}
+                            >
+                              {restated.restatedMarginPercent}%
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between py-1 border-b border-zinc-100 dark:border-zinc-800">
+                            <span className="text-muted-foreground">Recorded sales margin</span>
+                            <span className="font-semibold tabular-nums text-foreground">
+                              {restated.recordedMarginPercent}%
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between py-1 border-b border-zinc-100 dark:border-zinc-800">
+                            <span className="text-muted-foreground">Approved expenses</span>
+                            <span className="font-semibold tabular-nums text-foreground">
+                              {money(d.spend.approvedExpenses)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between py-1">
+                            <span className="text-muted-foreground">Raw stock on hand</span>
+                            <span className="font-semibold tabular-nums text-foreground">
+                              {money(rawStockVal)}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Profit summary is not available for this period.
+                        </p>
+                      )}
+                    </Card>
+
+                    {/* Who Owes & What We Owe Card */}
+                    <Card className="p-4">
+                      <div className="mb-3">
+                        <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                          Balances &amp; Liabilities
+                        </h3>
+                        <p className="text-[11px] text-muted-foreground">
+                          Open amounts owed to or by the factory right now
+                        </p>
+                      </div>
+                      <div className="space-y-2 text-xs">
+                        <div className="flex items-center justify-between py-1.5 border-b border-zinc-100 dark:border-zinc-800">
+                          <span className="text-muted-foreground">Customers owe us</span>
+                          <span className="text-sm font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                            {money(d.money.receivables)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5 border-b border-zinc-100 dark:border-zinc-800">
+                          <span className="text-muted-foreground">Customer advances held</span>
+                          <span className="text-sm font-bold tabular-nums text-sky-700 dark:text-sky-400">
+                            {money(payablesVal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5 border-b border-zinc-100 dark:border-zinc-800">
+                          <span className="text-muted-foreground">Unpaid staff wages</span>
+                          <span
+                            className={cn(
+                              'text-sm font-bold tabular-nums',
+                              d.spend.wagesOutstanding > 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-foreground',
+                            )}
+                          >
+                            {money(d.spend.wagesOutstanding)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-900/60">
+                          <span className="font-medium text-foreground">Net customer position</span>
+                          <span
+                            className={cn(
+                              'text-sm font-bold tabular-nums',
+                              netCustomerPos >= 0
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400',
+                            )}
+                          >
+                            {money(netCustomerPos)}
+                          </span>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
+
+                  {/* Minimal Receivables Aging Table */}
+                  {canSales && (d.receivables.rows || []).length > 0 && (
+                    <Card className="p-0 overflow-hidden">
+                      <div className="border-b border-zinc-200/80 px-4 py-2.5 sm:px-5 flex items-center justify-between dark:border-zinc-800">
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">
+                            Outstanding Customer Balances
+                          </h3>
+                          <p className="text-xs text-muted-foreground">
+                            Unpaid sales invoices ordered by age
+                          </p>
+                        </div>
+                        <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary" asChild>
+                          <Link to="/distributors">View All →</Link>
+                        </Button>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[540px] text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-zinc-100 bg-zinc-50/70 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
+                              <th className="px-4 py-2 font-semibold">Sale #</th>
+                              <th className="px-4 py-2 font-semibold">Customer / Distributor</th>
+                              <th className="px-4 py-2 font-semibold text-right">Balance Due</th>
+                              <th className="px-4 py-2 font-semibold text-right">Age (Days)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                            {d.receivables.rows.slice(0, 4).map((r) => (
+                              <tr key={r.saleNumber} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50">
+                                <td className="px-4 py-2.5 font-semibold text-xs text-[var(--accent-strong)]">
+                                  <Link to={`/sales/${r.saleNumber}`} className="hover:underline">
+                                    {r.saleNumber}
+                                  </Link>
+                                </td>
+                                <td className="px-4 py-2.5 text-foreground">{r.customerName || '—'}</td>
+                                <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-foreground">
+                                  {money(r.balanceDue)}
+                                </td>
+                                <td className="px-4 py-2.5 text-right tabular-nums">
+                                  <span
+                                    className={cn(
+                                      'rounded-md px-2 py-0.5 text-xs font-semibold',
+                                      r.ageDays > 30
+                                        ? 'bg-red-100 text-red-700'
+                                        : 'bg-zinc-100 text-zinc-700',
+                                    )}
+                                  >
+                                    {r.ageDays}d
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      {d.receivables.rows.length > 4 && (
+                        <div className="border-t border-zinc-100 px-4 py-2 flex items-center justify-between text-xs text-muted-foreground dark:border-zinc-800">
+                          <span>
+                            Showing 4 of {d.receivables.rows.length} overdue customer balances
+                          </span>
+                          <Button variant="ghost" size="sm" className="h-6 text-xs font-semibold text-primary" asChild>
+                            <Link to="/distributors">
+                              View all {d.receivables.rows.length} balances →
+                            </Link>
+                          </Button>
+                        </div>
+                      )}
+                    </Card>
                   )}
-                </Card>
-              )}
-            </div>
+                </div>
+              )
+            })()}
 
           </>
         )}
@@ -1732,12 +1907,18 @@ export function DashboardPage({
                         value: d.materialFlow.wasteKg || 0,
                         tone: 'waste' as const,
                       },
-                      {
-                        label: 'Second grade',
-                        value:
-                          d.materialFlow.secondGradeKg || d.inventory.secondGradeKg || 0,
-                        tone: 'second' as const,
-                      },
+                      ...(
+                        (d.materialFlow.secondGradeKg || d.inventory.secondGradeKg || 0) > 0
+                          ? [
+                              {
+                                label: 'Second grade',
+                                value:
+                                  d.materialFlow.secondGradeKg || d.inventory.secondGradeKg || 0,
+                                tone: 'second' as const,
+                              },
+                            ]
+                          : []
+                      ),
                       {
                         label: 'Damaged re-crushed',
                         value:
@@ -2297,7 +2478,12 @@ export function DashboardPage({
                             ₦{fmt(totalRev, 0)}
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 divide-x divide-zinc-100 dark:divide-zinc-800">
+                        <div
+                          className={cn(
+                            'grid divide-x divide-zinc-100 dark:divide-zinc-800',
+                            showMarketShops ? 'grid-cols-2' : 'grid-cols-1',
+                          )}
+                        >
                           <div className="px-2.5 py-2">
                             <p className="text-[10px] font-medium text-zinc-500">Factory sales</p>
                             <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-white">
@@ -2305,13 +2491,15 @@ export function DashboardPage({
                             </p>
                             <p className="text-[10px] text-zinc-400">{factoryN} orders</p>
                           </div>
-                          <div className="px-2.5 py-2">
-                            <p className="text-[10px] font-medium text-zinc-500">Shop sales</p>
-                            <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-white">
-                              ₦{fmt(shopRev, 0)}
-                            </p>
-                            <p className="text-[10px] text-zinc-400">{shopN} orders</p>
-                          </div>
+                          {showMarketShops ? (
+                            <div className="px-2.5 py-2">
+                              <p className="text-[10px] font-medium text-zinc-500">Shop sales</p>
+                              <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-white">
+                                ₦{fmt(shopRev, 0)}
+                              </p>
+                              <p className="text-[10px] text-zinc-400">{shopN} orders</p>
+                            </div>
+                          ) : null}
                         </div>
                       </section>
 
@@ -2780,24 +2968,5 @@ export function DashboardPage({
         )}
       </div>
     </PageLayout>
-  )
-}
-
-
-
-function BigStat({
-  label,
-  value,
-  danger,
-}: {
-  label: string
-  value: string
-  danger?: boolean
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-xs">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={cn('font-semibold tabular-nums', danger ? 'text-red-600' : 'text-foreground')}>{value}</span>
-    </div>
   )
 }
