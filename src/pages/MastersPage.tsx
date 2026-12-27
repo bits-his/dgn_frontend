@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Plus, Pencil } from 'lucide-react'
+import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
@@ -25,7 +25,6 @@ import {
 } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import CustomTable1 from '@/components/CustomTable1'
-import { PvApprovalSetupCard } from '@/components/masters/PvApprovalSetupCard'
 import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
 import { formatDateTime } from '@/lib/dates'
 import { MATERIAL_CATEGORIES } from '@/lib/materials'
@@ -45,7 +44,7 @@ type MasterItem = {
   isActive?: boolean
 }
 
-type TabKey = 'materials' | 'shifts' | 'approvals'
+type TabKey = 'materials' | 'shifts' | 'targets'
 
 const TABS: Array<{ key: 'materials' | 'shifts'; label: string; singular: string; path: string; extraLabel: string }> = [
   { key: 'materials', label: 'Materials', singular: 'Material', path: '/masters/materials', extraLabel: 'Category' },
@@ -95,13 +94,13 @@ export function MastersPage() {
 
   const rows = useQuery({
     queryKey: ['masters', tab],
-    enabled: tab !== 'approvals',
+    enabled: tab !== 'targets',
     queryFn: async () => (await api.get(active.path)).data.data as MasterItem[],
   })
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      if (tab === 'approvals') return
+      if (tab === 'targets') return
       const payloads: Record<'materials' | 'shifts', Record<string, unknown>> = {
         materials: {
           code,
@@ -141,6 +140,22 @@ export function MastersPage() {
           axiosErr.message ||
           `Failed to save ${active.singular.toLowerCase()}`
       )
+    },
+  })
+
+  const deleteShiftMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/masters/shifts/${id}`)
+    },
+    onSuccess: async () => {
+      setMessage('Shift deleted')
+      setError('')
+      await qc.invalidateQueries({ queryKey: ['masters', 'shifts'] })
+      await qc.invalidateQueries({ queryKey: ['shifts'] })
+    },
+    onError: (err: unknown) => {
+      const axiosErr = err as { response?: { data?: { err?: string; msg?: string } }; message?: string }
+      setError(axiosErr.response?.data?.err || axiosErr.response?.data?.msg || axiosErr.message || 'Failed to delete shift')
     },
   })
 
@@ -209,28 +224,47 @@ export function MastersPage() {
         id: 'actions',
         header: 'Action',
         cell: ({ row }) => (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-xs font-medium gap-1 text-zinc-700 hover:text-zinc-900"
-            onClick={() => setEditingItem(row.original)}
-          >
-            <Pencil className="size-3" />
-            <span>Edit</span>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs font-medium gap-1 text-zinc-700 hover:text-zinc-900"
+              onClick={() => setEditingItem(row.original)}
+            >
+              <Pencil className="size-3" />
+              <span>Edit</span>
+            </Button>
+            {tab === 'shifts' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={deleteShiftMutation.isPending}
+                className="h-7 px-2 text-xs font-medium gap-1 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                onClick={() => {
+                  if (window.confirm(`Delete shift "${row.original.name}"?`)) {
+                    deleteShiftMutation.mutate(row.original.id)
+                  }
+                }}
+              >
+                <Trash2 className="size-3" />
+                <span>Delete</span>
+              </Button>
+            )}
+          </div>
         ),
       },
     ],
-    [tab, active.path]
+    [tab, active.path, deleteShiftMutation]
   )
 
   return (
     <PageLayout
       title="Masters"
-      description="Configuration · Manage materials, shifts, and payment approvals"
+      description="Configuration · Manage materials and shifts"
       actions={
-        tab !== 'approvals' ? (
+        tab !== 'targets' ? (
           <Button
             size="sm"
             className="h-8 px-3 text-xs font-semibold gap-1.5 whitespace-nowrap inline-flex items-center"
@@ -274,7 +308,7 @@ export function MastersPage() {
           }}
           className="w-full space-y-4"
         >
-          <TabsList className={`w-full grid ${user?.organization?.enableWorkTargets ? 'grid-cols-4' : 'grid-cols-3'} h-auto p-1 bg-zinc-100/90 rounded-xl gap-1`}>
+          <TabsList className={`w-full grid ${user?.organization?.enableWorkTargets ? 'grid-cols-3' : 'grid-cols-2'} h-auto p-1 bg-zinc-100/90 rounded-xl gap-1`}>
             {TABS.map((t) => (
               <TabsTrigger
                 key={t.key}
@@ -284,12 +318,6 @@ export function MastersPage() {
                 {t.label}
               </TabsTrigger>
             ))}
-            <TabsTrigger
-              value="approvals"
-              className="text-xs font-semibold py-2 px-3 rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all text-center"
-            >
-              Payment Approvals
-            </TabsTrigger>
             {user?.organization?.enableWorkTargets ? (
               <TabsTrigger
                 value="targets"
@@ -310,9 +338,6 @@ export function MastersPage() {
               />
             </TabsContent>
           ))}
-          <TabsContent value="approvals" className="mt-0">
-            <PvApprovalSetupCard />
-          </TabsContent>
           {user?.organization?.enableWorkTargets ? (
             <TabsContent value="targets" className="mt-0">
               <WorkTargetsPage embedded />

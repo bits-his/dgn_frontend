@@ -512,29 +512,96 @@ export function SalesPage() {
               ))}
             </div>
 
-            {salesFilter === 'unpaid' ? (
+            <div className="md:hidden space-y-1.5">
+              {(salesFilter === 'unpaid' ? overview.isLoading : sales.isLoading) ? (
+                <p className="py-6 text-center text-xs text-zinc-500">Loading…</p>
+              ) : (salesFilter === 'unpaid' ? receivables : salesTableData).length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-500">No sales found.</p>
+              ) : (
+                (salesFilter === 'unpaid' ? (receivables as unknown as SaleRow[]) : salesTableData).map((s) => (
+                  <Link
+                    key={s.saleNumber}
+                    to={`/sales/${s.saleNumber}`}
+                    className="block rounded-lg border border-zinc-200 bg-white px-2.5 py-2 active:bg-zinc-50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[var(--accent-strong)]">
+                        {s.saleNumber}
+                      </span>
+                      <span className={cn('rounded border px-1.5 py-0.5 text-[10px] font-semibold', paymentTone(s.paymentStatus))}>
+                        {s.paymentStatus}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-zinc-800">{s.customerName || 'Walk-in'}</span>
+                      <span className="shrink-0 font-bold tabular-nums text-zinc-900">{money(s.totalAmount)}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-zinc-500">
+                      <span>{formatBusinessDate(s.businessDate)} · {saleTypeLabel(s.saleType)}</span>
+                      {Number(s.balanceDue || 0) > 0.001 ? (
+                        <span className="font-semibold text-amber-700 tabular-nums">Due {money(s.balanceDue)}</span>
+                      ) : null}
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block">
+              {salesFilter === 'unpaid' ? (
+                <CustomTable1
+                  data={receivables}
+                  columns={receivablesColumns}
+                  loading={overview.isLoading}
+                  card
+                />
+              ) : (
+                <CustomTable1
+                  data={salesTableData}
+                  columns={salesColumns}
+                  loading={sales.isLoading}
+                  card
+                />
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="md:hidden space-y-1.5">
+              {sales.isLoading ? (
+                <p className="py-6 text-center text-xs text-zinc-500">Loading…</p>
+              ) : transfers.length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-500">No shop transfers.</p>
+              ) : (
+                transfers.map((t) => (
+                  <Link
+                    key={t.saleNumber}
+                    to={`/sales/${t.saleNumber}`}
+                    className="block rounded-lg border border-zinc-200 bg-white px-2.5 py-2 active:bg-zinc-50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[var(--accent-strong)]">
+                        {t.saleNumber}
+                      </span>
+                      <span className="text-[10px] text-zinc-500 tabular-nums">{formatBusinessDate(t.businessDate)}</span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-zinc-800">{t.customerName || 'Shop'}</span>
+                      <span className="shrink-0 font-bold tabular-nums text-zinc-900">{money(t.totalAmount)}</span>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+            <div className="hidden md:block">
               <CustomTable1
-                data={receivables}
-                columns={receivablesColumns}
-                loading={overview.isLoading}
-                card
-              />
-            ) : (
-              <CustomTable1
-                data={salesTableData}
-                columns={salesColumns}
+                data={transfers}
+                columns={transferColumns}
                 loading={sales.isLoading}
                 card
               />
-            )}
+            </div>
           </>
-        ) : (
-          <CustomTable1
-            data={transfers}
-            columns={transferColumns}
-            loading={sales.isLoading}
-            card
-          />
         )}
       </div>
     </PageLayout>

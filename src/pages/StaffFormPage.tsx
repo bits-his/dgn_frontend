@@ -534,13 +534,29 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                   <ShieldCheck className="size-3.5 text-slate-700" />
                   Login &amp; page access
                 </div>
-                <label className="flex items-center gap-1.5 text-xs font-medium text-slate-900 cursor-pointer">
+                <label
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                    giveLogin
+                      ? 'border-zinc-900 bg-zinc-50 text-zinc-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
                   <input
                     type="checkbox"
                     checked={giveLogin}
                     onChange={(e) => handleToggleLogin(e.target.checked)}
-                    className="size-3.5 accent-slate-900"
+                    className="sr-only"
                   />
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-4 shrink-0 items-center justify-center rounded border transition ${
+                      giveLogin
+                        ? 'border-zinc-900 bg-zinc-900 text-white'
+                        : 'border-slate-300 bg-white text-transparent'
+                    }`}
+                  >
+                    <Check className="size-3 stroke-[3]" />
+                  </span>
                   {existing?.access ? 'Login enabled' : 'Give login account'}
                 </label>
               </div>
@@ -631,26 +647,48 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                       {fieldErrors.outletCustomerId ? <p className="text-[11px] font-medium text-red-600">{fieldErrors.outletCustomerId}</p> : null}
                     </div>
                   ) : (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
-                        <KeyRound className="size-3" />
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                        <KeyRound className="size-3.5" />
                         Allowed pages ({menuAccess.length})
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                         {sidebarGroups.map((group) => (
-                          <div key={group.label} className="rounded-md border border-slate-200 bg-slate-50 p-2 space-y-1">
-                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">{group.label}</p>
-                            {group.items.map((item) => (
-                              <label key={item.key} className="flex items-center gap-1.5 text-xs text-slate-900 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={menuAccess.includes(item.key)}
-                                  onChange={() => toggleMenu(item.key)}
-                                  className="size-3.5 accent-slate-900"
-                                />
-                                {item.label}
-                              </label>
-                            ))}
+                          <div key={group.label} className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{group.label}</p>
+                            <div className="grid gap-1.5">
+                              {group.items.map((item) => {
+                                const checked = menuAccess.includes(item.key)
+                                return (
+                                  <label
+                                    key={item.key}
+                                    className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2.5 text-xs transition sm:py-2 ${
+                                      checked
+                                        ? 'border-zinc-900 bg-white font-semibold text-zinc-900 shadow-xs'
+                                        : 'border-slate-200/80 bg-white/70 text-slate-600 hover:border-slate-300 hover:bg-white'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleMenu(item.key)}
+                                      className="sr-only"
+                                    />
+                                    <span
+                                      aria-hidden="true"
+                                      className={`flex size-4.5 shrink-0 items-center justify-center rounded border transition sm:size-4 ${
+                                        checked
+                                          ? 'border-zinc-900 bg-zinc-900 text-white'
+                                          : 'border-slate-300 bg-white text-transparent'
+                                      }`}
+                                    >
+                                      <Check className="size-3 stroke-[3]" />
+                                    </span>
+                                    <span className="truncate">{item.label}</span>
+                                  </label>
+                                )
+                              })}
+                            </div>
                           </div>
                         ))}
                       </div>

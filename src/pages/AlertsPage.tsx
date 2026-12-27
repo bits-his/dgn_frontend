@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, SlidersHorizontal, ExternalLink } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
-import { StatPill } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -288,21 +287,29 @@ export function AlertsPage() {
         </div>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-3">
         {s && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatPill label="Active alerts" value={String(s.total)} tone="accent" />
-            <StatPill
-              label="Critical"
-              value={String(s.bySeverity.CRITICAL || 0)}
-              tone={(s.bySeverity.CRITICAL || 0) > 0 ? 'danger' : 'default'}
-            />
-            <StatPill label="Warnings" value={String(s.bySeverity.WARNING || 0)} />
-            <StatPill
-              label="Need attention"
-              value={String(s.unacknowledged)}
-              tone={s.unacknowledged > 0 ? 'danger' : 'success'}
-            />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2">
+            <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Active alerts</p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-zinc-900">{s.total}</p>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Critical</p>
+              <p className={`mt-0.5 text-base font-bold tabular-nums ${(s.bySeverity.CRITICAL || 0) > 0 ? 'text-red-600' : 'text-zinc-900'}`}>
+                {s.bySeverity.CRITICAL || 0}
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Warnings</p>
+              <p className="mt-0.5 text-base font-bold tabular-nums text-amber-700">{s.bySeverity.WARNING || 0}</p>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Need attention</p>
+              <p className={`mt-0.5 text-base font-bold tabular-nums ${s.unacknowledged > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                {s.unacknowledged}
+              </p>
+            </div>
           </div>
         )}
 

@@ -147,14 +147,14 @@ function SectionAnchor({ id }: { id: string }) {
 
 function SectionHeader({ title, description, to }: { title: string; description?: string; to?: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/60 pt-4 pb-1 dark:border-zinc-800">
+    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-zinc-200/60 pt-3 pb-1 dark:border-zinc-800">
       <div>
-        <h2 className="text-base font-bold tracking-tight text-foreground">{title}</h2>
-        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        <h2 className="text-sm sm:text-base font-bold tracking-tight text-foreground">{title}</h2>
+        {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
       </div>
       {to && (
-        <Button variant="outline" size="sm" className="h-7 px-3 text-xs font-medium shrink-0" asChild>
-          <Link to={to}>Open full page <ChevronRight className="ml-1 size-3" /></Link>
+        <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-medium shrink-0" asChild>
+          <Link to={to}>Open <ChevronRight className="ml-0.5 size-3" /></Link>
         </Button>
       )}
     </div>
@@ -169,28 +169,28 @@ function KpiCard({
   icon?: React.ComponentType<{ className?: string }>
 }) {
   return (
-    <div className="rounded-xl border border-zinc-200/80 bg-white p-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-center justify-between gap-1 mb-1.5">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 leading-tight">{label}</p>
+    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 sm:p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex items-center justify-between gap-1 mb-1">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 leading-tight truncate">{label}</p>
         {Icon && (
-          <div className="flex size-6 items-center justify-center rounded-md bg-zinc-100 dark:bg-zinc-800 shrink-0">
-            <Icon className="size-3.5 text-zinc-500" />
+          <div className="flex size-5 items-center justify-center rounded bg-zinc-100 dark:bg-zinc-800 shrink-0">
+            <Icon className="size-3 text-zinc-500" />
           </div>
         )}
       </div>
-      <p className={cn('text-lg font-black tabular-nums leading-tight',
+      <p className={cn('text-sm sm:text-lg font-black tabular-nums leading-tight',
         tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-red-600' : 'text-foreground'
       )}>{value}</p>
-      {sub && <p className="mt-0.5 text-[10px] text-muted-foreground leading-snug">{sub}</p>}
+      {sub && <p className="mt-0.5 text-[10px] text-muted-foreground leading-snug truncate">{sub}</p>}
     </div>
   )
 }
 
-function ChartCard({ title, children, height = 240 }: { title: string; children: React.ReactNode; height?: number }) {
+function ChartCard({ title, children, height = 220 }: { title: string; children: React.ReactNode; height?: number }) {
   return (
-    <div className="rounded-xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <p className="mb-3 text-xs font-semibold text-zinc-600 dark:text-zinc-400">{title}</p>
-      <div style={{ height }}>{children}</div>
+    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <p className="mb-2 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">{title}</p>
+      <div className="w-full overflow-hidden" style={{ height }}>{children}</div>
     </div>
   )
 }

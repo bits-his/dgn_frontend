@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { queryClient } from '@/lib/queryClient'
 import { api } from '@/lib/api'
@@ -111,6 +111,7 @@ import { InterCompanyPage } from '@/pages/InterCompanyPage'
 import { TollingPage } from '@/pages/TollingPage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
+import { extractSlugFromPath, updatePwaManifest } from '@/lib/pwaManifest'
 
 function ProductionRunRedirect() {
   const { id } = useParams()
@@ -139,6 +140,27 @@ function SubscriptionDetailRedirect() {
   return <Navigate to={`/platform/billing/subscriptions/${id}`} replace />
 }
 
+function PwaManifestSync() {
+  const { pathname } = useLocation()
+  const user = useAuthStore((s) => s.user)
+  useEffect(() => {
+    const pathSlug = extractSlugFromPath(pathname)
+    const orgSlug = user?.organization?.slug || null
+    const orgName = user?.organization?.name || null
+    const isPlatform = pathname.startsWith('/platform')
+    if (isPlatform) {
+      updatePwaManifest({ slug: null, orgName: 'Factory Manager Platform' })
+    } else if (pathSlug && (!orgSlug || pathSlug !== orgSlug.toLowerCase())) {
+      updatePwaManifest({ slug: pathSlug, orgName: null })
+    } else if (orgSlug || orgName) {
+      updatePwaManifest({ slug: orgSlug, orgName })
+    } else {
+      updatePwaManifest({ slug: null, orgName: null })
+    }
+  }, [pathname, user?.organization?.slug, user?.organization?.name])
+  return null
+}
+
 function AuthHydrator({ children }: { children: ReactNode }) {
   const hydrate = useAuthStore((s) => s.hydrate)
   useEffect(() => {
@@ -161,6 +183,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AuthHydrator>
         <BrowserRouter>
+          <PwaManifestSync />
           <ErrorBoundary>
           <ActivityTracker />
           <Routes>

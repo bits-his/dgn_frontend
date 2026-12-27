@@ -41,7 +41,6 @@ import {
   Recycle,
   // Sun, // drying icon — stage retired
   GitBranch,
-  BarChart2,
 } from 'lucide-react'
 import { queryClient } from '@/lib/queryClient'
 import { useAuthStore } from '@/stores/auth-store'
@@ -465,11 +464,7 @@ export function AppShell() {
   )
 
   const intelligenceItems: NavItem[] = intelligenceNav
-const intelligenceItemsWithReport: NavItem[] = [
-  ...intelligenceItems,
-  { to: '/analytics', label: 'Factory analytics', icon: BarChart2, permission: 'dashboard.executive' },
-  { to: '/reports', label: 'Pipeline report', icon: BarChart2, permission: 'dashboard.executive' },
-]
+  const intelligenceItemsWithReport: NavItem[] = intelligenceItems
   const peopleNav: NavItem[] = [
     ...financeAll.filter((item) => ['staff', 'operators', 'attendance'].includes(item.menuKey || '')),
     { to: '/staff-loans', label: 'Loans & advances', icon: Wallet, permission: 'labour.view' },

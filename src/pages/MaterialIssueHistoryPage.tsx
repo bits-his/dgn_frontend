@@ -8,7 +8,6 @@ import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
 import { DateRangePreset } from '@/components/DateRangePreset'
-import { StatPill } from '@/components/ui'
 import {
   dateRangeApiParams,
   dateRangeLabel,
@@ -314,8 +313,8 @@ export function MaterialIssueHistoryPage() {
         </div>
       }
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap gap-1">
           {(
             [
               ['all', 'All'],
@@ -331,9 +330,9 @@ export function MaterialIssueHistoryPage() {
               type="button"
               onClick={() => setKind(value)}
               className={cn(
-                'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer',
+                'rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer',
                 kind === value
-                  ? 'bg-violet-600 text-white'
+                  ? 'bg-zinc-900 text-white'
                   : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200',
               )}
             >
@@ -342,103 +341,97 @@ export function MaterialIssueHistoryPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          <StatPill label="Events" value={String(rows.length)} tone="accent" />
-          <StatPill
-            label="Received"
-            value={`${receivedKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`}
-            tone="success"
-          />
-          <StatPill
-            label="Mix activity"
-            value={`${mixKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`}
-            tone="default"
-          />
-          <StatPill
-            label="Issued"
-            value={`${issuedKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`}
-            tone="default"
-          />
-          <StatPill
-            label="Written off"
-            value={`${writtenOffKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`}
-            tone={writtenOffKg > 0 ? 'danger' : 'default'}
-          />
-          <StatPill
-            label="To Recycle"
-            value={`${transferredKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`}
-            tone={transferredKg > 0 ? 'accent' : 'default'}
-          />
+        <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-6">
+          <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Events</p>
+            <p className="text-sm font-bold tabular-nums text-zinc-900">{rows.length}</p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Received</p>
+            <p className="text-sm font-bold tabular-nums text-emerald-700">
+              {receivedKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
+            </p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Mix</p>
+            <p className="text-sm font-bold tabular-nums text-zinc-900">
+              {mixKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
+            </p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Issued</p>
+            <p className="text-sm font-bold tabular-nums text-zinc-900">
+              {issuedKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
+            </p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Write-off</p>
+            <p className={cn('text-sm font-bold tabular-nums', writtenOffKg > 0 ? 'text-rose-700' : 'text-zinc-900')}>
+              {writtenOffKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
+            </p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">To Recycle</p>
+            <p className={cn('text-sm font-bold tabular-nums', transferredKg > 0 ? 'text-amber-800' : 'text-zinc-900')}>
+              {transferredKg.toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
+            </p>
+          </div>
         </div>
 
-        <div className="md:hidden space-y-2.5">
+        <div className="md:hidden space-y-1.5">
           {query.isLoading ? (
-            <p className="py-8 text-center text-xs text-zinc-500">Loading…</p>
+            <p className="py-6 text-center text-xs text-zinc-500">Loading…</p>
           ) : rows.length === 0 ? (
-            <p className="py-8 text-center text-xs text-zinc-500">No movements in this range.</p>
+            <p className="py-6 text-center text-xs text-zinc-500">No movements in this range.</p>
           ) : (
             rows.map((row) => (
               <article
                 key={row.id}
-                className="space-y-2 rounded-xl border border-zinc-200 bg-white p-3.5 shadow-xs"
+                className="space-y-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-2"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
                   <span
                     className={cn(
-                      'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-bold shadow-2xs',
+                      'inline-flex rounded px-1.5 py-0.5 text-[10px] font-bold',
                       eventBadgeClass(row.eventKind),
                     )}
                   >
                     {row.event}
                   </span>
-                  <p className="shrink-0 text-[11px] font-semibold tabular-nums text-zinc-500">
+                  <p className="shrink-0 text-[10px] font-medium tabular-nums text-zinc-500">
                     {formatDateTime(row.createdAt)}
                   </p>
                 </div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 truncate">
                     {row.eventKind === 'issue' ? (
-                      <>
-                        <p className="text-sm font-bold text-zinc-900">
-                          {row.machineName || 'Machine'}
-                        </p>
-                        {row.productName ? (
-                          <p className="text-[11px] text-zinc-500">{row.productName}</p>
-                        ) : null}
-                      </>
+                      <p className="truncate text-xs font-semibold text-zinc-900">
+                        {row.machineName || 'Machine'}
+                        {row.productName ? <span className="font-normal text-zinc-500"> · {row.productName}</span> : null}
+                      </p>
                     ) : (
-                      <>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {row.batchNumber ? (
+                      <p className="truncate text-xs text-zinc-600">
+                        {row.batchNumber ? (
+                          <Link
+                            to={`/batches/${encodeURIComponent(row.batchNumber)}`}
+                            className="font-mono font-semibold text-[var(--accent-strong)] hover:underline"
+                          >
+                            {row.batchNumber}
+                          </Link>
+                        ) : '—'}
+                        {row.eventKind === 'transfer' && row.targetBatchNumber ? (
+                          <>
+                            {' → '}
                             <Link
-                              to={`/batches/${encodeURIComponent(row.batchNumber)}`}
-                              className="font-mono text-xs font-semibold text-[var(--accent-strong)] hover:underline"
+                              to={`/batches/${encodeURIComponent(row.targetBatchNumber)}`}
+                              className="font-mono font-semibold text-amber-800 hover:underline"
                             >
-                              {row.batchNumber}
+                              {row.targetBatchNumber}
                             </Link>
-                          ) : (
-                            <span className="text-xs text-zinc-400">—</span>
-                          )}
-                          {row.eventKind === 'transfer' && row.targetBatchNumber ? (
-                            <span className="text-[11px] text-zinc-500">
-                              →{' '}
-                              <Link
-                                to={`/batches/${encodeURIComponent(row.targetBatchNumber)}`}
-                                className="font-mono font-semibold text-amber-800 hover:underline"
-                              >
-                                {row.targetBatchNumber}
-                              </Link>
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-[11px] text-zinc-500">
-                          {prettyLabel(row.color || row.label)}
-                          {row.byUser ? ` · ${row.byUser}` : ''}
-                        </p>
-                        {row.notes && !row.notes.toLowerCase().includes('handover') ? (
-                          <p className="text-[10px] text-zinc-400 truncate max-w-xs">{row.notes}</p>
+                          </>
                         ) : null}
-                      </>
+                        <span className="text-zinc-500"> · {prettyLabel(row.color || row.label)}</span>
+                      </p>
                     )}
                   </div>
                   <span
@@ -452,10 +445,7 @@ export function MaterialIssueHistoryPage() {
                     )}
                   >
                     {row.direction === 'IN' ? '+' : '−'}
-                    {Number(row.qtyKg).toLocaleString(undefined, {
-                      maximumFractionDigits: 1,
-                    })}{' '}
-                    kg
+                    {Number(row.qtyKg).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg
                   </span>
                 </div>
               </article>

@@ -327,29 +327,25 @@ export function ProductPricingPage() {
         ) : null
       }
     >
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
           <SummaryTile label="Products" value={String(totals.count)} />
-          <SummaryTile label="Total stock" value={fmtDozenPcs(totals.qty)} />
-          <SummaryTile
-            label="Stock value"
-            value={money(totals.value)}
-            className="col-span-2 sm:col-span-1"
-          />
+          <SummaryTile label="Stock" value={fmtDozenPcs(totals.qty)} />
+          <SummaryTile label="Value" value={money(totals.value)} />
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative max-w-sm w-full">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search product or code"
-              className="pl-8 h-9 text-xs"
+              className="pl-8 h-8 text-xs"
             />
           </div>
           {!canManage && (
-            <p className="text-xs text-amber-700">
+            <p className="text-[11px] text-amber-700">
               You can view prices but need sales access to change them.
             </p>
           )}
@@ -368,7 +364,58 @@ export function ProductPricingPage() {
           </p>
         )}
 
-        <div className="overflow-x-auto">
+        <div className="md:hidden space-y-1.5">
+          {products.isLoading ? (
+            <p className="py-6 text-center text-xs text-zinc-500">Loading…</p>
+          ) : filtered.length === 0 ? (
+            <p className="py-6 text-center text-xs text-zinc-500">No products yet.</p>
+          ) : (
+            filtered.map((row) => {
+              const perDz = perDozenOf(row)
+              const dzPrice = dozenPriceFromUnit(Number(row.sellingPrice || 0), perDz)
+              return (
+                <div key={row.id} className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-zinc-900">{row.name}</p>
+                      <p className="text-[10px] text-zinc-500">
+                        <span className="font-mono">{row.code}</span> · {qtyLabel(row)}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-xs font-bold tabular-nums text-zinc-900">
+                      {dzPrice > 0 ? `${money(dzPrice)}/dz` : '—'}
+                    </p>
+                  </div>
+                  {canManage && (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-[11px] gap-1"
+                        onClick={() => openEdit(row)}
+                      >
+                        <Pencil className="size-3" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-2 text-[11px] gap-1"
+                        onClick={() => openPrice(row)}
+                      >
+                        <Tag className="size-3" />
+                        Price
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           {!products.isLoading && filtered.length === 0 ? (
             <p className="text-xs text-zinc-500 py-6 text-center">
               No products yet. Add your first product to get started.

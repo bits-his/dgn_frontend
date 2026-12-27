@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -436,15 +437,12 @@ export function PlatformFactoryDetailPage() {
                         ['allowRawMaterialSale', 'Raw / pellet sales'],
                       ] as const
                     ).map(([key, label]) => (
-                      <label key={key} className="flex items-center gap-2 font-medium text-slate-800 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(subForm[key])}
-                          onChange={(e) => setSubForm((s) => ({ ...s, [key]: e.target.checked }))}
-                          className="size-3.5 accent-slate-900"
-                        />
-                        {label}
-                      </label>
+                      <ToggleCard
+                        key={key}
+                        checked={Boolean(subForm[key])}
+                        onChange={(checked) => setSubForm((s) => ({ ...s, [key]: checked }))}
+                        title={label}
+                      />
                     ))}
                   </div>
                   <Button size="sm" disabled={addSubFactory.isPending || !subForm.name.trim()} onClick={() => addSubFactory.mutate()}>
@@ -544,35 +542,50 @@ export function PlatformFactoryDetailPage() {
                 </div>
               ) : null}
             </div>
-            <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={enableWallet} onChange={(e) => setEnableWallet(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Enable processing wallet
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={enablePaymentVouchers} onChange={(e) => setEnablePaymentVouchers(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Enable payment vouchers (PV)
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={requireScrapGpsPhoto} onChange={(e) => setRequireScrapGpsPhoto(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Require GPS & photo on scrap buying
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={enableBulkProcessing} onChange={(e) => setEnableBulkProcessing(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Enable bulk crushing / washing
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={enableSieving} onChange={(e) => setEnableSieving(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Enable sieving stage
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={enableSecondGrade} onChange={(e) => setEnableSecondGrade(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Enable second grade
-              </label>
-              <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                <input type="checkbox" checked={skipRecycleTransfer} onChange={(e) => setSkipRecycleTransfer(e.target.checked)} className="size-4 rounded border-slate-300 accent-slate-900" />
-                Direct Washing → Recycling → Recycle store (skip manual transfer)
-              </label>
+            <div className="grid gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+              <ToggleCard
+                checked={enableWallet}
+                onChange={setEnableWallet}
+                title="Processing wallet"
+                description="Track operator float and pay stages from wallet"
+              />
+              <ToggleCard
+                checked={enablePaymentVouchers}
+                onChange={setEnablePaymentVouchers}
+                title="Payment vouchers (PV)"
+                description="Voucher request and approval workflow"
+              />
+              <ToggleCard
+                checked={requireScrapGpsPhoto}
+                onChange={setRequireScrapGpsPhoto}
+                title="Scrap GPS & photo"
+                description="Require live location and photo on buying"
+              />
+              <ToggleCard
+                checked={enableBulkProcessing}
+                onChange={setEnableBulkProcessing}
+                title="Bulk crushing / washing"
+                description="Merge multiple scrap lots before processing"
+              />
+              <ToggleCard
+                checked={enableSieving}
+                onChange={setEnableSieving}
+                title="Sieving stage"
+                description="Allow Wash or Sieve selection per lot"
+              />
+              <ToggleCard
+                checked={enableSecondGrade}
+                onChange={setEnableSecondGrade}
+                title="Second grade"
+                description="Track and separate second-grade material"
+              />
+              <ToggleCard
+                checked={skipRecycleTransfer}
+                onChange={setSkipRecycleTransfer}
+                title="Direct Washing → Recycling"
+                description="Skip manual transfer to Recycle store"
+                className="sm:col-span-2 lg:col-span-3"
+              />
             </div>
           </section>
 
@@ -583,49 +596,42 @@ export function PlatformFactoryDetailPage() {
                 Control discounts, optional shift/daily targets, and who approves sensitive actions.
               </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                  <input
-                    type="checkbox"
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:col-span-2">
+                <div className="space-y-2">
+                  <ToggleCard
                     checked={allowSalesDiscount}
-                    onChange={(e) => setAllowSalesDiscount(e.target.checked)}
-                    className="size-4 rounded border-slate-300 accent-slate-900"
+                    onChange={setAllowSalesDiscount}
+                    title="Allow sales discounts"
+                    description="Let sales staff apply discounts at checkout"
                   />
-                  Allow sales staff to give discounts
-                </label>
-                {allowSalesDiscount ? (
-                  <div className="max-w-xs space-y-1 pl-6">
-                    <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.5"
-                      className="h-8 text-xs"
-                      value={maxDiscountPercent}
-                      onChange={(e) => setMaxDiscountPercent(e.target.value)}
-                    />
-                  </div>
-                ) : null}
-                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={allowRawMaterialSale}
-                    onChange={(e) => setAllowRawMaterialSale(e.target.checked)}
-                    className="size-4 rounded border-slate-300 accent-slate-900"
-                  />
-                  Allow selling raw materials directly
-                </label>
-                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-900 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={enableWorkTargets}
-                    onChange={(e) => setEnableWorkTargets(e.target.checked)}
-                    className="size-4 rounded border-slate-300 accent-slate-900"
-                  />
-                  Enable shift / daily targets & bonuses
-                </label>
+                  {allowSalesDiscount ? (
+                    <div className="space-y-1 pl-1">
+                      <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        className="h-8 max-w-[180px] text-xs"
+                        value={maxDiscountPercent}
+                        onChange={(e) => setMaxDiscountPercent(e.target.value)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+                <ToggleCard
+                  checked={allowRawMaterialSale}
+                  onChange={setAllowRawMaterialSale}
+                  title="Raw material sales"
+                  description="Allow selling pellets or flakes directly"
+                />
+                <ToggleCard
+                  checked={enableWorkTargets}
+                  onChange={setEnableWorkTargets}
+                  title="Shift targets & bonuses"
+                  description="Enable daily output targets for staff"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">Approval flow</Label>
@@ -745,6 +751,57 @@ export function PlatformFactoryDetailPage() {
         </div>
       )}
     </PageLayout>
+  )
+}
+
+function ToggleCard({
+  checked,
+  onChange,
+  title,
+  description,
+  className = '',
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  title: string
+  description?: string
+  className?: string
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition ${
+        checked
+          ? 'border-zinc-900 bg-zinc-50/80 shadow-xs'
+          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+      } ${className}`}
+    >
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition ${
+          checked
+            ? 'border-zinc-900 bg-zinc-900 text-white'
+            : 'border-slate-300 bg-white text-transparent'
+        }`}
+      >
+        <Check className="size-3 stroke-[3]" />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className={`block text-xs font-semibold ${checked ? 'text-zinc-900' : 'text-slate-700'}`}>
+          {title}
+        </span>
+        {description ? (
+          <span className="mt-0.5 block text-[11px] font-normal text-slate-500">
+            {description}
+          </span>
+        ) : null}
+      </span>
+    </label>
   )
 }
 

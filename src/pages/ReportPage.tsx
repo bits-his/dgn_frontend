@@ -111,10 +111,10 @@ const COLOR_PALETTE = [
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{label}</p>
-      <p className="mt-1 text-xl font-black tabular-nums text-zinc-950">{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-zinc-500">{sub}</p>}
+    <div className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 sm:px-3.5 sm:py-2.5">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">{label}</p>
+      <p className="mt-0.5 text-base font-black tabular-nums text-zinc-950 sm:text-lg">{value}</p>
+      {sub && <p className="mt-0.5 text-[10px] text-zinc-500">{sub}</p>}
     </div>
   )
 }
@@ -629,17 +629,17 @@ export function ReportPage() {
   return (
     <PageLayout title="Pipeline report">
       {/* Date controls */}
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="h-9 w-36 text-sm" />
-          <span className="text-zinc-400 text-sm">to</span>
-          <Input type="date" value={to} onChange={e => setTo(e.target.value)} className="h-9 w-36 text-sm" />
-          <Button size="sm" onClick={apply}>Apply</Button>
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="h-8 flex-1 min-w-[125px] sm:w-34 sm:flex-none text-xs" />
+          <span className="text-zinc-400 text-xs">to</span>
+          <Input type="date" value={to} onChange={e => setTo(e.target.value)} className="h-8 flex-1 min-w-[125px] sm:w-34 sm:flex-none text-xs" />
+          <Button size="sm" className="h-8 px-2.5 text-xs" onClick={apply}>Apply</Button>
         </div>
-        <div className="flex gap-1">
-          <Button size="sm" variant="outline" onClick={() => setPreset(1)}>This month</Button>
-          <Button size="sm" variant="outline" onClick={() => setPreset(3)}>3 months</Button>
-          <Button size="sm" variant="outline" onClick={() => setPreset(6)}>6 months</Button>
+        <div className="flex flex-wrap gap-1">
+          <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setPreset(1)}>This month</Button>
+          <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setPreset(3)}>3 months</Button>
+          <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setPreset(6)}>6 months</Button>
         </div>
       </div>
 
@@ -657,12 +657,14 @@ export function ReportPage() {
 
       {d && (
         <Tabs defaultValue="overview" className="w-full">
-          <TabsList className="mb-4 grid h-10 w-full grid-cols-4">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="stages">Stages</TabsTrigger>
-            <TabsTrigger value="trend">Trend</TabsTrigger>
-            <TabsTrigger value="scrap">Scrap buying</TabsTrigger>
-          </TabsList>
+          <div className="mb-3 overflow-x-auto pb-0.5">
+            <TabsList className="inline-flex h-8 w-max min-w-full sm:grid sm:w-full sm:grid-cols-4">
+              <TabsTrigger value="overview" className="px-2.5 text-xs">Overview</TabsTrigger>
+              <TabsTrigger value="stages" className="px-2.5 text-xs">Stages</TabsTrigger>
+              <TabsTrigger value="trend" className="px-2.5 text-xs">Trend</TabsTrigger>
+              <TabsTrigger value="scrap" className="px-2.5 text-xs">Scrap buying</TabsTrigger>
+            </TabsList>
+          </div>
           <TabsContent value="overview"><OverviewTab data={d} /></TabsContent>
           <TabsContent value="stages"><StagesTab data={d} /></TabsContent>
           <TabsContent value="trend"><TrendTab data={d} /></TabsContent>
