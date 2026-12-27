@@ -270,24 +270,11 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
   ADMIN: ALL_KEYS,
 }
 
-/** Older grants still unlock the matching new page. */
-export const MENU_KEY_ALIASES: Record<string, string[]> = {
-  second_grade: ['washing'],
-  damaged: ['production'],
-  store_labels: ['production_store'],
-  store_purchase: ['production_store'],
-  recycle_store: ['production_store', 'washing'],
-  operators: ['staff'],
-  attendance: ['staff'],
-  recrushing: ['crushing'],
-  distributors: ['sales'],
-  processing_money: [],
-  payment_vouchers: ['processing_money', 'expenses', 'receiving'],
-}
+/** Kept empty so explicit page-access checkboxes match the sidebar exactly. */
+export const MENU_KEY_ALIASES: Record<string, string[]> = {}
 
 export function userHasMenuKey(keys: string[] | undefined, menuKey: string | undefined) {
   if (!menuKey) return false
   if (!keys?.length) return false
-  if (keys.includes(menuKey)) return true
-  return (MENU_KEY_ALIASES[menuKey] || []).some((alias) => keys.includes(alias))
+  return keys.includes(menuKey)
 }
