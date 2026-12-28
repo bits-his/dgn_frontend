@@ -245,7 +245,7 @@ export function SelectItem({
       )}
     >
       <span className="truncate">{children}</span>
-      {isSelected && <Check className="size-3.5 text-zinc-700 shrink-0" />}
+      {isSelected && <Check className="size-3.5 text-current opacity-80 shrink-0" />}
     </div>
   )
 }

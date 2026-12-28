@@ -58,6 +58,13 @@ import { PwaInstallPrompt } from '@/components/pwa/PwaInstallPrompt'
 import { usePwaInstall } from '@/hooks/usePwaInstall'
 import { AnnouncementBanner } from '@/components/AnnouncementBanner'
 import { BrandMark } from '@/components/BrandMark'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { MENU_PAGES, userHasMenuKey, type MenuPage } from '@/lib/menuAccess'
 export type NavItem = {
   to: string
@@ -330,6 +337,30 @@ export function AppShell() {
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [switchingFactory, setSwitchingFactory] = useState(false)
+  const canSwitchFactory =
+    user?.organization?.factoryType !== 'GROUP' && (user?.accessibleFactories?.length || 0) > 1
+
+  const handleSwitchFactory = async (rawId: string) => {
+    const nextId = Number(rawId)
+    const prevId = Number(user?.organization?.id || 0)
+    if (!nextId || nextId === prevId || switchingFactory) return
+    const chosen = user?.accessibleFactories?.find((f) => f.id === nextId)
+    setSwitchingFactory(true)
+    const prevStored = localStorage.getItem('dgn_active_org_id')
+    localStorage.setItem('dgn_active_org_id', String(nextId))
+    try {
+      await useAuthStore.getState().refreshSession()
+      queryClient.clear()
+      setMobileOpen(false)
+      navigate(chosen?.factoryType === 'GROUP' ? '/group' : '/')
+    } catch {
+      if (prevStored) localStorage.setItem('dgn_active_org_id', prevStored)
+      else localStorage.removeItem('dgn_active_org_id')
+    } finally {
+      setSwitchingFactory(false)
+    }
+  }
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
     getNotificationPermission(),
   )
@@ -468,6 +499,44 @@ export function AppShell() {
             </p>
           </div>
         </div>
+
+        {canSwitchFactory && (
+          <div className="mt-3.5">
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
+              Switch factory
+            </p>
+            <Select
+              value={String(user?.organization?.id || '')}
+              onValueChange={handleSwitchFactory}
+            >
+              <SelectTrigger
+                aria-label="Switch factory"
+                disabled={switchingFactory}
+                className="h-9 w-full rounded-xl border-white/10 bg-white/5 px-3 text-xs font-medium text-white shadow-none hover:bg-white/10 focus:border-white/25 disabled:opacity-60"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Building2 className="size-3.5 shrink-0 text-zinc-400" />
+                  <SelectValue placeholder="Select factory" className="text-left text-white" />
+                </span>
+              </SelectTrigger>
+              <SelectContent className="border-white/10 bg-zinc-900 p-1.5 text-zinc-100 shadow-xl">
+                {(user?.accessibleFactories || []).map((f) => (
+                  <SelectItem
+                    key={f.id}
+                    value={String(f.id)}
+                    className={cn(
+                      'rounded-lg px-2.5 py-2 text-xs text-zinc-200 hover:bg-white/10 hover:text-white active:bg-white/15',
+                      String(user?.organization?.id) === String(f.id) &&
+                        'bg-white/10 font-semibold text-white'
+                    )}
+                  >
+                    {f.factoryType === 'GROUP' ? `${f.name} (Group)` : f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
@@ -543,7 +612,9 @@ export function AppShell() {
               const recycleFlowItems: NavItem[] = [
                 ...processingNav,
                 ...recyclingNav,
-                ...(user?.organization?.factoryType === 'RECYCLING'
+                ...(user?.organization?.factoryType === 'RECYCLING' ||
+                (user?.organization?.factoryType === 'WASH_ONLY' &&
+                  Boolean(user?.organization?.allowRawMaterialSale))
                   ? [{ to: '/pellet-sales', label: 'Pellet / raw sales', icon: Truck }]
                   : []),
               ]
@@ -719,32 +790,6 @@ export function AppShell() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              {user?.organization?.factoryType !== 'GROUP' && (user?.accessibleFactories?.length || 0) > 1 && (
-                <select
-                  aria-label="Switch factory"
-                  className="h-8 max-w-[180px] rounded-full border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800 shadow-xs focus:border-slate-400 focus:outline-none"
-                  value={String(user?.organization?.id || '')}
-                  onChange={async (e) => {
-                    const nextId = Number(e.target.value)
-                    if (!nextId) return
-                    const chosen = user?.accessibleFactories?.find((f) => f.id === nextId)
-                    localStorage.setItem('dgn_active_org_id', String(nextId))
-                    try {
-                      await useAuthStore.getState().refreshSession()
-                    } catch {
-                      // continue to target route
-                    }
-                    queryClient.clear()
-                    navigate(chosen?.factoryType === 'GROUP' ? '/group' : '/')
-                  }}
-                >
-                  {(user?.accessibleFactories || []).map((f) => (
-                    <option key={f.id} value={String(f.id)}>
-                      {f.factoryType === 'GROUP' ? `★ ${f.name} (Group)` : f.name}
-                    </option>
-                  ))}
-                </select>
-              )}
               {notificationsSupported() && notifPermission === 'default' && (
                 <button
                   type="button"

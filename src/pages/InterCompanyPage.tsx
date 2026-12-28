@@ -127,8 +127,11 @@ export function InterCompanyPage() {
   const [viewing, setViewing] = useState<InterCompanyOrder | null>(null)
   const [acceptingId, setAcceptingId] = useState<number | null>(null)
   const [sendOpen, setSendOpen] = useState(false)
+  const [sendMode, setSendMode] = useState<'order' | 'recycling'>('order')
   const [sendProcessorId, setSendProcessorId] = useState('')
   const [sendMaterialLabel, setSendMaterialLabel] = useState('Washed / sieved scrap')
+  const [sendPriceMap, setSendPriceMap] = useState<Record<string, string>>({})
+  const [sendPaidNow, setSendPaidNow] = useState('')
   const [sendNotes, setSendNotes] = useState('')
   const [sendQtyMap, setSendQtyMap] = useState<Record<string, string>>({})
   const [sendError, setSendError] = useState('')
@@ -190,17 +193,44 @@ export function InterCompanyPage() {
     return sum + (Number.isFinite(n) && n > 0 ? n : 0)
   }, 0)
 
+  const sendOrderTotal = storeLots.reduce((sum, lot) => {
+    const q = Number(sendQtyMap[lot.key] || 0)
+    const p = Number(sendPriceMap[lot.key] || 0)
+    return sum + (Number.isFinite(q) && q > 0 && Number.isFinite(p) && p > 0 ? q * p : 0)
+  }, 0)
+
   const sendForRecycling = useMutation({
     mutationFn: async () => {
       const items = storeLots
         .map((lot) => ({
           batchId: lot.batchId,
+          batchNumber: lot.batchNumber,
           color: lot.color,
           qtyKg: Number(sendQtyMap[lot.key] || 0),
+          unitPrice: Number(sendPriceMap[lot.key] || 0),
         }))
         .filter((i) => Number.isFinite(i.qtyKg) && i.qtyKg > 0)
-      if (!sendProcessorId) throw new Error('Choose a sister recycling factory.')
+      if (!sendProcessorId) throw new Error('Choose a sister factory.')
       if (!items.length) throw new Error('Enter weight (kg) for at least one lot.')
+
+      if (sendMode === 'order') {
+        const orderType = user?.organization?.factoryType === 'RECYCLING' ? 'PELLET_SALE' : 'RAW_SALE'
+        const { data } = await api.post('/inter-company/orders', {
+          buyerOrgId: Number(sendProcessorId),
+          orderType,
+          paidAmount: Math.max(0, Number(sendPaidNow || 0)),
+          items: items.map((i) => ({
+            sourceBatchId: i.batchId,
+            sourceBatchNumber: i.batchNumber,
+            colorCode: i.color,
+            dispatchedKg: i.qtyKg,
+            unitPrice: Math.max(0, i.unitPrice),
+          })),
+          notes: sendNotes.trim() || undefined,
+        })
+        return data
+      }
+
       const { data } = await api.post('/tolling/jobs/send', {
         processorOrgId: Number(sendProcessorId),
         materialLabel: sendMaterialLabel.trim() || 'Washed / sieved scrap',
@@ -212,9 +242,15 @@ export function InterCompanyPage() {
     onSuccess: async () => {
       setSendOpen(false)
       setSendQtyMap({})
+      setSendPriceMap({})
+      setSendPaidNow('')
       setSendNotes('')
       setSendError('')
-      setNotice('Material deducted from your store and sent to the recycling queue.')
+      setNotice(
+        sendMode === 'order'
+          ? 'Factory order sent to the sister factory to accept.'
+          : 'Material deducted from your store and sent to the recycling queue.',
+      )
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['recycle-store'] }),
         qc.invalidateQueries({ queryKey: ['tolling-jobs'] }),
@@ -239,6 +275,38 @@ export function InterCompanyPage() {
       return (data.data || []) as InterCompanyOrder[]
     },
   })
+
+  const sentJobsQuery = useQuery({
+    queryKey: ['tolling-jobs', 'sent'],
+    queryFn: async () => {
+      const { data } = await api.get('/tolling/jobs')
+      return (data.data || []) as Array<{
+        id: number
+        jobNumber: string
+        status: string
+        clientType?: string
+        ownerOrgId?: number | null
+        processorOrgId?: number | null
+        ownerOrg?: OrgRef
+        processorOrg?: OrgRef
+        materialLabel?: string | null
+        inputSentKg: number | string
+        outputPelletKg?: number | string | null
+        totalFee?: number | string | null
+        paidAmount?: number | string | null
+        paymentStatus?: string | null
+        sentAt?: string | null
+        createdAt?: string | null
+      }>
+    },
+    enabled: Boolean(activeOrgId),
+  })
+
+  const sentJobs = (sentJobsQuery.data || []).filter(
+    (j) =>
+      j.clientType === 'SISTER_FACTORY' &&
+      (j.ownerOrgId === activeOrgId || j.processorOrgId === activeOrgId),
+  )
 
   const acceptOrder = useMutation({
     mutationFn: async (order: InterCompanyOrder) => {
@@ -285,22 +353,45 @@ export function InterCompanyPage() {
       description="Orders sent from Pellet / raw sales or Damaged. View items and accept incoming deliveries into your store."
       actions={
         sisterOptions.length > 0 ? (
-          <Button
-            type="button"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => {
-              setSendError('')
-              setSendQtyMap({})
-              if (!sendProcessorId && sisterOptions[0]) {
-                setSendProcessorId(String(sisterOptions[0].id))
-              }
-              setSendOpen(true)
-            }}
-          >
-            <Recycle className="size-3.5" />
-            Send for recycling
-          </Button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                setSendMode('order')
+                setSendError('')
+                setSendQtyMap({})
+                setSendPriceMap({})
+                setSendPaidNow('')
+                if (!sendProcessorId && sisterOptions[0]) {
+                  setSendProcessorId(String(sisterOptions[0].id))
+                }
+                setSendOpen(true)
+              }}
+            >
+              <ArrowLeftRight className="size-3.5" />
+              Send order
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                setSendMode('recycling')
+                setSendError('')
+                setSendQtyMap({})
+                if (!sendProcessorId && sisterOptions[0]) {
+                  setSendProcessorId(String(sisterOptions[0].id))
+                }
+                setSendOpen(true)
+              }}
+            >
+              <Recycle className="size-3.5" />
+              Send for recycling
+            </Button>
+          </div>
         ) : null
       }
     >
@@ -422,6 +513,69 @@ export function InterCompanyPage() {
             </tbody>
           </table>
         </div>
+
+        {sentJobs.length > 0 ? (
+          <div className="space-y-1.5 pt-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              Recycling jobs sent ({sentJobs.length})
+            </h3>
+            <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
+              <table className="w-full min-w-[680px] text-left text-xs">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                  <tr>
+                    <th className="px-3.5 py-2">Job #</th>
+                    <th className="px-3.5 py-2">From → Recycler</th>
+                    <th className="px-3.5 py-2">Material</th>
+                    <th className="px-3.5 py-2">Sent</th>
+                    <th className="px-3.5 py-2 text-right">Sent kg</th>
+                    <th className="px-3.5 py-2 text-right">Output kg</th>
+                    <th className="px-3.5 py-2 text-right">Fee</th>
+                    <th className="px-3.5 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {sentJobs.map((j) => (
+                    <tr key={j.id} className="hover:bg-zinc-50/70">
+                      <td className="px-3.5 py-2 font-mono font-bold text-zinc-900">{j.jobNumber}</td>
+                      <td className="px-3.5 py-2 text-zinc-600">
+                        {j.ownerOrg?.name || `#${j.ownerOrgId}`} →{' '}
+                        <strong className="text-zinc-900">
+                          {j.processorOrg?.name || `#${j.processorOrgId}`}
+                        </strong>
+                      </td>
+                      <td className="px-3.5 py-2 text-zinc-700">{j.materialLabel || 'Washed / sieved'}</td>
+                      <td className="px-3.5 py-2 text-zinc-500 whitespace-nowrap">
+                        {formatDateTime(j.sentAt || j.createdAt)}
+                      </td>
+                      <td className="px-3.5 py-2 text-right font-mono tabular-nums text-zinc-800">
+                        {Number(j.inputSentKg || 0).toLocaleString()} kg
+                      </td>
+                      <td className="px-3.5 py-2 text-right font-mono tabular-nums text-emerald-700">
+                        {j.outputPelletKg != null ? `${Number(j.outputPelletKg).toLocaleString()} kg` : '—'}
+                      </td>
+                      <td className="px-3.5 py-2 text-right font-mono tabular-nums text-zinc-900">
+                        {Number(j.totalFee || 0) > 0 ? money(j.totalFee || 0) : '—'}
+                      </td>
+                      <td className="px-3.5 py-2">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            j.status === 'COMPLETED' || j.status === 'RETURNED'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : j.status === 'RECEIVED'
+                                ? 'bg-sky-50 text-sky-700'
+                                : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {j.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* View order modal */}
@@ -542,17 +696,22 @@ export function InterCompanyPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Send for recycling modal */}
+      {/* Send order / recycling modal */}
       <Dialog open={sendOpen} onOpenChange={(open) => !open && setSendOpen(false)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
-              <Recycle className="size-4 text-emerald-600" />
-              Send material for recycling
+              {sendMode === 'order' ? (
+                <ArrowLeftRight className="size-4 text-zinc-700" />
+              ) : (
+                <Recycle className="size-4 text-emerald-600" />
+              )}
+              {sendMode === 'order' ? 'Send factory order' : 'Send material for recycling'}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Stock is deducted from your Recycle store immediately and appears in the sister
-              factory&apos;s Recycling jobs queue to receive and process.
+              {sendMode === 'order'
+                ? 'Send washed, sieved, or recycled lots directly to a sister factory as a factory order.'
+                : 'Stock is deducted from your Recycle store immediately and appears in the sister factory\u2019s Recycling jobs queue to receive and process.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -635,9 +794,22 @@ export function InterCompanyPage() {
                           onChange={(e) =>
                             setSendQtyMap((prev) => ({ ...prev, [lot.key]: e.target.value }))
                           }
-                          placeholder="0"
-                          className="h-8 w-24 text-right font-mono text-xs"
+                          placeholder="kg"
+                          className="h-8 w-20 text-right font-mono text-xs"
                         />
+                        {sendMode === 'order' ? (
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={sendPriceMap[lot.key] || ''}
+                            onChange={(e) =>
+                              setSendPriceMap((prev) => ({ ...prev, [lot.key]: e.target.value }))
+                            }
+                            placeholder="₦/kg"
+                            className="h-8 w-24 text-right font-mono text-xs"
+                          />
+                        ) : null}
                         <Button
                           type="button"
                           variant="outline"
@@ -658,6 +830,27 @@ export function InterCompanyPage() {
                 </div>
               )}
             </div>
+
+            {sendMode === 'order' ? (
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
+                <div className="space-y-0.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Order total</p>
+                  <p className="font-mono text-sm font-bold text-zinc-900">{money(sendOrderTotal)}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase tracking-wide text-zinc-500">Paid now (₦)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={sendPaidNow}
+                    onChange={(e) => setSendPaidNow(e.target.value)}
+                    placeholder="0 (credit)"
+                    className="h-7 bg-white text-right font-mono text-xs"
+                  />
+                </div>
+              </div>
+            ) : null}
 
             <div className="space-y-1">
               <Label className="text-[11px]">Notes (optional)</Label>

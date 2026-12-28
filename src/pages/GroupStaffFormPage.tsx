@@ -28,6 +28,8 @@ type ExistingStaff = {
   roleCode: string
   isActive: boolean
   organizationId: number
+  additionalFactoryIds?: number[]
+  factoryGrants?: Record<string, string[]>
   menuAccess: string[]
 }
 
@@ -78,6 +80,8 @@ export function GroupStaffFormPage() {
   const [roleCode, setRoleCode] = useState('FACTORY_MANAGER')
   const [menuAccess, setMenuAccess] = useState<string[]>([])
   const [isActive, setIsActive] = useState(true)
+  const [additionalFactoryIds, setAdditionalFactoryIds] = useState<number[]>([])
+  const [factoryGrants, setFactoryGrants] = useState<Record<string, string[]>>({})
   const [hydrated, setHydrated] = useState(!isEdit)
   const [error, setError] = useState('')
 
@@ -89,10 +93,21 @@ export function GroupStaffFormPage() {
     setLastname(u.lastname || '')
     setEmail(u.email || '')
     setRoleCode(u.roleCode || 'STAFF')
-    setMenuAccess(u.menuAccess || [])
+    const homeFac = factories.find((f) => f.id === u.organizationId)
+    const homeAllowed =
+      homeFac && Array.isArray(homeFac.menuAccess) && homeFac.menuAccess.length > 0
+        ? new Set(homeFac.menuAccess)
+        : new Set(SIDEBAR_MENU_ACCESS.map((i) => i.key))
+    const resolvedMenu =
+      Array.isArray(u.menuAccess) && u.menuAccess.length > 0
+        ? u.menuAccess
+        : (ROLE_DEFAULT_MENU_ACCESS[u.roleCode || 'STAFF'] || []).filter((k) => homeAllowed.has(k))
+    setMenuAccess(resolvedMenu)
     setIsActive(u.isActive !== false)
+    setAdditionalFactoryIds(Array.isArray(u.additionalFactoryIds) ? u.additionalFactoryIds : [])
+    setFactoryGrants(u.factoryGrants && typeof u.factoryGrants === 'object' ? u.factoryGrants : {})
     setHydrated(true)
-  }, [isEdit, userQuery.data, hydrated])
+  }, [isEdit, userQuery.data, hydrated, factories])
 
   useEffect(() => {
     if (!isEdit && !organizationId && factories.length > 0) {
@@ -154,6 +169,8 @@ export function GroupStaffFormPage() {
           roleCode,
           isActive,
           menuAccess,
+          additionalFactoryIds: additionalFactoryIds.filter((fid) => String(fid) !== organizationId),
+          factoryGrants,
           password: password.trim() || undefined,
         })
         return data.data
@@ -382,6 +399,151 @@ export function GroupStaffFormPage() {
             })}
           </div>
         </section>
+
+        {factories.length > 1 ? (
+          <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+            <div>
+              <p className="text-xs font-semibold text-slate-900">
+                Also allow switching into other factories
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Each extra factory gets its own independent sidebar access and enables the factory switcher.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {factories
+                .filter((f) => String(f.id) !== organizationId)
+                .map((f) => (
+                  <CheckOption
+                    key={f.id}
+                    checked={additionalFactoryIds.includes(f.id)}
+                    onChange={() => {
+                      setAdditionalFactoryIds((prev) => {
+                        const exists = prev.includes(f.id)
+                        if (exists) return prev.filter((id) => id !== f.id)
+                        return [...prev, f.id]
+                      })
+                      if (!factoryGrants[String(f.id)]) {
+                        const allowed =
+                          Array.isArray(f.menuAccess) && f.menuAccess.length > 0
+                            ? new Set(f.menuAccess)
+                            : new Set(SIDEBAR_MENU_ACCESS.map((i) => i.key))
+                        const defaults = (ROLE_DEFAULT_MENU_ACCESS[roleCode] || []).filter((k) =>
+                          allowed.has(k),
+                        )
+                        setFactoryGrants((prev) => ({ ...prev, [String(f.id)]: defaults }))
+                      }
+                    }}
+                    label={f.name}
+                    className="bg-slate-50 px-2.5 py-1.5"
+                  />
+                ))}
+            </div>
+
+            {additionalFactoryIds
+              .filter((fid) => String(fid) !== organizationId)
+              .map((fid) => {
+                const fac = factories.find((f) => f.id === fid)
+                if (!fac) return null
+                const allowedSet =
+                  Array.isArray(fac.menuAccess) && fac.menuAccess.length > 0
+                    ? new Set(fac.menuAccess)
+                    : new Set(SIDEBAR_MENU_ACCESS.map((i) => i.key))
+                const items = SIDEBAR_MENU_ACCESS.filter((i) => allowedSet.has(i.key))
+                const current = factoryGrants[String(fid)] || []
+                const allOn = items.length > 0 && items.every((i) => current.includes(i.key))
+                const extraOrder: string[] = []
+                const extraMap = new Map<string, typeof items>()
+                for (const it of items) {
+                  if (!extraMap.has(it.group)) {
+                    extraOrder.push(it.group)
+                    extraMap.set(it.group, [])
+                  }
+                  extraMap.get(it.group)!.push(it)
+                }
+                const extraGroups = extraOrder.map((label) => ({ label, items: extraMap.get(label)! }))
+                return (
+                  <div
+                    key={fid}
+                    className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold text-slate-900">
+                        Page access for {fac.name}{' '}
+                        <span className="font-normal text-slate-500">({current.length})</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFactoryGrants((prev) => ({
+                            ...prev,
+                            [String(fid)]: allOn ? [] : items.map((i) => i.key),
+                          }))
+                        }
+                        className="text-[10px] font-semibold text-slate-600 hover:text-slate-900"
+                      >
+                        {allOn ? 'Clear all' : 'Select all'}
+                      </button>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {extraGroups.map((group) => {
+                        const gKeys = group.items.map((i) => i.key)
+                        const gAllOn = gKeys.every((k) => current.includes(k))
+                        return (
+                          <div
+                            key={group.label}
+                            className="rounded-lg border border-slate-200 bg-white p-2 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                {group.label}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setFactoryGrants((prev) => {
+                                    const list = prev[String(fid)] || []
+                                    const next = gAllOn
+                                      ? list.filter((k) => !gKeys.includes(k))
+                                      : Array.from(new Set([...list, ...gKeys]))
+                                    return { ...prev, [String(fid)]: next }
+                                  })
+                                }
+                                className="text-[10px] font-semibold text-slate-600 hover:text-slate-900"
+                              >
+                                {gAllOn ? 'Clear' : 'All'}
+                              </button>
+                            </div>
+                            <div className="grid gap-1">
+                              {group.items.map((item) => (
+                                <CheckOption
+                                  key={item.key}
+                                  checked={current.includes(item.key)}
+                                  onChange={() =>
+                                    setFactoryGrants((prev) => {
+                                      const list = prev[String(fid)] || []
+                                      return {
+                                        ...prev,
+                                        [String(fid)]: list.includes(item.key)
+                                          ? list.filter((k) => k !== item.key)
+                                          : [...list, item.key],
+                                      }
+                                    })
+                                  }
+                                  label={item.label}
+                                  className="px-2 py-1.5"
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+          </section>
+        ) : null}
 
         {error ? (
           <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">

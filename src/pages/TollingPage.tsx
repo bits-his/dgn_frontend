@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Eye, Plus, Printer, Recycle, Send, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -51,6 +52,8 @@ type TollingJob = {
   teamName?: string | null
   handoverTo?: string | null
   handoverOrderId?: number | null
+  completedAt?: string | null
+  createdAt?: string | null
   feeBasis: 'PER_OUTPUT_KG' | 'PER_INPUT_KG' | string
   feeRatePerKg: number | string
   extraFlatFee: number | string
@@ -106,6 +109,7 @@ export function TollingPage() {
   const [cWasteDisp, setCWasteDisp] = useState<'RETAINED' | 'RETURNED'>('RETAINED')
   const [cMachine, setCMachine] = useState('')
   const [cOperator, setCOperator] = useState('')
+  const [cPaidAmount, setCPaidAmount] = useState('')
 
   // View modal payment & handover state
   const [payAmount, setPayAmount] = useState('')
@@ -126,6 +130,50 @@ export function TollingPage() {
     queryFn: async () => {
       const { data } = await api.get('/tolling/jobs')
       return (data.data || []) as TollingJob[]
+    },
+  })
+
+  const machinesQuery = useQuery({
+    queryKey: ['tolling-machines'],
+    queryFn: async () => {
+      const { data } = await api.get('/machines')
+      return (data.data || []) as Array<{
+        id: number
+        name: string
+        code?: string | null
+        machineType?: string | null
+      }>
+    },
+  })
+
+  const recycleMachines = (() => {
+    const all = machinesQuery.data || []
+    const filtered = all.filter((m) =>
+      /recycl|pellet|extru|granul/i.test(String(m.machineType || m.name || '')),
+    )
+    return filtered.length > 0 ? filtered : all
+  })()
+
+  const labourQuery = useQuery({
+    queryKey: ['tolling-labour'],
+    queryFn: async () => {
+      const { data } = await api.get('/labour/employees', { params: { activeOnly: 'true' } })
+      const ops = (Array.isArray(data?.data) ? data.data : []) as Array<{
+        id: number
+        name?: string
+        firstname?: string
+        lastname?: string
+      }>
+      const teams = (Array.isArray(data?.teams) ? data.teams : []) as Array<{
+        id: number
+        name: string
+      }>
+      return {
+        operators: ops
+          .map((o) => (o.name || `${o.firstname || ''} ${o.lastname || ''}`.trim()))
+          .filter(Boolean),
+        teams: teams.map((t) => t.name).filter(Boolean),
+      }
     },
   })
 
@@ -199,8 +247,9 @@ export function TollingPage() {
         feeRatePerKg: Number(cFeeRate || 0),
         extraFlatFee: Number(cExtraFee || 0),
         wasteDisposition: cWasteDisp,
-        machineName: cMachine.trim() || undefined,
+        machineName: cMachine && cMachine !== '__none__' ? cMachine.trim() : undefined,
         operatorName: cOperator.trim() || undefined,
+        paidAmount: cPaidAmount !== '' ? Number(cPaidAmount || 0) : undefined,
       })
       return data.data as TollingJob
     },
@@ -274,6 +323,7 @@ export function TollingPage() {
     setCWasteDisp(job.wasteDisposition === 'RETURNED' ? 'RETURNED' : 'RETAINED')
     setCMachine(job.machineName || '')
     setCOperator(job.operatorName || '')
+    setCPaidAmount(Number(job.paidAmount || 0) > 0 ? String(job.paidAmount) : '')
     setError('')
     setCompleting(job)
   }
@@ -664,7 +714,7 @@ export function TollingPage() {
 
       {/* Complete / process modal */}
       <Dialog open={Boolean(completing)} onOpenChange={(open) => !open && setCompleting(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
           {completing && (
             <>
               <DialogHeader>
@@ -757,11 +807,48 @@ export function TollingPage() {
                   </label>
                   <label className="space-y-1">
                     <Label className="text-xs font-medium">Machine (optional)</Label>
-                    <Input value={cMachine} onChange={(e) => setCMachine(e.target.value)} className="h-8 text-xs" />
+                    <Select
+                      value={cMachine || '__none__'}
+                      onValueChange={(v) => setCMachine(v === '__none__' ? '' : v)}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Choose machine…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__" className="text-xs">No machine</SelectItem>
+                        {recycleMachines.map((m) => (
+                          <SelectItem key={m.id} value={m.name} className="text-xs">
+                            {m.name}{m.code ? ` (${m.code})` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                   <label className="space-y-1">
                     <Label className="text-xs font-medium">Operator / Team</Label>
-                    <Input value={cOperator} onChange={(e) => setCOperator(e.target.value)} className="h-8 text-xs" />
+                    <Select
+                      value={cOperator || '__none__'}
+                      onValueChange={(v) => setCOperator(v === '__none__' ? '' : v)}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Choose operator or team…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__" className="text-xs">Not specified</SelectItem>
+                        {user?.organization?.enableTeams && (labourQuery.data?.teams || []).length > 0
+                          ? (labourQuery.data?.teams || []).map((t) => (
+                              <SelectItem key={`team-${t}`} value={`Team: ${t}`} className="text-xs">
+                                Team: {t}
+                              </SelectItem>
+                            ))
+                          : null}
+                        {(labourQuery.data?.operators || []).map((op) => (
+                          <SelectItem key={`op-${op}`} value={op} className="text-xs">
+                            {op}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                 </div>
 
@@ -786,11 +873,25 @@ export function TollingPage() {
                   </label>
                 </div>
 
-                <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
-                  <span className="font-semibold text-emerald-900">Service fee invoice total</span>
-                  <span className="text-sm font-bold tabular-nums text-emerald-900">
-                    {formatMoney(completeEstFee, 'NGN', { maximumFractionDigits: 2 })}
-                  </span>
+                <div className="grid gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 sm:grid-cols-2 sm:items-center">
+                  <div>
+                    <p className="text-[11px] font-semibold text-emerald-900">Service fee invoice total</p>
+                    <p className="text-base font-bold tabular-nums text-emerald-900">
+                      {formatMoney(completeEstFee, 'NGN', { maximumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                  <label className="space-y-1">
+                    <Label className="text-[11px] font-medium text-emerald-900">Amount paid now (₦)</Label>
+                    <Input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={cPaidAmount}
+                      onChange={(e) => setCPaidAmount(e.target.value)}
+                      placeholder="0 (credit)"
+                      className="h-8 bg-white text-right font-mono text-xs"
+                    />
+                  </label>
                 </div>
 
                 {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
@@ -808,7 +909,7 @@ export function TollingPage() {
 
       {/* View / Invoice / Payment / Handover modal */}
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
           {viewing ? (() => {
             const total = Number(viewing.totalFee || 0)
             const paid = Number(viewing.paidAmount || 0)
@@ -966,16 +1067,23 @@ export function TollingPage() {
                   )}
 
                   {viewing.status === 'RETURNED' && (
-                    <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
-                      Handed over{viewing.handoverTo ? ` to ${viewing.handoverTo}` : ''}
-                      {viewing.wasteDisposition ? ` · Waste ${viewing.wasteDisposition.toLowerCase()}` : ''}
-                      {viewing.handoverOrderId ? ' · Sent to Factory orders' : ''}
-                    </p>
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs space-y-1">
+                      <p className="font-semibold text-emerald-900">Handed over</p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-emerald-800">
+                        {viewing.handoverTo ? <span>Received by: <strong>{viewing.handoverTo}</strong></span> : null}
+                        {viewing.wasteDisposition ? <span>Waste: <strong>{viewing.wasteDisposition.toLowerCase()}</strong></span> : null}
+                        {viewing.machineName ? <span>Machine: <strong>{viewing.machineName}</strong></span> : null}
+                        {viewing.operatorName ? <span>By: <strong>{viewing.operatorName}</strong></span> : null}
+                        {viewing.handoverOrderId ? <span className="font-medium">· Sent to Factory orders</span> : null}
+                      </div>
+                    </div>
                   )}
 
                   <div className="flex justify-end gap-2 print:hidden">
-                    <Button variant="outline" size="sm" onClick={() => window.print()}>
-                      <Printer className="mr-1 size-3.5" /> Print
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to={`/tolling/${viewing.id}/invoice`}>
+                        <Printer className="mr-1 size-3.5" /> View / Print invoice
+                      </Link>
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => setViewing(null)}>Close</Button>
                   </div>

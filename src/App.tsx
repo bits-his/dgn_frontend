@@ -122,6 +122,7 @@ const GroupStaffPage = lazy(() => import('@/pages/GroupStaffPage').then((m) => (
 const GroupStaffFormPage = lazy(() => import('@/pages/GroupStaffFormPage').then((m) => ({ default: m.GroupStaffFormPage })))
 import { InterCompanyPage } from '@/pages/InterCompanyPage'
 import { TollingPage } from '@/pages/TollingPage'
+import { TollingInvoicePage } from '@/pages/TollingInvoicePage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
 import { extractSlugFromPath, updatePwaManifest } from '@/lib/pwaManifest'
@@ -252,6 +253,7 @@ function App() {
                 <Route path="/platform/errors/:id" element={<PlatformErrorDetailPage />} />
                 <Route path="/platform/security" element={<PlatformSecurityPage />} />
               </Route>
+              <Route path="/tolling/:id/invoice" element={<TollingInvoicePage />} />
               <Route path="/sales/:saleNumber/invoice" element={<SaleInvoicePage />} />
               <Route path="/sales/:saleNumber/receipt" element={<SaleReceiptPage />} />
               <Route path="/shop/sales/:saleNumber/invoice" element={<ShopSaleInvoicePage />} />
