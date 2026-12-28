@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye, CreditCard, ArrowRightLeft } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import CustomTable1 from '@/components/CustomTable1'
 import { hasPermission } from '@/lib/auth'
 import { formatBusinessDate } from '@/lib/dates'
@@ -85,6 +92,11 @@ export function SalesPage() {
   const canSell = hasPermission(user, 'sales.create')
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const isPelletSales =
+    location.pathname.startsWith('/pellet-sales') ||
+    user?.organization?.factoryType === 'RECYCLING'
+  const salesBasePath = isPelletSales ? '/pellet-sales' : '/sales'
   const [mainTab, setMainTab] = useState<MainTab>('sales')
   const [salesFilter, setSalesFilter] = useState<SalesFilter>('all')
 
@@ -95,8 +107,9 @@ export function SalesPage() {
     }
   }, [searchParams, navigate])
 
+  const orgId = user?.organization?.id ?? 0
   const sales = useQuery({
-    queryKey: ['sales'],
+    queryKey: ['sales', orgId],
     queryFn: async () => {
       const { data } = await api.get('/sales')
       return data.data as SaleRow[]
@@ -104,7 +117,7 @@ export function SalesPage() {
   })
 
   const overview = useQuery({
-    queryKey: ['sales-overview'],
+    queryKey: ['sales-overview', orgId],
     queryFn: async () => {
       const { data } = await api.get('/sales/overview')
       return data.data as {
@@ -157,7 +170,7 @@ export function SalesPage() {
           return (
             <div>
               <Link
-                to={`/sales/${sale.saleNumber}`}
+                to={`${salesBasePath}/${sale.saleNumber}`}
                 className="font-mono text-xs font-semibold text-[var(--accent-strong)] hover:underline"
               >
                 {sale.saleNumber}
@@ -401,38 +414,44 @@ export function SalesPage() {
 
   return (
     <PageLayout
-      title="Sales & distribution"
-      description={shopsEnabled ? 'Invoices and shop stock issues' : 'Invoices and sales'}
+      title={isPelletSales ? 'Pellet / raw sales' : 'Sales & distribution'}
+      description={
+        isPelletSales
+          ? 'Pellet & raw material invoices, customer credit, and receipts.'
+          : shopsEnabled
+            ? 'Invoices and shop stock issues'
+            : 'Invoices and sales'
+      }
       actions={
         canSell ? (
           <Button asChild size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold">
-            <Link to="/sales/new">
+            <Link to={isPelletSales ? '/pellet-sales/new' : '/sales/new'}>
               <Plus className="size-3.5" />
-              New sale
+              {isPelletSales ? 'New pellet sale' : 'New sale'}
             </Link>
           </Button>
         ) : null
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {totals ? (
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
-            <div className="rounded-lg border border-zinc-200/90 bg-white px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+          <div className="grid grid-cols-3 divide-x divide-zinc-200/80 overflow-hidden rounded-lg border border-zinc-200/90 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="px-2.5 py-2 sm:px-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
                 Revenue
               </p>
-              <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-white">
+              <p className="text-sm font-bold tabular-nums text-zinc-900 sm:text-base dark:text-white">
                 {money(totals.revenue)}
               </p>
               <p className="text-[10px] text-zinc-400">{commercialSales.length} sales</p>
             </div>
-            <div className="rounded-lg border border-zinc-200/90 bg-white px-2.5 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="px-2.5 py-2 sm:px-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
                 Unpaid
               </p>
               <p
                 className={cn(
-                  'mt-0.5 text-sm font-bold tabular-nums',
+                  'text-sm font-bold tabular-nums sm:text-base',
                   totals.receivablesTotal > 0.001
                     ? 'text-amber-700 dark:text-amber-400'
                     : 'text-zinc-900 dark:text-white',
@@ -442,79 +461,81 @@ export function SalesPage() {
               </p>
               <p className="text-[10px] text-zinc-400">{receivables.length} invoices</p>
             </div>
-            <div className="col-span-2 rounded-lg border border-zinc-200/90 bg-white px-2.5 py-2 sm:col-span-1 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="px-2.5 py-2 sm:px-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
                 Paid
               </p>
-              <p className="mt-0.5 text-sm font-bold tabular-nums text-zinc-900 dark:text-white">
+              <p className="text-sm font-bold tabular-nums text-zinc-900 sm:text-base dark:text-white">
                 {paidSales.length}
               </p>
-              <p className="text-[10px] text-zinc-400">Fully settled</p>
+              <p className="text-[10px] text-zinc-400">Settled</p>
             </div>
           </div>
         ) : null}
 
-        {/* Simple 2-tab underline switch */}
-        <div className="flex items-end gap-4 border-b border-zinc-200 dark:border-zinc-800">
-          <button
-            type="button"
-            onClick={() => setMainTab('sales')}
-            className={cn(
-              '-mb-px border-b-2 pb-2 text-sm font-semibold transition-colors',
-              mainTab === 'sales'
-                ? 'border-zinc-900 text-zinc-900 dark:border-white dark:text-white'
-                : 'border-transparent text-zinc-400 hover:text-zinc-700',
-            )}
-          >
-            Sales
-            <span className="ml-1.5 text-xs font-medium tabular-nums text-zinc-400">
-              {commercialSales.length}
-            </span>
-          </button>
-          {user?.organization?.enableMarketShops !== false && (
-          <button
-            type="button"
-            onClick={() => setMainTab('transfers')}
-            className={cn(
-              '-mb-px border-b-2 pb-2 text-sm font-semibold transition-colors',
-              mainTab === 'transfers'
-                ? 'border-zinc-900 text-zinc-900 dark:border-white dark:text-white'
-                : 'border-transparent text-zinc-400 hover:text-zinc-700',
-            )}
-          >
-            Shop transfers
-            <span className="ml-1.5 text-xs font-medium tabular-nums text-zinc-400">
-              {transfers.length}
-            </span>
-          </button>
+        {/* Toolbar: show Sales / Shop transfers tab only when shops are enabled and not on pellet sales */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {shopsEnabled && !isPelletSales ? (
+            <div className="flex items-end gap-4 border-b border-zinc-200 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setMainTab('sales')}
+                className={cn(
+                  '-mb-px border-b-2 pb-1.5 text-xs font-semibold transition-colors',
+                  mainTab === 'sales'
+                    ? 'border-zinc-900 text-zinc-900 dark:border-white dark:text-white'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-700',
+                )}
+              >
+                Sales
+                <span className="ml-1.5 text-[11px] font-medium tabular-nums text-zinc-400">
+                  {commercialSales.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainTab('transfers')}
+                className={cn(
+                  '-mb-px border-b-2 pb-1.5 text-xs font-semibold transition-colors',
+                  mainTab === 'transfers'
+                    ? 'border-zinc-900 text-zinc-900 dark:border-white dark:text-white'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-700',
+                )}
+              >
+                Shop transfers
+                <span className="ml-1.5 text-[11px] font-medium tabular-nums text-zinc-400">
+                  {transfers.length}
+                </span>
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Invoices <span className="ml-1 font-normal tabular-nums text-zinc-400">{commercialSales.length}</span>
+            </p>
           )}
+
+          {mainTab === 'sales' || !shopsEnabled || isPelletSales ? (
+            <Select value={salesFilter} onValueChange={(v) => setSalesFilter(v as SalesFilter)}>
+              <SelectTrigger className="h-8 w-[150px] bg-white text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">
+                  All ({commercialSales.length})
+                </SelectItem>
+                <SelectItem value="unpaid" className="text-xs">
+                  Unpaid ({receivables.length})
+                </SelectItem>
+                <SelectItem value="paid" className="text-xs">
+                  Paid ({paidSales.length})
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          ) : null}
         </div>
 
-        {mainTab === 'sales' || !shopsEnabled ? (
+        {mainTab === 'sales' || !shopsEnabled || isPelletSales ? (
           <>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'all', label: 'All', count: commercialSales.length },
-                  { id: 'unpaid', label: 'Unpaid', count: receivables.length },
-                  { id: 'paid', label: 'Paid', count: paidSales.length },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setSalesFilter(f.id)}
-                  className={cn(
-                    'rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors',
-                    salesFilter === f.id
-                      ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-                      : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300',
-                  )}
-                >
-                  {f.label} {f.count}
-                </button>
-              ))}
-            </div>
 
             <div className="md:hidden space-y-1.5">
               {(salesFilter === 'unpaid' ? overview.isLoading : sales.isLoading) ? (

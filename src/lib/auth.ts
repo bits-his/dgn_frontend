@@ -114,6 +114,11 @@ export function clearSession() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
   localStorage.removeItem(ACTIVE_ORG_KEY)
+  try {
+    sessionStorage.clear()
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function hasPermission(user: AuthUser | null, permission: string) {

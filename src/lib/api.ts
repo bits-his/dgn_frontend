@@ -71,8 +71,20 @@ api.interceptors.response.use(
     const requestPath = error.config?.url || ''
     if (status && status >= 500 && !String(requestPath).includes('/client-errors')) {
       recordActivity('request', `${error.config?.method?.toUpperCase() || 'GET'} ${requestPath} failed`)
+      const respData = error.response?.data
+      const detail =
+        (respData && typeof respData === 'object' && (respData.detail || respData.err || respData.error || respData.message)) ||
+        error.message ||
+        'Server request failed'
+      const stack =
+        respData && typeof respData === 'object'
+          ? JSON.stringify(respData, null, 2)
+          : typeof respData === 'string'
+            ? respData
+            : undefined
       reportClientError({
-        message: error.response?.data?.err || error.message || 'Server request failed',
+        message: String(detail),
+        stack,
         method: error.config?.method,
         path: requestPath,
         statusCode: status,

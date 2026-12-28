@@ -27,27 +27,40 @@ function kg(n: number | null | undefined) {
 }
 
 const TX_REASON_LABEL: Record<string, string> = {
-  RECEIVE: 'Received',
-  RECEIPT: 'Scrap received',
+  RECEIVE: 'Buying',
+  RECEIVING: 'Buying',
+  RECEIPT: 'Buying',
   TRANSFER: 'Transfer',
-  CONSUME: 'Used in process',
-  PROCESS_CONSUME: 'Used in process',
-  PROCESS_OUTPUT: 'Produced',
-  OUTPUT: 'Produced',
-  PRODUCTION_ISSUE: 'Issued to machine',
+  TRANSFER_IN: 'Transfer in',
+  TRANSFER_OUT: 'Transfer out',
+  CONSUMPTION: 'Used in stage',
+  CONSUME: 'Used in stage',
+  PROCESS_CONSUME: 'Used in stage',
+  PROCESS_OUTPUT: 'Stage output',
+  OUTPUT: 'Stage output',
+  PRODUCTION_ISSUE: 'Sent to machine',
   PRODUCTION_OUTPUT: 'Finished goods',
   SALE: 'Sold',
   RETURN: 'Returned',
   WRITEOFF: 'Written off',
   WRITE_OFF: 'Written off',
   ADJUSTMENT: 'Adjustment',
-  RECYCLE: 'Moved to recycling',
-  REWORK: 'Rework',
-  SCRAP: 'Scrapped',
+  RECYCLE: 'Recycling',
+  REWORK: 'Re-crushing',
+  SCRAP: 'Waste',
 }
 
-function txReasonLabel(reason?: string | null) {
-  if (!reason) return 'Stock move'
+function txReasonLabel(reason?: string | null, notes?: string | null) {
+  const noteStr = String(notes || '').toLowerCase()
+  if (noteStr.includes('merged from')) return 'Merged'
+  if (noteStr.includes('crushing')) return 'Crushing'
+  if (noteStr.includes('washing')) return 'Washing'
+  if (noteStr.includes('sieving')) return 'Sieving'
+  if (noteStr.includes('recrushing') || noteStr.includes('re-crush')) return 'Re-crushing'
+  if (noteStr.includes('recycling')) return 'Recycling'
+  if (noteStr.includes('sent for recycling')) return 'Sent to recycling'
+  if (noteStr.includes('recycle store sale') || noteStr.includes('sold ')) return 'Sold'
+  if (!reason) return 'Move'
   const key = String(reason).trim().toUpperCase().replace(/[\s-]+/g, '_')
   if (TX_REASON_LABEL[key]) return TX_REASON_LABEL[key]
   return String(reason)
@@ -56,14 +69,12 @@ function txReasonLabel(reason?: string | null) {
     .replace(/^\w/, (c) => c.toUpperCase())
 }
 
-function formatAuditAction(action?: string | null) {
-  if (!action) return 'Updated'
-  return String(action)
-    .toLowerCase()
-    .replace(/[._-]+/g, ' ')
-    .replace(/\s+/g, ' ')
+function txSimpleNote(notes?: string | null) {
+  if (!notes) return null
+  return String(notes)
+    .replace(/^(CRUSHING|WASHING|SIEVING|RECRUSHING|RECYCLING)\s+consume\s+/i, 'Used from ')
+    .replace(/^(CRUSHING|WASHING|SIEVING|RECRUSHING|RECYCLING)\s+output\s+/i, 'Created ')
     .trim()
-    .replace(/^\w/, (c) => c.toUpperCase())
 }
 
 function formatMinutes(mins: number | null | undefined) {
@@ -268,6 +279,25 @@ export function BatchDetailPage() {
             supplier?: { name: string }
             photoUrls?: string[] | string | null
             photoMeta?: PhotoMeta[] | string | null
+          }
+          batchMovements?: Array<{
+            id: number
+            direction: string
+            reason: string
+            qty: number
+            uom: string
+            businessDate?: string | null
+            createdAt?: string | null
+            referenceType?: string | null
+            notes?: string | null
+            locationName?: string | null
+            actorName?: string | null
+          }>
+          movementSummary?: {
+            startedQty: number
+            remainingQty: number
+            wasteQty: number
+            outQty: number
           }
           processRuns?: ProcessRunRow[]
           productionRun?: {
@@ -935,18 +965,29 @@ export function BatchDetailPage() {
       ) : null
 
     const flowCard = (
-      <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2 shadow-xs">
-        <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">From</p>
+      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center rounded-md bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+              {typeLabel}
+            </span>
+            <span className="text-xs font-semibold text-zinc-900">
+              {batch.location?.name || 'Factory'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
             {(batch.inputs || []).length > 0 ? (
-              <div className="mt-0.5 flex flex-wrap gap-1">
+              <>
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                  From
+                </span>
                 {(batch.inputs || []).slice(0, 3).map((link) =>
                   link.fromBatch ? (
                     <Link
                       key={link.id}
                       to={`/batches/${encodeURIComponent(link.fromBatch.batchNumber)}`}
-                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
                     >
                       {link.fromBatch.batchNumber}
                       <span className="font-sans font-normal text-zinc-500">
@@ -955,82 +996,75 @@ export function BatchDetailPage() {
                     </Link>
                   ) : null,
                 )}
-                {(batch.inputs || []).length > 3 && (
+                {(batch.inputs || []).length > 3 ? (
                   <span className="text-[11px] text-zinc-500">
                     +{(batch.inputs || []).length - 3} more
                   </span>
-                )}
-              </div>
+                ) : null}
+              </>
             ) : receipt?.supplier?.name ? (
-              <p className="mt-0.5 text-xs font-semibold text-zinc-800 truncate">
-                {receipt.supplier.name}{' '}
-                <span className="font-normal text-zinc-500">· Scrap buy</span>
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs text-zinc-500">Origin batch</p>
-            )}
-          </div>
-
-          <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
-
-          <div className="min-w-0 sm:border-x sm:border-zinc-100 sm:px-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Current</p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-              <span className="text-xs font-semibold text-zinc-900">
-                {batch.location?.name || typeLabel}
+              <span className="text-[11px] text-zinc-500">
+                Bought from <strong className="text-zinc-800">{receipt.supplier.name}</strong>
               </span>
-              <span className="inline-flex items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                {typeLabel}
-              </span>
-              <span className="text-xs font-bold tabular-nums text-emerald-700">
-                {kg(usableKg)}
-              </span>
-            </div>
-          </div>
+            ) : null}
 
-          <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
-
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Going to</p>
             {(batch.outputs || []).length > 0 ? (
-              <div className="mt-0.5 flex flex-wrap gap-1">
+              <>
+                <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                  Moved to
+                </span>
                 {(batch.outputs || []).slice(0, 3).map((link) =>
                   link.toBatch ? (
                     <Link
                       key={link.id}
                       to={`/batches/${encodeURIComponent(link.toBatch.batchNumber)}`}
-                      className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--accent-strong)] hover:bg-zinc-100"
+                      className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
                     >
                       {link.toBatch.batchNumber}
-                      <span className="font-sans font-normal text-zinc-500">
+                      <span className="font-sans font-normal text-emerald-700/80">
                         · {TYPE_LABEL[link.toBatch.batchType] || link.toBatch.batchType}
                       </span>
                     </Link>
                   ) : null,
                 )}
-                {(batch.outputs || []).length > 3 && (
+                {(batch.outputs || []).length > 3 ? (
                   <span className="text-[11px] text-zinc-500">
                     +{(batch.outputs || []).length - 3} more
                   </span>
-                )}
-              </div>
-            ) : usableKg > 0.001 ? (
-              <p className="mt-0.5 text-xs font-medium text-zinc-700">
-                {batch.batchType === 'SCRAP'
-                  ? 'Ready for Crushing'
-                  : batch.batchType === 'CRUSH'
-                    ? 'Ready for Washing'
-                    : batch.batchType === 'WASH'
-                      ? 'Ready for Re-crushing / Recycle store'
-                      : batch.batchType === 'DRY'
-                        ? 'Ready for Material store / Recycling'
-                        : 'Available at current location'}
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs text-zinc-500">Completed / 0 kg left</p>
-            )}
+                ) : null}
+              </>
+            ) : null}
           </div>
         </div>
+
+        {batch.movementSummary ? (
+          <div className="grid grid-cols-2 divide-x divide-zinc-100 border-t border-zinc-100 bg-zinc-50/60 sm:grid-cols-4">
+            <div className="px-3 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Started</p>
+              <p className="text-xs font-bold tabular-nums text-zinc-900">
+                {Number(batch.movementSummary.startedQty || 0).toLocaleString()} {batch.uom || 'kg'}
+              </p>
+            </div>
+            <div className="px-3 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Used / Out</p>
+              <p className="text-xs font-bold tabular-nums text-zinc-700">
+                {Number(batch.movementSummary.outQty || 0).toLocaleString()} {batch.uom || 'kg'}
+              </p>
+            </div>
+            <div className="px-3 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Waste</p>
+              <p className="text-xs font-bold tabular-nums text-rose-600">
+                {Number(batch.movementSummary.wasteQty || 0).toLocaleString()} {batch.uom || 'kg'}
+              </p>
+            </div>
+            <div className="px-3 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Left now</p>
+              <p className="text-xs font-bold tabular-nums text-emerald-700">
+                {Number(batch.movementSummary.remainingQty || 0).toLocaleString()} {batch.uom || 'kg'}
+              </p>
+            </div>
+          </div>
+        ) : null}
       </div>
     )
 
@@ -1040,7 +1074,7 @@ export function BatchDetailPage() {
     const hasLinkRows = inputLinks.length > 0 || outputLinks.length > 0
 
     const movementsCard =
-      hasLinkRows || txList.length > 0 || detail.data.auditLogs.length > 0 ? (
+      hasLinkRows || txList.length > 0 ? (
         <Card className="!overflow-hidden !p-0">
           <button
             type="button"
@@ -1048,15 +1082,12 @@ export function BatchDetailPage() {
             onClick={() => setStockAuditOpen((o) => !o)}
           >
             <div>
-              <h2 className="text-sm font-semibold sm:text-base">Batch movements &amp; audit</h2>
+              <h2 className="text-sm font-semibold sm:text-base">Batch movements</h2>
               <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
                 {inputLinks.length + outputLinks.length} batch link
                 {inputLinks.length + outputLinks.length !== 1 ? 's' : ''}
                 {' · '}
-                {txList.length} stock move{txList.length !== 1 ? 's' : ''}
-                {' · '}
-                {detail.data.auditLogs.length} audit event
-                {detail.data.auditLogs.length !== 1 ? 's' : ''}
+                {txList.length} move{txList.length !== 1 ? 's' : ''}
               </p>
             </div>
             {stockAuditOpen ? (
@@ -1149,10 +1180,10 @@ export function BatchDetailPage() {
                               {tx.location?.name || '—'}
                             </td>
                             <td className="px-3 py-2 text-xs">
-                              <p className="font-medium text-zinc-800">{txReasonLabel(tx.reason)}</p>
+                              <p className="font-semibold text-zinc-900">{txReasonLabel(tx.reason, tx.notes)}</p>
                               {tx.notes && (
                                 <p className="text-[11px] text-[var(--ink-muted)] leading-snug mt-0.5">
-                                  {tx.notes}
+                                  {txSimpleNote(tx.notes)}
                                 </p>
                               )}
                             </td>
@@ -1167,35 +1198,7 @@ export function BatchDetailPage() {
                 </div>
               )}
 
-              {detail.data.auditLogs.length > 0 && (
-                <div className={txList.length > 0 ? 'border-t border-[var(--line)]' : ''}>
-                  <p className="px-3 sm:px-4 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                    Audit log
-                  </p>
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[400px] text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-[var(--line)] bg-zinc-50 text-xs text-[var(--ink-faint)]">
-                          <th className="px-3 sm:px-4 py-2 font-semibold">Date &amp; time</th>
-                          <th className="px-3 sm:px-4 py-2 font-semibold">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detail.data.auditLogs.map((log) => (
-                          <tr key={log.id} className="border-b border-[var(--line)] last:border-b-0">
-                            <td className="px-3 sm:px-4 py-2 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
-                              {formatDateTime(log.createdAt)}
-                            </td>
-                            <td className="px-3 sm:px-4 py-2 text-xs">
-                              {formatAuditAction(log.action)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+              {null}
             </div>
           )}
         </Card>
@@ -1227,19 +1230,19 @@ export function BatchDetailPage() {
                   Cost / kg
                 </p>
                 <p className="mt-0.5 text-base font-bold tabular-nums tracking-tight text-[var(--ink)] sm:text-xl">
-                  {usableKg > 0 && displayTotal > 0
-                    ? `${money(+(displayTotal / usableKg).toFixed(2))}/kg`
-                    : unitCost > 0
-                      ? `${money(unitCost)}/kg`
+                  {unitCost > 0
+                    ? `${money(unitCost)}/kg`
+                    : usableKg > 0 && displayTotal > 0 && !(batch.inputs && batch.inputs.length > 0)
+                      ? `${money(+(displayTotal / usableKg).toFixed(2))}/kg`
                       : '—'}
                 </p>
               </div>
               <div className="rounded-lg border border-[var(--line)] bg-zinc-50/80 px-2.5 py-2 sm:px-3.5 sm:py-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-faint)]">
-                  Qty available
+                  Left now
                 </p>
-                <p className="mt-0.5 text-base font-bold tabular-nums tracking-tight text-[var(--ink)] sm:text-xl">
-                  {kg(usableKg)}
+                <p className="mt-0.5 text-base font-bold tabular-nums tracking-tight text-emerald-700 sm:text-xl">
+                  {kg(Number(batch.qtyRemaining ?? usableKg))}
                 </p>
               </div>
             </div>
@@ -1265,8 +1268,8 @@ export function BatchDetailPage() {
               />
               <Fact
                 compact
-                label="Quantity purchased"
-                value={kg(Number(receipt?.netWeight || qtyKg))}
+                label={(batch.inputs || []).length > 0 ? 'Merged quantity' : 'Quantity purchased'}
+                value={kg((batch.inputs || []).length > 0 ? Number(batch.qtyIn || qtyKg) : Number(receipt?.netWeight || qtyKg))}
               />
               <Fact
                 compact
@@ -1579,6 +1582,34 @@ export function BatchDetailPage() {
               <p className="mt-0.5 text-xs text-zinc-500">Origin batch</p>
             )}
           </div>
+          {batch.movementSummary ? (
+            <div className="col-span-full grid grid-cols-2 divide-x divide-zinc-100 border-t border-zinc-100 pt-2 sm:grid-cols-4">
+              <div className="px-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Started</p>
+                <p className="text-xs font-bold tabular-nums text-zinc-900">
+                  {Number(batch.movementSummary.startedQty || 0).toLocaleString()} {batch.uom || 'kg'}
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Moved / Out</p>
+                <p className="text-xs font-bold tabular-nums text-zinc-700">
+                  {Number(batch.movementSummary.outQty || 0).toLocaleString()} {batch.uom || 'kg'}
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Waste</p>
+                <p className="text-xs font-bold tabular-nums text-rose-600">
+                  {Number(batch.movementSummary.wasteQty || 0).toLocaleString()} {batch.uom || 'kg'}
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">Left now</p>
+                <p className="text-xs font-bold tabular-nums text-emerald-700">
+                  {Number(batch.movementSummary.remainingQty || 0).toLocaleString()} {batch.uom || 'kg'}
+                </p>
+              </div>
+            </div>
+          ) : null}
 
           <ArrowRight className="hidden sm:block size-3.5 text-zinc-300 shrink-0" />
 
@@ -2107,9 +2138,9 @@ export function BatchDetailPage() {
                             </td>
                             <td className="px-3 py-2.5 text-zinc-700 whitespace-nowrap text-xs">{tx.location?.name || '—'}</td>
                             <td className="px-3 py-2.5 text-xs">
-                              <p className="font-medium text-zinc-800">{txReasonLabel(tx.reason)}</p>
+                              <p className="font-semibold text-zinc-900">{txReasonLabel(tx.reason, tx.notes)}</p>
                               {tx.notes && (
-                                <p className="text-[11px] text-[var(--ink-muted)] leading-snug mt-0.5">{tx.notes}</p>
+                                <p className="text-[11px] text-[var(--ink-muted)] leading-snug mt-0.5">{txSimpleNote(tx.notes)}</p>
                               )}
                             </td>
                             <td className="px-4 py-2.5 text-right tabular-nums font-semibold whitespace-nowrap text-xs">{tx.qty} {tx.uom}</td>
@@ -2121,32 +2152,7 @@ export function BatchDetailPage() {
                 </div>
               )}
 
-              {/* Audit log */}
-              {detail.data.auditLogs.length > 0 && (
-                <div className={`${ (batch.inventoryTransactions || []).length > 0 ? 'border-t border-[var(--line)]' : '' }`}>
-                  <p className="px-4 pt-3 pb-1 text-xs font-bold uppercase tracking-widest text-zinc-400">Audit log</p>
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[420px] text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-[var(--line)] bg-zinc-50 text-xs text-[var(--ink-faint)]">
-                          <th className="px-4 py-2.5 font-semibold">Date &amp; time</th>
-                          <th className="px-4 py-2.5 font-semibold">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detail.data.auditLogs.map((log) => (
-                          <tr key={log.id} className="border-b border-[var(--line)]">
-                            <td className="px-4 py-2.5 tabular-nums text-[var(--ink-muted)] whitespace-nowrap text-xs">
-                              {formatDateTime(log.createdAt)}
-                            </td>
-                            <td className="px-4 py-2.5 text-xs">{formatAuditAction(log.action)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+              {null}
 
             </div>
           )}

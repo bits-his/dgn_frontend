@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Search,
@@ -205,7 +205,9 @@ export function NewSalePage() {
     Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
   const [searchParams] = useSearchParams()
-  const isRecyclingOnly = user?.organization?.factoryType === 'RECYCLING'
+  const location = useLocation()
+  const isPelletRoute = location.pathname.startsWith('/pellet-sales')
+  const isRecyclingOnly = user?.organization?.factoryType === 'RECYCLING' || isPelletRoute
   const [saleTab, setSaleTab] = useState<'finished' | 'recycled'>(
     searchParams.get('tab') === 'recycled' || isRecyclingOnly ? 'recycled' : 'finished',
   )
@@ -1461,13 +1463,18 @@ function RecycledSaleForm() {
         })
         setOk(`Sent 1 invoice (${activeItems.length} item${activeItems.length === 1 ? '' : 's'} · ${totalKg.toLocaleString()} kg) to ${resolvedBuyerName}.`)
       } else {
+        let remainingPaid = paidAmount
         for (const item of activeItems) {
+          const lineTotal = +(item.qty * item.price).toFixed(2)
+          const linePaid = +Math.min(remainingPaid, lineTotal).toFixed(2)
+          remainingPaid = +Math.max(0, remainingPaid - linePaid).toFixed(2)
           await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, {
             qty: item.qty,
             unitPrice: item.price,
             buyerName: resolvedBuyerName,
             customerId: buyerMode === 'distributor' ? Number(selectedDistributor) : undefined,
             colorCode: item.row.colorCode || undefined,
+            amountPaid: linePaid,
             paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
             notes: `${notes.trim()}${creditNote}`.trim() || undefined,
           })
@@ -1477,9 +1484,14 @@ function RecycledSaleForm() {
       setInputs({})
       setPaidNow('')
       setNotes('')
-      await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
-      await queryClient.invalidateQueries({ queryKey: ['inter-company-orders'] })
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['recycle-store'] }),
+        queryClient.invalidateQueries({ queryKey: ['inter-company-orders'] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+        queryClient.invalidateQueries({ queryKey: ['sales'] }),
+        queryClient.invalidateQueries({ queryKey: ['receivables'] }),
+        queryClient.invalidateQueries({ queryKey: ['distributors'] }),
+      ])
     } catch (error: unknown) {
       setErr(
         (error as { response?: { data?: { err?: string } } })?.response?.data?.err ||
