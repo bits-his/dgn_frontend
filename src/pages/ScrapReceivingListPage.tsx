@@ -109,8 +109,9 @@ export function ScrapReceivingListPage() {
   const [deleteError, setDeleteError] = useState('')
   const [mergeError, setMergeError] = useState('')
   const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const orgId = user?.organization?.id ?? 0
   const receiptsQuery = useQuery({
-    queryKey: ['scrap-receipts'],
+    queryKey: ['scrap-receipts', orgId],
     queryFn: async () => {
       const { data } = await api.get('/receiving/scrap')
       return data.data as ScrapReceiptRow[]

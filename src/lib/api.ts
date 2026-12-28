@@ -30,7 +30,7 @@ api.interceptors.request.use((config) => {
       : `Bearer ${token}`
   }
 
-  const activeOrgId = localStorage.getItem('dgn_active_org_id')
+  const activeOrgId = localStorage.getItem('dgn_active_org_id') || String(getStoredUser()?.organization?.id || '')
   if (activeOrgId && Number(activeOrgId) > 0 && !config.headers['X-Organization-Id']) {
     config.headers['X-Organization-Id'] = String(activeOrgId)
   }
@@ -65,7 +65,14 @@ async function confirmSessionInvalid(token: string): Promise<boolean> {
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const headerOrg = Number(response.headers?.['x-active-organization-id'] || 0)
+    const storedOrg = Number(getStoredUser()?.organization?.id || 0)
+    if (headerOrg > 0 && storedOrg > 0 && headerOrg !== storedOrg) {
+      queryClient.clear()
+    }
+    return response
+  },
   async (error) => {
     const status = error.response?.status
     const requestPath = error.config?.url || ''

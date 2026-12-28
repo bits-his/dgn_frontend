@@ -134,6 +134,11 @@ function HomeOrGroup() {
   return <HomePage />
 }
 
+function ScopedAppShell() {
+  const orgId = useAuthStore((s) => s.user?.organization?.id ?? 0)
+  return <AppShell key={orgId} />
+}
+
 function ProductionRunRedirect() {
   const { id } = useParams()
   const runs = useQuery({
@@ -252,7 +257,7 @@ function App() {
               <Route path="/shop/sales/:saleNumber/invoice" element={<ShopSaleInvoicePage />} />
               <Route path="/shop/sales/:saleNumber/receipt" element={<ShopSaleReceiptPage />} />
               <Route element={<FactoryMenuGate />}>
-              <Route element={<AppShell />}>
+              <Route element={<ScopedAppShell />}>
                 <Route path="/" element={<HomeOrGroup />} />
                 <Route path="/account" element={<AccountSecurityPage />} />
                 <Route path="/billing" element={<FactoryBillingPage />} />
