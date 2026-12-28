@@ -61,7 +61,7 @@ function getSuggestedAction(row: ErrorDetail): { title: string; tip: string } {
   if (code >= 500 || msg.includes('sequelize') || msg.includes('database') || msg.includes('column')) {
     return {
       title: 'Server or database error',
-      tip: 'Check the stack trace above and run pm2 logs factory-manager on the VPS. If it mentions a missing column or table, restart the backend so schema sync runs.',
+      tip: 'Inspect the backend error message and response payload above. If it mentions a missing column or table, restart the backend so schema sync runs.',
     }
   }
   if (row.source === 'ui') {
@@ -181,51 +181,51 @@ export function PlatformErrorDetailPage() {
       ) : errorQuery.isError || !row ? (
         <p className="py-6 text-sm text-red-600">Could not load this error.</p>
       ) : (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                row.status === 'OPEN' ? 'bg-rose-50 text-rose-800' : 'bg-teal-50 text-teal-800'
-              }`}
-            >
-              {row.status === 'OPEN' ? <AlertCircle className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
-              {row.status === 'OPEN' ? 'Open issue' : 'Resolved'}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-              {row.source === 'ui' ? <Monitor className="size-3.5" /> : <Server className="size-3.5" />}
-              {row.source === 'ui' ? 'Browser screen' : 'Backend server'}
-            </span>
-            {row.statusCode ? (
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                HTTP {row.statusCode}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  row.status === 'OPEN' ? 'bg-rose-50 text-rose-800' : 'bg-teal-50 text-teal-800'
+                }`}
+              >
+                {row.status === 'OPEN' ? <AlertCircle className="size-3" /> : <CheckCircle2 className="size-3" />}
+                {row.status === 'OPEN' ? 'Open' : 'Resolved'}
               </span>
-            ) : null}
-            <span className="text-xs text-slate-500">
-              {row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}
-            </span>
-          </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                {row.source === 'ui' ? <Monitor className="size-3" /> : <Server className="size-3" />}
+                {row.source === 'ui' ? 'Frontend' : 'Backend'}
+              </span>
+              {row.statusCode ? (
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                  HTTP {row.statusCode}
+                </span>
+              ) : null}
+              <span className="text-[11px] text-slate-500">
+                {row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}
+              </span>
+            </div>
 
-          {row ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5">
-              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => copyText('id', String(row.id))}>
-                <Copy className="mr-1.5 size-3.5" />
-                {copied === 'id' ? 'Copied ID' : 'Copy error ID'}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => copyText('id', String(row.id))}>
+                <Copy className="mr-1 size-3" />
+                {copied === 'id' ? 'Copied' : 'ID'}
               </Button>
-              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => copyText('summary', diagnosticSummary)}>
-                <Copy className="mr-1.5 size-3.5" />
-                {copied === 'summary' ? 'Copied summary' : 'Copy diagnostic summary'}
+              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => copyText('summary', diagnosticSummary)}>
+                <Copy className="mr-1 size-3" />
+                {copied === 'summary' ? 'Copied' : 'Summary'}
               </Button>
-              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={exportDiagnostic}>
-                <Download className="mr-1.5 size-3.5" />
-                Export JSON
+              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={exportDiagnostic}>
+                <Download className="mr-1 size-3" />
+                JSON
               </Button>
             </div>
-          ) : null}
+          </div>
 
           {row.stack ? (
-            <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                <span>Stack trace</span>
+            <section className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950">
+              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                <span>Backend error / response</span>
                 <button
                   type="button"
                   onClick={() => copyText('stack', row.stack || '')}
@@ -234,55 +234,60 @@ export function PlatformErrorDetailPage() {
                   {copied === 'stack' ? 'Copied' : 'Copy'}
                 </button>
               </div>
-              <pre className="max-h-64 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-slate-100 whitespace-pre-wrap">
+              <pre className="max-h-60 overflow-auto p-2.5 font-mono text-[11px] leading-relaxed text-slate-100 whitespace-pre-wrap">
                 {row.stack}
               </pre>
             </section>
-          ) : null}
-
-          {suggestion ? (
-            <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-              <div className="flex items-start gap-2.5">
-                <Lightbulb className="mt-0.5 size-4 shrink-0 text-amber-700" />
-                <div>
-                  <p className="text-xs font-semibold text-amber-950">{suggestion.title}</p>
-                  <p className="mt-0.5 text-xs text-amber-900/90">{suggestion.tip}</p>
-                </div>
+          ) : suggestion ? (
+            <section className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2">
+              <div className="flex items-start gap-2">
+                <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
+                <p className="text-xs text-amber-950">
+                  <strong>{suggestion.title}:</strong> {suggestion.tip}
+                </p>
               </div>
             </section>
           ) : null}
 
           {(() => {
-            const isServer = row.source !== 'ui'
             const infoItems: Array<{ label: string; value: string; mono?: boolean }> = []
-            if (isServer && (row.method || row.path)) {
+            if (row.method || row.path) {
               infoItems.push({
-                label: 'API Endpoint',
+                label: 'Endpoint',
                 value: [row.method, row.path].filter(Boolean).join(' '),
                 mono: true,
               })
             }
-            if (!isServer && row.pageUrl) {
+            if (row.pageUrl) {
               infoItems.push({ label: 'Page URL', value: row.pageUrl, mono: true })
             }
-            if (isServer && row.pageUrl) {
-              infoItems.push({ label: 'Triggered from page', value: row.pageUrl, mono: true })
-            }
-            infoItems.push({ label: 'Factory', value: row.factoryName || 'Platform / unknown' })
+            infoItems.push({ label: 'Factory', value: row.factoryName || 'Platform' })
             infoItems.push({
-              label: 'Affected user',
+              label: 'User',
               value: [row.actorName, row.actorEmail].filter(Boolean).join(' · ') || 'Not signed in',
             })
             if (row.ipAddress) {
-              infoItems.push({ label: 'IP address', value: formatIp(row.ipAddress), mono: true })
+              infoItems.push({ label: 'IP', value: formatIp(row.ipAddress), mono: true })
             }
             if (row.userAgent) {
-              infoItems.push({ label: 'Browser / Device', value: row.userAgent.slice(0, 72) })
+              infoItems.push({ label: 'Device', value: row.userAgent.slice(0, 60) })
             }
             return (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-3">
                 {infoItems.map((item) => (
-                  <Info key={item.label} label={item.label} value={item.value} mono={item.mono} />
+                  <div key={item.label} className="bg-white px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                      {item.label}
+                    </p>
+                    <p
+                      className={`mt-0.5 truncate text-xs font-medium text-slate-900 ${
+                        item.mono ? 'font-mono text-[11px]' : ''
+                      }`}
+                      title={item.value}
+                    >
+                      {item.value}
+                    </p>
+                  </div>
                 ))}
               </div>
             )
@@ -372,16 +377,5 @@ export function PlatformErrorDetailPage() {
         </div>
       )}
     </PageLayout>
-  )
-}
-
-function Info({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-      <p className="text-[11px] font-medium text-slate-500">{label}</p>
-      <p className={`mt-0.5 truncate text-xs font-medium text-slate-900 ${mono ? 'font-mono text-[11px]' : ''}`}>
-        {value}
-      </p>
-    </div>
   )
 }

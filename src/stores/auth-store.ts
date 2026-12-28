@@ -20,17 +20,21 @@ type AuthState = {
   refreshSession: () => Promise<void>
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   token: null,
   hydrated: false,
   refreshSession: async () => {
     const token = getStoredToken()
+    const prevOrgId = get().user?.organization?.id
     if (!token) {
       set({ user: null, token: null })
       return
     }
     const { data } = await api.get('/auth/me')
+    if (prevOrgId && data?.organization?.id && prevOrgId !== data.organization.id) {
+      queryClient.clear()
+    }
     storeSession(token, data)
     set({ user: data, token })
   },
@@ -44,6 +48,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     try {
       const { data } = await api.get('/auth/me')
+      if (cached?.organization?.id && data?.organization?.id && cached.organization.id !== data.organization.id) {
+        queryClient.clear()
+      }
       storeSession(token, data)
       set({ user: data, token, hydrated: true })
     } catch (err) {

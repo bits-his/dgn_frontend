@@ -7,6 +7,7 @@ function menuKeyForPath(pathname: string) {
     page.end ? pathname === page.to : pathname === page.to || pathname.startsWith(`${page.to}/`),
   )
   if (match) return match.key
+  if (pathname.startsWith('/pellet-sales')) return 'recycle_store'
   if (pathname.startsWith('/qc')) return 'qc'
   if (pathname.startsWith('/wallet') || pathname.startsWith('/processing-money')) return 'processing_money'
   if (pathname.startsWith('/shop/')) return 'distributors'

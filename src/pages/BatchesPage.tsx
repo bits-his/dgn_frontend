@@ -38,6 +38,7 @@ type BatchRow = {
   buyCost?: number | null
   buyPricePerKg?: number | null
   supplierName?: string | null
+  actorName?: string | null
   inboundForm?: string | null
   materialKind?: string | null
   scrapReceipt?: { inboundForm?: string | null } | null
@@ -280,6 +281,15 @@ export function BatchesPage() {
               },
             } as ColumnDef<BatchRow>,
           ]),
+      {
+        id: 'actorName',
+        header: buying ? 'Bought by' : 'By',
+        cell: ({ row }) => (
+          <span className="text-xs text-zinc-700 font-medium">
+            {row.original.actorName || '—'}
+          </span>
+        ),
+      },
       {
         id: 'stage',
         header: 'Stage',

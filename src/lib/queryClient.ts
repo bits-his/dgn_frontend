@@ -4,9 +4,9 @@ import { QueryClient } from '@tanstack/react-query'
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 60_000,
-      gcTime: 10 * 60_000,
-      refetchOnMount: true,
+      staleTime: 15_000,
+      gcTime: 5 * 60_000,
+      refetchOnMount: 'always',
       refetchOnWindowFocus: false,
       refetchOnReconnect: true,
       retry: 1,

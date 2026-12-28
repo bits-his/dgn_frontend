@@ -316,6 +316,9 @@ function App() {
                 <Route path="/qc" element={<QcPage />} />
                 <Route path="/qc/trends" element={<QcTrendsPage />} />
                 */}
+                <Route path="/pellet-sales" element={<SalesPage />} />
+                <Route path="/pellet-sales/new" element={<NewSalePage />} />
+                <Route path="/pellet-sales/:saleNumber" element={<SaleDetailPage />} />
                 <Route path="/sales" element={<SalesPage />} />
                 <Route path="/sales/new" element={<NewSalePage />} />
                 <Route path="/sales/:saleNumber" element={<SaleDetailPage />} />

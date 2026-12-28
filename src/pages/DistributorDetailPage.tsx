@@ -624,7 +624,15 @@ export function DistributorDetailPage() {
           {/* Issue stock lives on the distributors list — keep shop detail lean */}
           {!isOutletScoped(user) && canSell && !isShop ? (
             <Button size="sm" className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap" asChild>
-              <Link to={`/sales/new?customer=${d.id}`}>New sale</Link>
+              <Link
+                to={
+                  user?.organization?.factoryType === 'RECYCLING'
+                    ? `/pellet-sales/new?customer=${d.id}`
+                    : `/sales/new?customer=${d.id}`
+                }
+              >
+                New sale
+              </Link>
             </Button>
           ) : null}
           {isShop && canOutletSell ? (
@@ -1460,7 +1468,13 @@ export function DistributorDetailPage() {
                           >
                             <div className="min-w-0">
                               <Link
-                                to={row.isOutletSale ? `/shop/sales/${row.saleNumber}` : `/sales/${row.saleNumber}`}
+                                to={
+                                  row.isOutletSale
+                                    ? `/shop/sales/${row.saleNumber}`
+                                    : String(row.saleNumber || '').startsWith('SL-RAW-')
+                                      ? `/pellet-sales/${row.saleNumber}`
+                                      : `/sales/${row.saleNumber}`
+                                }
                                 className="font-mono text-[11px] font-semibold text-amber-800 hover:underline"
                               >
                                 {row.saleNumber}
@@ -1837,7 +1851,11 @@ export function DistributorDetailPage() {
                                           Factory Sale #{sale?.saleNumber}
                                         </span>
                                         <Link
-                                          to={`/sales/${sale?.saleNumber}`}
+                                          to={
+                                            String(sale?.saleNumber || '').startsWith('SL-RAW-')
+                                              ? `/pellet-sales/${sale?.saleNumber}`
+                                              : `/sales/${sale?.saleNumber}`
+                                          }
                                           className="font-semibold text-amber-800 hover:underline text-[11px] sm:text-xs flex items-center gap-1 shrink-0"
                                         >
                                           <span>View invoice</span>

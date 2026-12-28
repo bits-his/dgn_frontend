@@ -544,7 +544,7 @@ export function AppShell() {
                 ...processingNav,
                 ...recyclingNav,
                 ...(user?.organization?.factoryType === 'RECYCLING'
-                  ? [{ to: '/sales/new?tab=recycled', label: 'Pellet / raw sales', icon: Truck }]
+                  ? [{ to: '/pellet-sales', label: 'Pellet / raw sales', icon: Truck }]
                   : []),
               ]
               const showRecycleFlow = recycleFlowItems.some((i) => canAccessNavItem(user, i))

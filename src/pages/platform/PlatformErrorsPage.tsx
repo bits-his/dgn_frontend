@@ -168,78 +168,82 @@ export function PlatformErrorsPage() {
   return (
     <PageLayout
       title="Errors"
-      description="Grouped application errors from stored diagnostics so you can spot where issues come from and fix them quickly."
+      description="Stored frontend & backend errors with exact response payloads."
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-1.5">
-          {RANGE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setRange(opt.id)}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                range === opt.id
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+      <div className="space-y-3">
+        {/* Compact stat strip */}
+        <div className="grid grid-cols-2 divide-x divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white sm:grid-cols-5 sm:divide-y-0">
+          <div className="px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Total</p>
+            <p className="text-base font-bold tabular-nums text-slate-900">{stats.total}</p>
+          </div>
+          <div className="px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Open</p>
+            <p className={`text-base font-bold tabular-nums ${stats.open > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+              {stats.open}
+            </p>
+          </div>
+          <div className="px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Resolved</p>
+            <p className="text-base font-bold tabular-nums text-emerald-700">{stats.resolved}</p>
+          </div>
+          <div className="px-3 py-2">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Server 5xx</p>
+            <p className="text-base font-bold tabular-nums text-slate-900">{stats.server500}</p>
+          </div>
+          <div className="col-span-2 px-3 py-2 sm:col-span-1">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Users</p>
+            <p className="text-base font-bold tabular-nums text-slate-900">{stats.affectedUsers}</p>
+          </div>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="OPEN">Open</SelectItem>
-              <SelectItem value="RESOLVED">Resolved</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={source} onValueChange={setSource}>
-            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Source" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Screen and server</SelectItem>
-              <SelectItem value="ui">Screen (UI)</SelectItem>
-              <SelectItem value="backend">Server (API)</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={factoryFilter} onValueChange={setFactoryFilter}>
-            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Factory" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All factories</SelectItem>
-              {factoryNames.map((name) => (
-                <SelectItem key={name} value={name}>{name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {/* Single compact filter bar */}
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_130px_125px_145px_165px]">
           <Input
-            className="h-9 text-xs"
-            placeholder="Search error, route, factory, or user"
+            className="h-8 bg-white text-xs"
+            placeholder="Search error, endpoint, factory, or user…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          <KpiCard label="Errors" value={stats.total} />
-          <KpiCard label="Open" value={stats.open} tone={stats.open > 0 ? 'rose' : undefined} />
-          <KpiCard label="Resolved" value={stats.resolved} tone="emerald" />
-          <KpiCard label="Server / 5xx" value={stats.server500} />
-          <KpiCard label="Affected users" value={stats.affectedUsers} />
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-3">
-          <BreakdownCard title="Errors by factory" items={stats.byFactory} />
-          <BreakdownCard title="Errors by endpoint" items={stats.byEndpoint} mono />
-          <BreakdownCard title="Most frequent errors" items={stats.byGroup} />
+          <Select value={range} onValueChange={setRange}>
+            <SelectTrigger className="h-8 bg-white text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {RANGE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.id} value={opt.id} className="text-xs">{opt.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger className="h-8 bg-white text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All statuses</SelectItem>
+              <SelectItem value="OPEN" className="text-xs">Open</SelectItem>
+              <SelectItem value="RESOLVED" className="text-xs">Resolved</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={source} onValueChange={setSource}>
+            <SelectTrigger className="h-8 bg-white text-xs"><SelectValue placeholder="Source" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All sources</SelectItem>
+              <SelectItem value="ui" className="text-xs">Frontend (UI)</SelectItem>
+              <SelectItem value="backend" className="text-xs">Backend (API)</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={factoryFilter} onValueChange={setFactoryFilter}>
+            <SelectTrigger className="h-8 bg-white text-xs"><SelectValue placeholder="Factory" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All factories</SelectItem>
+              {factoryNames.map((name) => (
+                <SelectItem key={name} value={name} className="text-xs">{name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {errors.isError ? (
           <p className="py-6 text-sm text-red-600">Could not load errors.</p>
         ) : rows.length === 0 && !errors.isLoading ? (
-          <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-xs text-zinc-500">
+          <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 py-8 text-center text-xs text-zinc-500">
             No errors match these filters.
           </p>
         ) : (
@@ -247,68 +251,35 @@ export function PlatformErrorsPage() {
             <div className="hidden md:block">
               <CustomTable1 data={rows} columns={columns} loading={errors.isLoading} />
             </div>
-            <div className="grid gap-2 md:hidden">
+            <div className="grid gap-1.5 md:hidden">
               {rows.map((row) => (
-                <article key={row.id} className="rounded-lg border border-slate-200 bg-white px-3 py-3">
-                  <p className="text-sm font-semibold">{row.message}</p>
-                  <p className="mt-1 font-mono text-xs text-zinc-500">{row.path || row.pageUrl || 'Unknown place'}</p>
-                  <p className="mt-1 text-xs text-zinc-600">
-                    {row.actorName || row.actorEmail || 'Unknown'} · {row.factoryName || 'No factory'}
+                <Link
+                  key={row.id}
+                  to={`/platform/errors/${row.id}`}
+                  className="block rounded-lg border border-slate-200 bg-white px-3 py-2 hover:bg-slate-50"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="line-clamp-1 text-xs font-semibold text-slate-900">{row.message}</p>
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                        row.status === 'OPEN' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {row.status}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
+                    {row.method ? `${row.method} ` : ''}{row.path || row.pageUrl || '—'}
                   </p>
-                  <Button size="sm" variant="outline" className="mt-3" asChild>
-                    <Link to={`/platform/errors/${row.id}`}>Open</Link>
-                  </Button>
-                </article>
+                  <p className="mt-0.5 text-[10px] text-zinc-500">
+                    {row.factoryName || 'Platform'} · {row.actorName || row.actorEmail || 'Unknown'}
+                  </p>
+                </Link>
               ))}
             </div>
           </>
         )}
       </div>
     </PageLayout>
-  )
-}
-
-function KpiCard({ label, value, tone }: { label: string; value: number; tone?: 'rose' | 'emerald' }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p
-        className={`mt-1 text-2xl font-bold tabular-nums ${
-          tone === 'rose' ? 'text-rose-700' : tone === 'emerald' ? 'text-emerald-700' : 'text-slate-900'
-        }`}
-      >
-        {value}
-      </p>
-    </div>
-  )
-}
-
-function BreakdownCard({
-  title,
-  items,
-  mono,
-}: {
-  title: string
-  items: Array<[string, number]>
-  mono?: boolean
-}) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-      <h3 className="mb-2 text-xs font-semibold text-slate-900">{title}</h3>
-      {items.length === 0 ? (
-        <p className="text-xs text-slate-400">No data</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {items.map(([label, count]) => (
-            <li key={label} className="flex items-center justify-between gap-2 text-xs">
-              <span className={`truncate text-slate-700 ${mono ? 'font-mono text-[11px]' : ''}`}>{label}</span>
-              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
-                {count}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   )
 }
