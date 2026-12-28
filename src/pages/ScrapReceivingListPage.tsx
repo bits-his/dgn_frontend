@@ -106,6 +106,7 @@ export function ScrapReceivingListPage() {
   const user = useAuthStore((s) => s.user)
   const isAdmin = user?.roleCode === 'ADMIN'
   const bulkEnabled = Boolean(user?.organization?.enableBulkProcessing)
+  const allowDeleteAnyStage = Boolean((user?.organization as { allowDeleteScrapAnyStage?: boolean } | undefined)?.allowDeleteScrapAnyStage)
   const [deleteError, setDeleteError] = useState('')
   const [mergeError, setMergeError] = useState('')
   const [selectedIds, setSelectedIds] = useState<number[]>([])
@@ -359,9 +360,9 @@ export function ScrapReceivingListPage() {
                   variant="outline"
                   size="sm"
                   className="h-8 text-xs font-medium cursor-pointer text-rose-600 border-rose-200 hover:bg-rose-50"
-                  disabled={row.original.editable === false || deleteMutation.isPending}
+                  disabled={(row.original.editable === false && !allowDeleteAnyStage) || deleteMutation.isPending}
                   title={
-                    row.original.editable === false
+                    row.original.editable === false && !allowDeleteAnyStage
                       ? row.original.lockReason || 'Already moved to a later stage'
                       : 'Delete this buy'
                   }
