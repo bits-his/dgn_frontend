@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { Clock, Moon, Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
@@ -9,60 +9,51 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import CustomTable1 from '@/components/CustomTable1'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { WorkTargetsPage } from '@/pages/WorkTargetsPage'
-import { formatDateTime } from '@/lib/dates'
-import { MATERIAL_CATEGORIES } from '@/lib/materials'
 
 type MasterItem = {
   id: number
   code?: string
   name: string
-  createdAt?: string
-  uom?: string
-  category?: string
-  status?: string
-  reorderLevel?: string | number
-  standardMaterialPerUnit?: string | number
+  hex?: string | null
+  sortOrder?: number
   startTime?: string | null
   endTime?: string | null
   isActive?: boolean
 }
 
-type TabKey = 'materials' | 'shifts' | 'targets'
+type TabKey = 'colors' | 'shifts' | 'targets'
 
-const TABS: Array<{ key: 'materials' | 'shifts'; label: string; singular: string; path: string; extraLabel: string }> = [
-  { key: 'materials', label: 'Materials', singular: 'Material', path: '/masters/materials', extraLabel: 'Category' },
-  { key: 'shifts', label: 'Shifts', singular: 'Shift', path: '/masters/shifts', extraLabel: 'Shift Timing' },
+const TABS: Array<{ key: 'colors' | 'shifts'; label: string; singular: string; path: string }> = [
+  { key: 'colors', label: 'Colors', singular: 'Color', path: '/masters/colors' },
+  { key: 'shifts', label: 'Shifts', singular: 'Shift', path: '/masters/shifts' },
 ]
+
+function isOvernightShift(startTime?: string | null, endTime?: string | null): boolean {
+  if (!startTime || !endTime) return false
+  const [sh, sm] = startTime.split(':').map(Number)
+  const [eh, em] = endTime.split(':').map(Number)
+  if ([sh, sm, eh, em].some(Number.isNaN)) return false
+  return eh * 60 + em < sh * 60 + sm
+}
 
 function calculateShiftMinutes(startTime?: string | null, endTime?: string | null): number {
   if (!startTime || !endTime) return 0
   const [sh, sm] = startTime.split(':').map(Number)
   const [eh, em] = endTime.split(':').map(Number)
-  if (Number.isNaN(sh) || Number.isNaN(sm) || Number.isNaN(eh) || Number.isNaN(em)) return 0
-
+  if ([sh, sm, eh, em].some(Number.isNaN)) return 0
   let diff = eh * 60 + em - (sh * 60 + sm)
-  if (diff < 0) {
-    // Overnight shift (e.g. 23:00 to 07:00)
-    diff += 24 * 60
-  }
+  if (diff < 0) diff += 24 * 60
   return diff
 }
 
@@ -73,22 +64,29 @@ function formatShiftHours(startTime?: string | null, endTime?: string | null): s
   return Number.isInteger(hrs) ? `${hrs} hrs` : `${hrs.toFixed(1)} hrs`
 }
 
+function swatchStyle(item: Pick<MasterItem, 'code' | 'hex'>): React.CSSProperties {
+  if (item.code === 'MULTICOLOR') {
+    return { background: 'linear-gradient(135deg, #f87171, #4ade80, #60a5fa)' }
+  }
+  if (item.code === 'MIXED') {
+    return { background: 'linear-gradient(135deg, #d4d4d8, #52525b)' }
+  }
+  return { backgroundColor: item.hex || '#94a3b8' }
+}
+
 export function MastersPage() {
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
-  const [tab, setTab] = useState<TabKey>('materials')
+  const [tab, setTab] = useState<TabKey>('colors')
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<MasterItem | null>(null)
-  const [deletingShift, setDeletingShift] = useState<MasterItem | null>(null)
+  const [deletingItem, setDeletingItem] = useState<MasterItem | null>(null)
 
-  // Add form states
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
-  const [extra, setExtra] = useState('SCRAP')
-  const [uom, setUom] = useState('kg')
-  const [reorderLevel, setReorderLevel] = useState('')
+  const [hex, setHex] = useState('#2563eb')
   const [startTime, setStartTime] = useState('07:00')
-  const [endTime, setEndTime] = useState('15:00')
+  const [endTime, setEndTime] = useState('19:00')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
@@ -100,39 +98,43 @@ export function MastersPage() {
     queryFn: async () => (await api.get(active.path)).data.data as MasterItem[],
   })
 
+  const invalidateMaster = async (targetTab: 'colors' | 'shifts') => {
+    await qc.invalidateQueries({ queryKey: ['masters', targetTab] })
+    if (targetTab === 'shifts') {
+      await qc.invalidateQueries({ queryKey: ['shifts'] })
+    }
+  }
+
   const createMutation = useMutation({
     mutationFn: async () => {
       if (tab === 'targets') return
-      const payloads: Record<'materials' | 'shifts', Record<string, unknown>> = {
-        materials: {
-          code,
-          name,
-          category: extra,
-          uom: uom || 'kg',
-          reorderLevel: reorderLevel ? Number(reorderLevel) : 0,
-          isActive: true,
-        },
-        shifts: {
-          code: code.trim().toUpperCase(),
-          name: name.trim(),
-          startTime: startTime || '07:00',
-          endTime: endTime || '15:00',
-          isActive: true,
-        },
-      }
-      await api.post(active.path, payloads[tab])
+      const payload =
+        tab === 'colors'
+          ? {
+              name: name.trim(),
+              code: code.trim() || undefined,
+              hex,
+            }
+          : {
+              code: code.trim().toUpperCase(),
+              name: name.trim(),
+              startTime: startTime || '07:00',
+              endTime: endTime || '19:00',
+              isActive: true,
+            }
+      await api.post(active.path, payload)
     },
     onSuccess: async () => {
-      setMessage(`Successfully added ${active.singular.toLowerCase()}`)
+      if (tab === 'targets') return
+      setMessage(`Added ${active.singular.toLowerCase()}`)
       setError('')
       setIsAddOpen(false)
       setCode('')
       setName('')
-      setReorderLevel('')
+      setHex('#2563eb')
       setStartTime('07:00')
-      setEndTime('15:00')
-      await qc.invalidateQueries({ queryKey: ['masters', tab] })
-      await qc.invalidateQueries({ queryKey: ['shifts'] })
+      setEndTime('19:00')
+      await invalidateMaster(tab)
     },
     onError: (err: unknown) => {
       const axiosErr = err as { response?: { data?: { err?: string; msg?: string } }; message?: string }
@@ -140,37 +142,33 @@ export function MastersPage() {
         axiosErr.response?.data?.err ||
           axiosErr.response?.data?.msg ||
           axiosErr.message ||
-          `Failed to save ${active.singular.toLowerCase()}`
+          `Failed to save ${active.singular.toLowerCase()}`,
       )
     },
   })
 
-  const deleteShiftMutation = useMutation({
-    mutationFn: async (id: number) => {
-      await api.delete(`/masters/shifts/${id}`)
+  const deleteMutation = useMutation({
+    mutationFn: async (item: MasterItem) => {
+      if (tab === 'targets') return
+      await api.delete(`${active.path}/${item.id}`)
     },
     onSuccess: async () => {
-      setMessage('Shift deleted')
+      if (tab === 'targets') return
+      setMessage(`${active.singular} deleted`)
       setError('')
-      setDeletingShift(null)
-      await qc.invalidateQueries({ queryKey: ['masters', 'shifts'] })
-      await qc.invalidateQueries({ queryKey: ['shifts'] })
+      setDeletingItem(null)
+      await invalidateMaster(tab)
     },
     onError: (err: unknown) => {
       const axiosErr = err as { response?: { data?: { err?: string; msg?: string } }; message?: string }
-      setError(axiosErr.response?.data?.err || axiosErr.response?.data?.msg || axiosErr.message || 'Failed to delete shift')
+      setError(
+        axiosErr.response?.data?.err ||
+          axiosErr.response?.data?.msg ||
+          axiosErr.message ||
+          `Failed to delete ${active.singular.toLowerCase()}`,
+      )
     },
   })
-
-  useEffect(() => {
-    if (tab === 'materials') {
-      setExtra('SCRAP')
-      setUom('kg')
-    } else if (tab === 'shifts') {
-      setStartTime('07:00')
-      setEndTime('15:00')
-    }
-  }, [tab])
 
   useEffect(() => {
     if (!message && !error) return
@@ -181,123 +179,189 @@ export function MastersPage() {
     return () => window.clearTimeout(t)
   }, [message, error])
 
-  const columns = useMemo<ColumnDef<MasterItem>[]>(
+  const colorColumns = useMemo<ColumnDef<MasterItem>[]>(
     () => [
       {
-        id: 'date',
-        header: 'Registered',
+        id: 'color',
+        header: 'Color',
         cell: ({ row }) => (
-          <span className="text-xs text-zinc-500 tabular-nums">
-            {formatDateTime(row.original.createdAt)}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span
+              className="inline-block size-5 shrink-0 rounded-md border border-black/15 shadow-xs"
+              style={swatchStyle(row.original)}
+            />
+            <span className="text-xs font-semibold text-zinc-900">{row.original.name}</span>
+          </div>
         ),
       },
       {
         id: 'code',
         header: 'Code',
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold text-zinc-900">
+          <span className="inline-flex rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-700">
             {row.original.code || '—'}
           </span>
         ),
       },
       {
-        id: 'name',
-        header: 'Name',
+        id: 'hex',
+        header: 'Swatch',
         cell: ({ row }) => (
-          <div>
-            <p className="text-xs font-semibold text-zinc-900">{row.original.name}</p>
-            {tab === 'materials' && row.original.category && (
-              <p className="text-[10px] text-zinc-400 capitalize">Category: {row.original.category.toLowerCase()}</p>
-            )}
-            {tab === 'shifts' && (
-              <p className="text-[10px] text-zinc-400">Working shift</p>
-            )}
-          </div>
-        ),
-      },
-      {
-        id: 'config',
-        header: tab === 'shifts' ? 'Time & Shift Hours' : 'Reorder Level',
-        cell: ({ row }) => (
-          <EditableMasterCell row={row.original} tab={tab} path={active.path} />
+          <span className="font-mono text-[11px] text-zinc-500">
+            {row.original.code === 'MULTICOLOR' || row.original.code === 'MIXED'
+              ? 'Multi'
+              : row.original.hex || '#94a3b8'}
+          </span>
         ),
       },
       {
         id: 'actions',
-        header: 'Action',
+        header: '',
         cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-end gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 px-2 text-xs font-medium gap-1 text-zinc-700 hover:text-zinc-900"
+              className="h-7 gap-1 px-2.5 text-xs font-medium text-zinc-700 hover:text-zinc-900"
               onClick={() => setEditingItem(row.original)}
             >
               <Pencil className="size-3" />
-              <span>Edit</span>
+              Edit
             </Button>
-            {tab === 'shifts' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={deleteShiftMutation.isPending}
-                className="h-7 px-2 text-xs font-medium gap-1 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                onClick={() => setDeletingShift(row.original)}
-              >
-                <Trash2 className="size-3" />
-                <span>Delete</span>
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 border-red-200 px-2.5 text-xs font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={() => setDeletingItem(row.original)}
+            >
+              <Trash2 className="size-3" />
+              Delete
+            </Button>
           </div>
         ),
       },
     ],
-    [tab, active.path, deleteShiftMutation]
+    [],
   )
+
+  const shiftColumns = useMemo<ColumnDef<MasterItem>[]>(
+    () => [
+      {
+        id: 'shift',
+        header: 'Shift',
+        cell: ({ row }) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-zinc-900">{row.original.name}</span>
+            {row.original.code ? (
+              <span className="inline-flex rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-600">
+                {row.original.code}
+              </span>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        id: 'hours',
+        header: 'Schedule',
+        cell: ({ row }) => {
+          const start = row.original.startTime || '—'
+          const end = row.original.endTime || '—'
+          const overnight = isOvernightShift(row.original.startTime, row.original.endTime)
+          const duration = formatShiftHours(row.original.startTime, row.original.endTime)
+          return (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-zinc-800">
+                <Clock className="size-3 text-zinc-400" />
+                {start} → {end}
+              </span>
+              <span className="inline-flex rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-700">
+                {duration}
+              </span>
+              {overnight ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                  <Moon className="size-2.5" />
+                  Overnight
+                </span>
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2.5 text-xs font-medium text-zinc-700 hover:text-zinc-900"
+              onClick={() => setEditingItem(row.original)}
+            >
+              <Pencil className="size-3" />
+              Edit
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 border-red-200 px-2.5 text-xs font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={() => setDeletingItem(row.original)}
+            >
+              <Trash2 className="size-3" />
+              Delete
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  )
+
+  const columns = tab === 'shifts' ? shiftColumns : colorColumns
+  const showTargets = Boolean(user?.organization?.enableWorkTargets)
 
   return (
     <PageLayout
       title="Masters"
-      description="Configuration · Manage materials and shifts"
+      description="Manage factory color grades and working shifts"
       actions={
         tab !== 'targets' ? (
           <Button
             size="sm"
-            className="h-8 px-3 text-xs font-semibold gap-1.5 whitespace-nowrap inline-flex items-center"
+            className="h-8 gap-1.5 px-3 text-xs font-semibold"
             onClick={() => {
               setCode('')
               setName('')
-              setReorderLevel('')
+              setHex('#2563eb')
               setStartTime('07:00')
-              setEndTime('15:00')
+              setEndTime('19:00')
               setError('')
               setIsAddOpen(true)
             }}
           >
             <Plus className="size-3.5 shrink-0" />
-            <span>Add {active.singular}</span>
+            Add {active.singular}
           </Button>
         ) : undefined
       }
     >
       <div className="space-y-4">
-        {/* Status messages */}
-        {(message || error) && (
+        {message || error ? (
           <div
-            className={`p-3 rounded-xl border text-xs font-medium ${
+            className={`rounded-xl border p-3 text-xs font-medium ${
               error
-                ? 'bg-red-50 text-red-700 border-red-200'
-                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                ? 'border-red-200 bg-red-50 text-red-700'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
             }`}
           >
             {error || message}
           </div>
-        )}
+        ) : null}
 
-        {/* Tabs */}
         <Tabs
           value={tab}
           onValueChange={(val) => {
@@ -307,20 +371,24 @@ export function MastersPage() {
           }}
           className="w-full space-y-4"
         >
-          <TabsList className={`w-full grid ${user?.organization?.enableWorkTargets ? 'grid-cols-3' : 'grid-cols-2'} h-auto p-1 bg-zinc-100/90 rounded-xl gap-1`}>
+          <TabsList
+            className={`grid h-auto w-full gap-1 rounded-xl bg-zinc-100/90 p-1 ${
+              showTargets ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
             {TABS.map((t) => (
               <TabsTrigger
                 key={t.key}
                 value={t.key}
-                className="text-xs font-semibold py-2 px-3 rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all text-center"
+                className="rounded-lg px-3 py-2 text-center text-xs font-semibold text-zinc-600 transition-all data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs"
               >
                 {t.label}
               </TabsTrigger>
             ))}
-            {user?.organization?.enableWorkTargets ? (
+            {showTargets ? (
               <TabsTrigger
                 value="targets"
-                className="text-xs font-semibold py-2 px-3 rounded-lg data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs text-zinc-600 transition-all text-center"
+                className="rounded-lg px-3 py-2 text-center text-xs font-semibold text-zinc-600 transition-all data-[state=active]:bg-white data-[state=active]:text-zinc-900 data-[state=active]:shadow-xs"
               >
                 Targets &amp; bonuses
               </TabsTrigger>
@@ -337,7 +405,7 @@ export function MastersPage() {
               />
             </TabsContent>
           ))}
-          {user?.organization?.enableWorkTargets ? (
+          {showTargets ? (
             <TabsContent value="targets" className="mt-0">
               <WorkTargetsPage embedded />
             </TabsContent>
@@ -345,23 +413,36 @@ export function MastersPage() {
         </Tabs>
       </div>
 
-      {/* Add Master Item Modal Dialog */}
       <ConfirmDialog
-        open={Boolean(deletingShift)}
-        onOpenChange={(open) => { if (!open) setDeletingShift(null) }}
-        title="Delete shift"
-        description={deletingShift ? `Remove "${deletingShift.name}" from active shifts? Past attendance records will be kept.` : undefined}
+        open={Boolean(deletingItem)}
+        onOpenChange={(open) => {
+          if (!open) setDeletingItem(null)
+        }}
+        title={`Delete ${active.singular.toLowerCase()}`}
+        description={
+          deletingItem
+            ? tab === 'shifts'
+              ? `Remove "${deletingItem.name}" from active shifts? Past attendance records will be kept.`
+              : `Remove "${deletingItem.name}" from the color picker? Existing batches will keep their saved color.`
+            : undefined
+        }
         confirmLabel="Delete"
         destructive
-        loading={deleteShiftMutation.isPending}
-        onConfirm={() => { if (deletingShift) deleteShiftMutation.mutate(deletingShift.id) }}
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (deletingItem) deleteMutation.mutate(deletingItem)
+        }}
       />
+
+      {/* Add Modal */}
       <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Add {active.singular}</DialogTitle>
             <DialogDescription>
-              Create a new {active.singular.toLowerCase()} entry in system configuration.
+              {tab === 'colors'
+                ? 'This color will appear in Crushing, Washing, Recycling, and all batch forms.'
+                : 'Define a working shift and its start/end time.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -372,40 +453,90 @@ export function MastersPage() {
             }}
             className="space-y-3.5"
           >
-            <div className="space-y-1">
-              <Label htmlFor="master-code" className="text-xs font-semibold">
-                Code <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="master-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="e.g. CODE-01"
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="master-name" className="text-xs font-semibold">
-                Name <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="master-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={`Name of ${active.singular.toLowerCase()}`}
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-
-            {tab === 'shifts' ? (
+            {tab === 'colors' ? (
+              <>
+                <div className="space-y-1">
+                  <Label htmlFor="color-name" className="text-xs font-semibold">
+                    Name <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="color-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Cream, Bottle Green"
+                    required
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="color-code" className="text-xs font-semibold">
+                      Code (optional)
+                    </Label>
+                    <Input
+                      id="color-code"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      placeholder="Auto from name"
+                      className="h-8 font-mono text-xs uppercase"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="color-hex" className="text-xs font-semibold">
+                      Swatch
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="color-hex"
+                        type="color"
+                        value={hex}
+                        onChange={(e) => setHex(e.target.value)}
+                        className="h-8 w-10 cursor-pointer rounded border border-zinc-200 bg-white p-0.5"
+                      />
+                      <Input
+                        value={hex}
+                        onChange={(e) => setHex(e.target.value)}
+                        className="h-8 font-mono text-xs"
+                        placeholder="#2563eb"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
+                    <Label htmlFor="shift-code" className="text-xs font-semibold">
+                      Code <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="shift-code"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      placeholder="e.g. DAY, NIGHT"
+                      required
+                      className="h-8 font-mono text-xs uppercase"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="shift-name" className="text-xs font-semibold">
+                      Name <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="shift-name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Day shift"
+                      required
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
                     <Label htmlFor="shift-start" className="text-xs font-semibold">
-                      Start Time <span className="text-red-500">*</span>
+                      Start time <span className="text-red-500">*</span>
                     </Label>
                     <Input
                       id="shift-start"
@@ -413,12 +544,12 @@ export function MastersPage() {
                       value={startTime}
                       onChange={(e) => setStartTime(e.target.value)}
                       required
-                      className="h-8 text-xs font-mono tabular-nums"
+                      className="h-8 font-mono text-xs tabular-nums"
                     />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="shift-end" className="text-xs font-semibold">
-                      End Time <span className="text-red-500">*</span>
+                      End time <span className="text-red-500">*</span>
                     </Label>
                     <Input
                       id="shift-end"
@@ -426,103 +557,35 @@ export function MastersPage() {
                       value={endTime}
                       onChange={(e) => setEndTime(e.target.value)}
                       required
-                      className="h-8 text-xs font-mono tabular-nums"
+                      className="h-8 font-mono text-xs tabular-nums"
                     />
                   </div>
                 </div>
-                <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-semibold text-amber-950">Shift Duration</p>
-                    <p className="text-[11px] text-amber-700">
-                      {calculateShiftMinutes(startTime, endTime)} minutes total
-                    </p>
-                  </div>
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-amber-200/80 text-amber-900 border border-amber-300/80 tabular-nums">
+                <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs">
+                  <span className="text-zinc-600">
+                    {isOvernightShift(startTime, endTime) ? 'Overnight shift' : 'Shift duration'}
+                  </span>
+                  <span className="font-semibold tabular-nums text-zinc-900">
                     {formatShiftHours(startTime, endTime)}
                   </span>
                 </div>
               </>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <Label htmlFor="master-extra" className="text-xs font-semibold">
-                    {active.extraLabel}
-                  </Label>
-                  <Select value={extra} onValueChange={setExtra}>
-                    <SelectTrigger id="master-extra" className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {MATERIAL_CATEGORIES.map((cat) => (
-                        <SelectItem key={cat.value} value={cat.value}>
-                          {cat.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="master-uom" className="text-xs font-semibold">
-                    Unit of Measure (UOM)
-                  </Label>
-                  <Input
-                    id="master-uom"
-                    value={uom}
-                    onChange={(e) => setUom(e.target.value)}
-                    placeholder="kg"
-                    className="h-8 text-xs"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label htmlFor="master-reorder" className="text-xs font-semibold">
-                    Reorder Level
-                  </Label>
-                  <Input
-                    id="master-reorder"
-                    type="number"
-                    inputMode="decimal"
-                    value={reorderLevel}
-                    onChange={(e) => setReorderLevel(e.target.value)}
-                    placeholder="e.g. 100"
-                    className="h-8 text-xs"
-                  />
-                </div>
-              </>
             )}
 
-            {error && (
-              <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200">
-                {error}
-              </p>
-            )}
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => setIsAddOpen(false)}
-              >
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsAddOpen(false)}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                className="h-8 text-xs font-semibold"
-                disabled={createMutation.isPending || !name.trim() || !code.trim()}
-              >
-                {createMutation.isPending ? 'Saving...' : `Add ${active.singular}`}
+              <Button type="submit" size="sm" disabled={createMutation.isPending}>
+                {createMutation.isPending ? 'Saving…' : `Save ${active.singular.toLowerCase()}`}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Edit Master Item Modal Dialog */}
-      {editingItem && (
+      {/* Edit Modal */}
+      {editingItem && tab !== 'targets' ? (
         <EditMasterDialog
           item={editingItem}
           tab={tab}
@@ -531,11 +594,11 @@ export function MastersPage() {
           onClose={() => setEditingItem(null)}
           onSaved={async () => {
             setEditingItem(null)
-            setMessage(`Updated ${active.singular.toLowerCase()} successfully`)
-            await qc.invalidateQueries({ queryKey: ['masters', tab] })
+            setMessage(`${active.singular} updated`)
+            await invalidateMaster(tab)
           }}
         />
-      )}
+      ) : null}
     </PageLayout>
   )
 }
@@ -549,7 +612,7 @@ function EditMasterDialog({
   onSaved,
 }: {
   item: MasterItem
-  tab: TabKey
+  tab: 'colors' | 'shifts'
   path: string
   singular: string
   onClose: () => void
@@ -557,42 +620,27 @@ function EditMasterDialog({
 }) {
   const [code, setCode] = useState(item.code || '')
   const [name, setName] = useState(item.name || '')
-  const [category, setCategory] = useState(item.category || 'SCRAP')
-  const [uom, setUom] = useState(item.uom || 'kg')
-  const [reorderLevel, setReorderLevel] = useState(
-    item.reorderLevel != null ? String(item.reorderLevel) : ''
-  )
-  const [shiftStartTime, setShiftStartTime] = useState(item.startTime || '07:00')
-  const [shiftEndTime, setShiftEndTime] = useState(item.endTime || '15:00')
+  const [hex, setHex] = useState(item.hex || '#94a3b8')
+  const [startTime, setStartTime] = useState(item.startTime || '07:00')
+  const [endTime, setEndTime] = useState(item.endTime || '19:00')
   const [error, setError] = useState('')
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const payload: Record<string, unknown> = {
-        code,
-        name,
-      }
-      if (tab === 'materials') {
-        payload.category = category
-        payload.uom = uom || 'kg'
-        if (reorderLevel !== '') payload.reorderLevel = Number(reorderLevel)
-      } else if (tab === 'shifts') {
-        payload.startTime = shiftStartTime
-        payload.endTime = shiftEndTime
-      }
-
+      const payload =
+        tab === 'colors'
+          ? { code: code.trim(), name: name.trim(), hex }
+          : { code: code.trim().toUpperCase(), name: name.trim(), startTime, endTime }
       await api.patch(`${path}/${item.id}`, payload)
     },
-    onSuccess: () => {
-      onSaved()
-    },
+    onSuccess: onSaved,
     onError: (err: unknown) => {
       const axiosErr = err as { response?: { data?: { err?: string; msg?: string } }; message?: string }
       setError(
         axiosErr.response?.data?.err ||
           axiosErr.response?.data?.msg ||
           axiosErr.message ||
-          `Failed to update ${singular.toLowerCase()}`
+          `Failed to update ${singular.toLowerCase()}`,
       )
     },
   })
@@ -602,9 +650,7 @@ function EditMasterDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit {singular}</DialogTitle>
-          <DialogDescription>
-            Update configuration details for {item.name}.
-          </DialogDescription>
+          <DialogDescription>Update details for {item.name}.</DialogDescription>
         </DialogHeader>
 
         <form
@@ -615,280 +661,116 @@ function EditMasterDialog({
           }}
           className="space-y-3.5"
         >
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Code</Label>
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="h-8 text-xs font-mono"
-              required
-            />
-          </div>
+          {error ? (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </p>
+          ) : null}
 
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-8 text-xs"
-              required
-            />
-          </div>
-
-          {tab === 'materials' && (
+          {tab === 'colors' ? (
             <>
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Category</Label>
-                <Select value={category} onValueChange={setCategory}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MATERIAL_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat.value} value={cat.value}>
-                        {cat.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Unit of Measure (UOM)</Label>
+                <Label className="text-xs font-semibold">Name</Label>
                 <Input
-                  value={uom}
-                  onChange={(e) => setUom(e.target.value)}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   className="h-8 text-xs"
-                  placeholder="kg"
+                  required
                 />
               </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Reorder Level (kg)</Label>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  value={reorderLevel}
-                  onChange={(e) => setReorderLevel(e.target.value)}
-                  className="h-8 text-xs"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Code</Label>
+                  <Input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    className="h-8 font-mono text-xs uppercase"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Swatch</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={hex}
+                      onChange={(e) => setHex(e.target.value)}
+                      className="h-8 w-10 cursor-pointer rounded border border-zinc-200 bg-white p-0.5"
+                    />
+                    <Input
+                      value={hex}
+                      onChange={(e) => setHex(e.target.value)}
+                      className="h-8 font-mono text-xs"
+                    />
+                  </div>
+                </div>
               </div>
             </>
-          )}
-
-          {tab === 'shifts' && (
+          ) : (
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Start Time</Label>
+                  <Label className="text-xs font-semibold">Code</Label>
                   <Input
-                    type="time"
-                    value={shiftStartTime}
-                    onChange={(e) => setShiftStartTime(e.target.value)}
-                    className="h-8 text-xs font-mono tabular-nums"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    className="h-8 font-mono text-xs uppercase"
                     required
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">End Time</Label>
+                  <Label className="text-xs font-semibold">Name</Label>
                   <Input
-                    type="time"
-                    value={shiftEndTime}
-                    onChange={(e) => setShiftEndTime(e.target.value)}
-                    className="h-8 text-xs font-mono tabular-nums"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="h-8 text-xs"
                     required
                   />
                 </div>
               </div>
-              <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-amber-950">Shift Duration</p>
-                  <p className="text-[11px] text-amber-700">
-                    {calculateShiftMinutes(shiftStartTime, shiftEndTime)} minutes total
-                  </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Start time</Label>
+                  <Input
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    className="h-8 font-mono text-xs tabular-nums"
+                    required
+                  />
                 </div>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-amber-200/80 text-amber-900 border border-amber-300/80 tabular-nums">
-                  {formatShiftHours(shiftStartTime, shiftEndTime)}
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">End time</Label>
+                  <Input
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    className="h-8 font-mono text-xs tabular-nums"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs">
+                <span className="text-zinc-600">
+                  {isOvernightShift(startTime, endTime) ? 'Overnight shift' : 'Shift duration'}
+                </span>
+                <span className="font-semibold tabular-nums text-zinc-900">
+                  {formatShiftHours(startTime, endTime)}
                 </span>
               </div>
             </>
           )}
 
-          {error && (
-            <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200">
-              {error}
-            </p>
-          )}
-
-          <DialogFooter className="pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              onClick={onClose}
-            >
+          <DialogFooter className="gap-2 pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              className="h-8 text-xs font-semibold"
-              disabled={mutation.isPending || !name.trim() || !code.trim()}
-            >
-              {mutation.isPending ? 'Saving...' : 'Save Changes'}
+            <Button type="submit" size="sm" disabled={mutation.isPending}>
+              {mutation.isPending ? 'Saving…' : 'Save changes'}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function EditableShiftCell({
-  row,
-  path,
-}: {
-  row: MasterItem
-  path: string
-}) {
-  const qc = useQueryClient()
-  const [startTime, setStartTime] = useState(row.startTime || '07:00')
-  const [endTime, setEndTime] = useState(row.endTime || '15:00')
-  const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    setStartTime(row.startTime || '07:00')
-    setEndTime(row.endTime || '15:00')
-    setSaved(false)
-  }, [row.id, row.startTime, row.endTime])
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      await api.patch(`${path}/${row.id}`, { startTime, endTime })
-    },
-    onSuccess: async () => {
-      setSaved(true)
-      await qc.invalidateQueries({ queryKey: ['masters', 'shifts'] })
-      await qc.invalidateQueries({ queryKey: ['shifts'] })
-      setTimeout(() => setSaved(false), 2000)
-    },
-  })
-
-  const durationStr = formatShiftHours(startTime, endTime)
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-1.5 bg-zinc-50 border border-zinc-200 rounded-lg px-2 py-0.5">
-        <Input
-          type="time"
-          aria-label="Start time"
-          value={startTime}
-          onChange={(e) => {
-            setStartTime(e.target.value)
-            setSaved(false)
-          }}
-          className="h-7 w-20 text-xs font-mono tabular-nums px-1 py-0 border-0 bg-transparent shadow-none focus-visible:ring-1"
-        />
-        <span className="text-zinc-400 text-xs font-semibold">→</span>
-        <Input
-          type="time"
-          aria-label="End time"
-          value={endTime}
-          onChange={(e) => {
-            setEndTime(e.target.value)
-            setSaved(false)
-          }}
-          className="h-7 w-20 text-xs font-mono tabular-nums px-1 py-0 border-0 bg-transparent shadow-none focus-visible:ring-1"
-        />
-      </div>
-      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 border border-amber-200/80 whitespace-nowrap tabular-nums">
-        {durationStr}
-      </span>
-      <Button
-        type="button"
-        variant={saved ? 'default' : 'outline'}
-        size="sm"
-        disabled={mutation.isPending}
-        onClick={() => mutation.mutate()}
-        className={`h-7 px-2.5 text-xs font-semibold whitespace-nowrap ${
-          saved ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''
-        }`}
-      >
-        {mutation.isPending ? 'Saving...' : saved ? 'Saved' : 'Save'}
-      </Button>
-    </div>
-  )
-}
-
-function EditableMasterCell({
-  row,
-  tab,
-  path,
-}: {
-  row: MasterItem
-  tab: TabKey
-  path: string
-}) {
-  const qc = useQueryClient()
-
-  if (tab === 'shifts') {
-    return <EditableShiftCell row={row} path={path} />
-  }
-
-  const editableField =
-    tab === 'materials'
-      ? { key: 'reorderLevel', label: 'Reorder level', current: row.reorderLevel }
-      : null
-
-  const [val, setVal] = useState(
-    editableField?.current != null ? String(Number(editableField.current)) : ''
-  )
-  const [saved, setSaved] = useState(false)
-
-  useEffect(() => {
-    setVal(editableField?.current != null ? String(Number(editableField.current)) : '')
-    setSaved(false)
-  }, [row.id, editableField?.current])
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      await api.patch(`${path}/${row.id}`, { [editableField!.key]: Number(val || 0) })
-    },
-    onSuccess: async () => {
-      setSaved(true)
-      await qc.invalidateQueries({ queryKey: ['masters', tab] })
-      await qc.invalidateQueries({ queryKey: ['inventory-alerts'] })
-      setTimeout(() => setSaved(false), 2000)
-    },
-  })
-
-  if (!editableField) return null
-
-  return (
-    <div className="flex items-center gap-2">
-      <Input
-        inputMode="decimal"
-        aria-label={editableField.label}
-        value={val}
-        onChange={(e) => {
-          setVal(e.target.value)
-          setSaved(false)
-        }}
-        className="h-8 w-28 text-xs tabular-nums"
-      />
-      <Button
-        type="button"
-        variant={saved ? 'default' : 'outline'}
-        size="sm"
-        disabled={mutation.isPending}
-        onClick={() => mutation.mutate()}
-        className={`h-8 px-2.5 text-xs font-semibold whitespace-nowrap ${
-          saved ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''
-        }`}
-      >
-        {mutation.isPending ? 'Saving...' : saved ? 'Saved' : 'Save'}
-      </Button>
-    </div>
   )
 }

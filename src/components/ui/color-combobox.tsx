@@ -5,9 +5,9 @@
 import * as React from 'react'
 import { Check, ChevronDown, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { SORT_COLORS } from '@/lib/sortColors'
+import { useSortColors, type SortColorItem } from '@/hooks/useSortColors'
 
-type Color = (typeof SORT_COLORS)[number]
+type Color = SortColorItem
 
 interface ColorComboboxProps {
   /** Currently selected colour code (e.g. "RED"), or "" for none */
@@ -35,16 +35,17 @@ export function ColorCombobox({
   const containerRef = React.useRef<HTMLDivElement>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
 
-  const selected = SORT_COLORS.find((c) => c.code === value) ?? null
+  const { colors: sortColors, hexOf } = useSortColors()
+  const selected = sortColors.find((c) => c.code === value) ?? null
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    return SORT_COLORS.filter(
+    return sortColors.filter(
       (c) =>
         !exclude.includes(c.code) &&
         (q === '' || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)),
     )
-  }, [query, exclude])
+  }, [sortColors, query, exclude])
 
   // Close on outside click
   React.useEffect(() => {
@@ -97,34 +98,14 @@ export function ColorCombobox({
     }
   }
 
-  const colorDot = (code: string) => {
-    const dots: Record<string, string> = {
-      WHITE: 'bg-white border border-zinc-300',
-      CLEAR: 'bg-zinc-100 border border-zinc-300',
-      TRANSPARENT: 'bg-transparent border border-zinc-300',
-      RED: 'bg-red-500',
-      PINK: 'bg-pink-400',
-      ORANGE: 'bg-orange-400',
-      YELLOW: 'bg-yellow-400',
-      GREEN: 'bg-green-500',
-      LIGHT_GREEN: 'bg-green-300',
-      BLUE: 'bg-blue-500',
-      LIGHT_BLUE: 'bg-sky-300',
-      DARK_BLUE: 'bg-blue-900',
-      PURPLE: 'bg-purple-500',
-      VIOLET: 'bg-violet-600',
-      BROWN: 'bg-amber-800',
-      GREY: 'bg-zinc-400',
-      SILVER: 'bg-zinc-300 border border-zinc-400',
-      GOLD: 'bg-amber-400',
-      BLACK: 'bg-zinc-900',
-      VIJU: 'bg-stone-100 border border-stone-300',
-      AMASCO: 'bg-amber-300 border border-amber-400',
-      MULTICOLOR:
-        'bg-gradient-to-br from-red-400 via-green-400 to-blue-400',
-      MIXED: 'bg-gradient-to-br from-zinc-300 to-zinc-600',
+  const swatchStyle = (color: Color): React.CSSProperties | undefined => {
+    if (color.code === 'MULTICOLOR') {
+      return { background: 'linear-gradient(135deg, #f87171, #4ade80, #60a5fa)' }
     }
-    return dots[code] ?? 'bg-zinc-300'
+    if (color.code === 'MIXED') {
+      return { background: 'linear-gradient(135deg, #d4d4d8, #52525b)' }
+    }
+    return { backgroundColor: color.hex || hexOf(color.code) }
   }
 
   return (
@@ -146,7 +127,8 @@ export function ColorCombobox({
         {selected ? (
           <span className="flex items-center gap-2 min-w-0">
             <span
-              className={cn('inline-block h-3 w-3 shrink-0 rounded-full', colorDot(selected.code))}
+              className="inline-block h-3 w-3 shrink-0 rounded-full border border-black/15"
+              style={swatchStyle(selected)}
             />
             <span className="truncate text-sm font-medium">{selected.name}</span>
           </span>
@@ -219,10 +201,8 @@ export function ColorCombobox({
                   )}
                 >
                   <span
-                    className={cn(
-                      'inline-block h-3.5 w-3.5 shrink-0 rounded-full',
-                      colorDot(color.code),
-                    )}
+                    className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+                    style={swatchStyle(color)}
                   />
                   <span className="flex-1">{color.name}</span>
                   {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
