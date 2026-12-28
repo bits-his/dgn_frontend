@@ -29,6 +29,7 @@ type ProductRow = {
   uom: string
   unitsPerDozen?: number | string | null
   sellingPrice?: number | string | null
+  priceTiers?: Array<{ label: string; price: number }> | null
   averageWeight?: number | string | null
   qtyOnHand?: number
   stockValue?: number
@@ -94,6 +95,8 @@ export function ProductPricingPage() {
   const [editing, setEditing] = useState<ProductRow | null>(null)
   const [priceTarget, setPriceTarget] = useState<ProductRow | null>(null)
   const [priceDraft, setPriceDraft] = useState('')
+  const [tierDraft, setTierDraft] = useState<Array<{ label: string; price: string }>>([])
+  const multiPricing = Boolean(user?.organization?.enableMultiPricing)
   const [form, setForm] = useState<ProductFormState>(emptyForm())
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -166,8 +169,11 @@ export function ProductPricingPage() {
   })
 
   const savePrice = useMutation({
-    mutationFn: async ({ id, sellingPrice }: { id: number; sellingPrice: number }) => {
-      const { data } = await api.patch(`/masters/products/${id}/selling-price`, { sellingPrice })
+    mutationFn: async ({ id, sellingPrice, priceTiers }: { id: number; sellingPrice?: number; priceTiers?: Array<{ label: string; price: number }> }) => {
+      const payload: Record<string, unknown> = {}
+      if (priceTiers) payload.priceTiers = priceTiers
+      else if (sellingPrice !== undefined) payload.sellingPrice = sellingPrice
+      const { data } = await api.patch(`/masters/products/${id}/selling-price`, payload)
       return data.data as ProductRow
     },
     onSuccess: async () => {
@@ -175,6 +181,7 @@ export function ProductPricingPage() {
       setMessage('Price updated')
       setPriceTarget(null)
       setPriceDraft('')
+      setTierDraft([])
       await invalidate()
     },
     onError: (err: unknown) => setError(axiosErr(err, 'Could not save price')),
@@ -205,6 +212,20 @@ export function ProductPricingPage() {
     const per = perDozenOf(row)
     const unit = Number(row.sellingPrice) || 0
     setPriceDraft(priceToInput(dozenPriceFromUnit(unit, per)))
+    // Initialise tier draft from existing tiers, or start with 2 blank tiers
+    if (row.priceTiers && row.priceTiers.length > 0) {
+      setTierDraft(
+        row.priceTiers.map((t) => ({
+          label: t.label,
+          price: priceToInput(dozenPriceFromUnit(Number(t.price), per)),
+        })),
+      )
+    } else {
+      setTierDraft([
+        { label: 'Retail', price: unit > 0 ? priceToInput(dozenPriceFromUnit(unit, per)) : '' },
+        { label: 'Wholesale', price: '' },
+      ])
+    }
     setError('')
   }
 
@@ -249,11 +270,25 @@ export function ProductPricingPage() {
         header: 'Price',
         cell: ({ row }) => {
           const unit = Number(row.original.sellingPrice)
+          const per = perDozenOf(row.original)
+          const dozen = dozenPriceFromUnit(unit, per)
+          const tiers = multiPricing ? row.original.priceTiers || [] : []
+          if (tiers.length > 0) {
+            return (
+              <div className="space-y-0.5">
+                {tiers.map((tier) => (
+                  <p key={tier.label} className="text-[11px] tabular-nums text-zinc-800">
+                    <span className="font-semibold">{tier.label}</span>
+                    {' '}
+                    {money(dozenPriceFromUnit(Number(tier.price), per))}/dz
+                  </p>
+                ))}
+              </div>
+            )
+          }
           if (!Number.isFinite(unit) || unit <= 0) {
             return <span className="text-xs text-zinc-400">—</span>
           }
-          const per = perDozenOf(row.original)
-          const dozen = dozenPriceFromUnit(unit, per)
           return (
             <div className="space-y-0.5">
               <p className="text-xs tabular-nums font-semibold text-zinc-900">{money(dozen)}/dz</p>
@@ -307,7 +342,7 @@ export function ProductPricingPage() {
         ),
       },
     ],
-    [canManage],
+    [canManage, multiPricing],
   )
 
   return (
@@ -516,118 +551,143 @@ export function ProductPricingPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Update price modal — keeps focus stable */}
+      {/* Update price modal */}
       <Dialog
         open={Boolean(priceTarget)}
         onOpenChange={(open) => {
-          if (!open) {
-            setPriceTarget(null)
-            setPriceDraft('')
-          }
+          if (!open) { setPriceTarget(null); setPriceDraft(''); setTierDraft([]) }
         }}
       >
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Update price</DialogTitle>
+            <DialogTitle>Update price · {priceTarget?.name}</DialogTitle>
             <DialogDescription>
-              {priceTarget
-                ? `Enter price per dozen for ${priceTarget.name}. Unit price is calculated automatically.`
-                : null}
+              {multiPricing
+                ? 'Enter each named price per dozen. The first tier is the default. Unit price is calculated automatically.'
+                : 'Enter price per dozen. Unit price is calculated automatically.'}
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!priceTarget) return
-              const pricePerDozen = Number(priceDraft)
-              if (!(pricePerDozen > 0)) {
-                setError('Price must be greater than zero')
-                return
-              }
-              const sellingPrice = unitPriceFromDozen(pricePerDozen, perDozenOf(priceTarget))
-              if (!(sellingPrice > 0)) {
-                setError('Price must be greater than zero')
-                return
-              }
-              setError('')
-              setMessage('')
-              savePrice.mutate({ id: priceTarget.id, sellingPrice })
-            }}
-            className="space-y-3.5"
-          >
-            {priceTarget ? (
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs space-y-1">
-                <p className="font-semibold text-zinc-900">{priceTarget.name}</p>
-                <p className="text-zinc-500">
-                  Stock {qtyLabel(priceTarget)}
-                  {Number(priceTarget.sellingPrice) > 0
-                    ? ` · Current ${money(dozenPriceFromUnit(Number(priceTarget.sellingPrice), perDozenOf(priceTarget)))}/dz · ${money(Number(priceTarget.sellingPrice))}/pc`
-                    : ''}
-                </p>
+          {multiPricing ? (
+            /* ── Multi-tier mode ── */
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!priceTarget) return
+                const per = perDozenOf(priceTarget)
+                const tiers = tierDraft
+                  .filter((t) => t.label.trim())
+                  .map((t) => ({
+                    label: t.label.trim(),
+                    price: unitPriceFromDozen(Number(t.price), per),
+                    dozen: Number(t.price),
+                  }))
+                if (tiers.length === 0) { setError('Add at least one price tier'); return }
+                for (const t of tiers) {
+                  if (!(t.dozen > 0) || !(t.price > 0)) { setError(`Price for "${t.label}" must be greater than zero`); return }
+                }
+                setError(''); setMessage('')
+                savePrice.mutate({
+                  id: priceTarget.id,
+                  priceTiers: tiers.map((t) => ({ label: t.label, price: t.price })),
+                })
+              }}
+              className="space-y-3"
+            >
+              <div className="space-y-2">
+                {tierDraft.map((tier, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      className="h-8 text-xs flex-1"
+                      placeholder="Label (e.g. Retail)"
+                      value={tier.label}
+                      onChange={(e) => setTierDraft((prev) => prev.map((t, j) => j === i ? { ...t, label: e.target.value } : t))}
+                    />
+                    <div className="w-36 shrink-0">
+                      <NairaAmountInput
+                        value={tier.price}
+                        onChange={(price) => setTierDraft((prev) => prev.map((t, j) => j === i ? { ...t, price } : t))}
+                        placeholder="per dozen"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="text-zinc-400 hover:text-red-600 shrink-0"
+                      onClick={() => setTierDraft((prev) => prev.filter((_, j) => j !== i))}
+                    >✕</button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 hover:underline"
+                  onClick={() => setTierDraft((prev) => [...prev, { label: '', price: '' }])}
+                >+ Add tier</button>
               </div>
-            ) : null}
-
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Price per dozen</Label>
-              <NairaAmountInput
-                value={priceDraft}
-                onChange={setPriceDraft}
-                placeholder="0"
-                required
-              />
-            </div>
-
-            {priceTarget && Number(priceDraft) > 0 ? (
-              <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[11px] space-y-1">
-                <p className="text-zinc-500">
-                  Unit price{' '}
-                  <span className="font-semibold tabular-nums text-zinc-900">
-                    {money(unitPriceFromDozen(Number(priceDraft), perDozenOf(priceTarget)))}
-                  </span>
-                  {' '}/ pc
-                </p>
-                <p className="text-zinc-500">
-                  Est. stock value{' '}
-                  <span className="font-semibold tabular-nums text-zinc-800">
-                    {money(
-                      (Number(priceTarget.qtyOnHand) || 0) *
-                        unitPriceFromDozen(Number(priceDraft), perDozenOf(priceTarget)),
-                    )}
-                  </span>
-                </p>
+              {priceTarget && tierDraft.some((t) => Number(t.price) > 0) ? (
+                <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[11px] space-y-1">
+                  {tierDraft.filter((t) => t.label.trim() && Number(t.price) > 0).map((t) => (
+                    <p key={t.label} className="text-zinc-500">
+                      {t.label}: unit price{' '}
+                      <span className="font-semibold tabular-nums text-zinc-900">
+                        {money(unitPriceFromDozen(Number(t.price), perDozenOf(priceTarget)))}
+                      </span>{' '}
+                      / pc
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              {error && priceTarget && <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200">{error}</p>}
+              <DialogFooter>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => { setPriceTarget(null); setTierDraft([]) }}>Cancel</Button>
+                <Button type="submit" size="sm" className="h-8 text-xs font-semibold" disabled={savePrice.isPending}>
+                  {savePrice.isPending ? 'Saving…' : 'Save prices'}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            /* ── Single price mode ── */
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!priceTarget) return
+                const pricePerDozen = Number(priceDraft)
+                if (!(pricePerDozen > 0)) { setError('Price must be greater than zero'); return }
+                const sellingPrice = unitPriceFromDozen(pricePerDozen, perDozenOf(priceTarget))
+                if (!(sellingPrice > 0)) { setError('Price must be greater than zero'); return }
+                setError(''); setMessage('')
+                savePrice.mutate({ id: priceTarget.id, sellingPrice })
+              }}
+              className="space-y-3.5"
+            >
+              {priceTarget ? (
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs space-y-1">
+                  <p className="font-semibold text-zinc-900">{priceTarget.name}</p>
+                  <p className="text-zinc-500">
+                    Stock {qtyLabel(priceTarget)}
+                    {Number(priceTarget.sellingPrice) > 0
+                      ? ` · Current ${money(dozenPriceFromUnit(Number(priceTarget.sellingPrice), perDozenOf(priceTarget)))}/dz`
+                      : ''}
+                  </p>
+                </div>
+              ) : null}
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Price per dozen</Label>
+                <NairaAmountInput value={priceDraft} onChange={setPriceDraft} placeholder="0" required />
               </div>
-            ) : null}
-
-            {error && priceTarget ? (
-              <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200">
-                {error}
-              </p>
-            ) : null}
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => {
-                  setPriceTarget(null)
-                  setPriceDraft('')
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                className="h-8 text-xs font-semibold"
-                disabled={savePrice.isPending || !(Number(priceDraft) > 0)}
-              >
-                {savePrice.isPending ? 'Saving…' : 'Save price'}
-              </Button>
-            </DialogFooter>
-          </form>
+              {priceTarget && Number(priceDraft) > 0 ? (
+                <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[11px] space-y-1">
+                  <p className="text-zinc-500">Unit price <span className="font-semibold tabular-nums text-zinc-900">{money(unitPriceFromDozen(Number(priceDraft), perDozenOf(priceTarget)))}</span> / pc</p>
+                </div>
+              ) : null}
+              {error && priceTarget ? <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded-lg border border-red-200">{error}</p> : null}
+              <DialogFooter>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => { setPriceTarget(null); setPriceDraft('') }}>Cancel</Button>
+                <Button type="submit" size="sm" className="h-8 text-xs font-semibold" disabled={savePrice.isPending}>
+                  {savePrice.isPending ? 'Saving…' : 'Save price'}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </PageLayout>

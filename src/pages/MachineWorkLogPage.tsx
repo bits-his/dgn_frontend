@@ -12,6 +12,7 @@ import {
   Save,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -67,6 +68,8 @@ type ShiftLogRow = {
   id: number
   operatorId: number | null
   operatorName: string
+  subordinateId?: number | null
+  subordinateName?: string | null
   shiftId: number | null
   productId?: number | null
   status: string
@@ -133,6 +136,7 @@ export function MachineWorkLogPage() {
   const { machineId } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const enableTeams = Boolean(useAuthStore((s) => s.user)?.organization?.enableTeams)
 
   const detail = useQuery({
     queryKey: ['production-machine-detail', machineId, 'work'],
@@ -246,6 +250,7 @@ export function MachineWorkLogPage() {
   }, [activeRuns, selectedRun])
 
   const [operatorId, setOperatorId] = useState('')
+  const [subordinateId, setSubordinateId] = useState('')
   const [shiftId, setShiftId] = useState('')
   const [goodDozen, setGoodDozen] = useState('')
   const [goodPcs, setGoodPcs] = useState('')
@@ -313,10 +318,20 @@ export function MachineWorkLogPage() {
 
   const [editing, setEditing] = useState<ShiftLogRow | null>(null)
   const [editOperatorId, setEditOperatorId] = useState('')
+  const [editSubordinateId, setEditSubordinateId] = useState('')
   const [editShiftId, setEditShiftId] = useState('')
   const [editGoodDozen, setEditGoodDozen] = useState('')
   const [editGoodPcs, setEditGoodPcs] = useState('')
   const [editDamagePcs, setEditDamagePcs] = useState('')
+
+  const subordinateOptions = useMemo(
+    () => operatorOptions.filter((opt) => opt.value !== operatorId),
+    [operatorOptions, operatorId],
+  )
+  const editSubordinateOptions = useMemo(
+    () => operatorOptions.filter((opt) => opt.value !== editOperatorId),
+    [operatorOptions, editOperatorId],
+  )
 
   useEffect(() => {
     if (shiftsQuery.data?.length && !shiftId) setShiftId(String(shiftsQuery.data[0].id))
@@ -340,8 +355,23 @@ export function MachineWorkLogPage() {
       const waste = Number(wasteKg) || 0
       if (!(good > 0) && !(damage > 0)) throw new Error('Enter quantity produced and/or damage')
 
+      const sub = enableTeams
+        ? (operatorsQuery.data || []).find((e) => String(e.id) === subordinateId)
+        : null
+      if (enableTeams && subordinateId && subordinateId === operatorId) {
+        throw new Error('Subordinate must be a different person from the operator')
+      }
+      const emp = (operatorsQuery.data || []).find((e) => String(e.id) === operatorId)
+      const operatorName = emp
+        ? `${emp.firstname || ''} ${emp.lastname || ''}`.trim() || emp.employeeCode
+        : undefined
       const { data } = await api.post(`/production/runs/${selectedRun.id}/record`, {
         operatorId: Number(operatorId),
+        operatorName: operatorName || undefined,
+        subordinateId: enableTeams && subordinateId ? Number(subordinateId) : undefined,
+        subordinateName: sub
+          ? `${sub.firstname || ''} ${sub.lastname || ''}`.trim() || sub.employeeCode
+          : undefined,
         shiftId: Number(shiftId),
         qtyGood: good,
         qtyReject: damage,
@@ -503,6 +533,12 @@ export function MachineWorkLogPage() {
       const operatorName = emp
         ? `${emp.firstname || ''} ${emp.lastname || ''}`.trim() || emp.employeeCode || ''
         : ''
+      const sub = enableTeams
+        ? (operatorsQuery.data || []).find((e) => String(e.id) === editSubordinateId)
+        : null
+      if (enableTeams && editSubordinateId && editSubordinateId === editOperatorId) {
+        throw new Error('Subordinate must be a different person from the operator')
+      }
       const good = (Number(editGoodDozen) || 0) * 12 + (Number(editGoodPcs) || 0)
       const damage = Number(editDamagePcs) || 0
       const { data } = await api.patch(
@@ -510,6 +546,12 @@ export function MachineWorkLogPage() {
         {
           operatorId: Number(editOperatorId),
           operatorName,
+          subordinateId: enableTeams ? (editSubordinateId ? Number(editSubordinateId) : null) : undefined,
+          subordinateName: enableTeams
+            ? sub
+              ? `${sub.firstname || ''} ${sub.lastname || ''}`.trim() || sub.employeeCode || ''
+              : null
+            : undefined,
           shiftId: Number(editShiftId),
           qtyGood: good,
           qtyReject: damage,
@@ -529,6 +571,7 @@ export function MachineWorkLogPage() {
     const split = splitToDozenPcs(Number(row.qtyGood || 0))
     setEditing(row)
     setEditOperatorId(row.operatorId ? String(row.operatorId) : '')
+    setEditSubordinateId(row.subordinateId ? String(row.subordinateId) : '')
     setEditShiftId(row.shiftId ? String(row.shiftId) : shiftId)
     setEditGoodDozen(String(split.dozen || ''))
     setEditGoodPcs(String(split.pcs || ''))
@@ -696,7 +739,10 @@ export function MachineWorkLogPage() {
                     <Label className="text-xs font-semibold mb-1 block">Operator</Label>
                     <SearchableSelect
                       value={operatorId}
-                      onChange={setOperatorId}
+                      onChange={(value) => {
+                        setOperatorId(value)
+                        if (subordinateId && subordinateId === value) setSubordinateId('')
+                      }}
                       options={operatorOptions}
                       placeholder="Select operator…"
                       searchPlaceholder="Search operator…"
@@ -704,6 +750,20 @@ export function MachineWorkLogPage() {
                       triggerClassName="h-8 text-xs"
                     />
                   </div>
+                  {enableTeams && (
+                    <div>
+                      <Label className="text-xs font-semibold mb-1 block">Subordinate</Label>
+                      <SearchableSelect
+                        value={subordinateId}
+                        onChange={setSubordinateId}
+                        options={subordinateOptions}
+                        placeholder="Select subordinate…"
+                        searchPlaceholder="Search operator…"
+                        allowClear
+                        triggerClassName="h-8 text-xs"
+                      />
+                    </div>
+                  )}
                   <div>
                     <Label className="text-xs font-semibold mb-1 block">Shift</Label>
                     <Select value={shiftId} onValueChange={setShiftId}>
@@ -821,6 +881,7 @@ export function MachineWorkLogPage() {
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-zinc-900 truncate">
                             {row.operatorName}
+                            {row.subordinateName ? ` · ${row.subordinateName}` : ''}
                           </p>
                           <p className="text-[11px] text-zinc-500">
                             {row.shift?.name || 'Shift'}
@@ -1336,7 +1397,10 @@ export function MachineWorkLogPage() {
               <Label className="text-xs font-semibold mb-1 block">Operator</Label>
               <SearchableSelect
                 value={editOperatorId}
-                onChange={setEditOperatorId}
+                onChange={(value) => {
+                  setEditOperatorId(value)
+                  if (editSubordinateId && editSubordinateId === value) setEditSubordinateId('')
+                }}
                 options={operatorOptions}
                 placeholder="Select operator…"
                 searchPlaceholder="Search operator…"
@@ -1344,6 +1408,20 @@ export function MachineWorkLogPage() {
                 triggerClassName="h-8 text-xs"
               />
             </div>
+            {enableTeams && (
+              <div>
+                <Label className="text-xs font-semibold mb-1 block">Subordinate</Label>
+                <SearchableSelect
+                  value={editSubordinateId}
+                  onChange={setEditSubordinateId}
+                  options={editSubordinateOptions}
+                  placeholder="Select subordinate…"
+                  searchPlaceholder="Search operator…"
+                  allowClear
+                  triggerClassName="h-8 text-xs"
+                />
+              </div>
+            )}
             <div>
               <Label className="text-xs font-semibold mb-1 block">Shift</Label>
               <Select value={editShiftId} onValueChange={setEditShiftId}>

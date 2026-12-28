@@ -46,6 +46,7 @@ type SellableBatch = {
   sellingPrice?: number | null
   standardPrice?: number | null
   unitsPerDozen?: number | null
+  priceTiers?: Array<{ label: string; price: number }> | null
   // API now returns one row per product with all contributing batches embedded
   batches?: {
     batchId: number
@@ -67,11 +68,13 @@ type SellableProduct = {
   sellingPrice: number | null
   standardPrice: number | null
   unitsPerDozen: number
+  priceTiers: Array<{ label: string; price: number }>
   batches: SellableBatch[]
 }
 
 type ProductSaleInput = {
   dozen: string
+  tierIndex?: string
 }
 
 type Customer = {
@@ -114,6 +117,24 @@ function productStockKey(batch: Pick<SellableBatch, 'productId' | 'productName' 
   return `${batch.productId ?? 'none'}::${batch.productName || 'Finished Product'}::${batch.uom || 'pcs'}`
 }
 
+function priceTiersOf(row: { priceTiers?: Array<{ label: string; price: number }> | null }) {
+  return (row.priceTiers || []).filter((tier) => String(tier.label || '').trim() && Number(tier.price) > 0)
+}
+
+function unitPriceForSale(
+  product: Pick<SellableProduct, 'standardPrice' | 'sellingPrice' | 'priceTiers'>,
+  input: ProductSaleInput | undefined,
+  multiPricing: boolean,
+) {
+  const tiers = priceTiersOf(product)
+  if (multiPricing && tiers.length > 0) {
+    const idx = Number(input?.tierIndex)
+    const chosen = Number.isInteger(idx) && tiers[idx] ? tiers[idx] : tiers[0]
+    return Number(chosen.price) || 0
+  }
+  return Number(product.standardPrice ?? product.sellingPrice) || 0
+}
+
 function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
   // API returns one row per product with embedded batches[] in FIFO order.
   // We just map directly — no need to group anymore.
@@ -137,6 +158,7 @@ function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
               sellingPrice: row.sellingPrice ?? null,
               standardPrice: row.standardPrice ?? null,
               unitsPerDozen: row.unitsPerDozen ?? null,
+              priceTiers: priceTiersOf(row),
             }))
           : row.batchNumber
             ? [
@@ -154,6 +176,7 @@ function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
                   sellingPrice: row.sellingPrice ?? null,
                   standardPrice: row.standardPrice ?? null,
                   unitsPerDozen: row.unitsPerDozen ?? null,
+                  priceTiers: priceTiersOf(row),
                 },
               ]
             : []
@@ -171,6 +194,7 @@ function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
         sellingPrice: row.sellingPrice ?? null,
         standardPrice: row.standardPrice ?? null,
         unitsPerDozen: perDozenOf(row.unitsPerDozen),
+        priceTiers: priceTiersOf(row),
         batches: batchList,
       } as SellableProduct
     })
@@ -201,6 +225,7 @@ export function NewSalePage() {
   const user = useAuthStore((s) => s.user)
   const isAdminUser = user?.roleCode === 'ADMIN' || Boolean(user?.isPlatformAdmin)
   const canGiveDiscount = isAdminUser || Boolean(user?.organization?.allowSalesDiscount)
+  const multiPricing = Boolean(user?.organization?.enableMultiPricing)
   const allowRawMaterialSale =
     Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
@@ -368,7 +393,7 @@ export function NewSalePage() {
     setProductInputs((prev) => {
       const next = { ...prev }
       for (const product of products) {
-        if (!next[product.key]) next[product.key] = { dozen: '' }
+        if (!next[product.key]) next[product.key] = { dozen: '', tierIndex: '0' }
       }
       return next
     })
@@ -378,7 +403,7 @@ export function NewSalePage() {
     setProductInputs((prev) => ({
       ...prev,
       [productKey]: {
-        ...(prev[productKey] || { dozen: '' }),
+        ...(prev[productKey] || { dozen: '', tierIndex: '0' }),
         ...patch,
       },
     }))
@@ -408,7 +433,7 @@ export function NewSalePage() {
         ? pcsFromDozen(input?.dozen || 0, product.unitsPerDozen)
         : Number(input?.dozen) || 0
       if (qtyNum > 0) {
-        const unitPriceNum = Number(product.standardPrice ?? product.sellingPrice) || 0
+        const unitPriceNum = unitPriceForSale(product, input, multiPricing)
         list.push({
           product,
           qty: qtyNum,
@@ -419,7 +444,7 @@ export function NewSalePage() {
       }
     }
     return list
-  }, [products, productInputs])
+  }, [products, productInputs, multiPricing])
 
   const computed = useMemo(() => {
     let subtotal = 0
@@ -735,12 +760,13 @@ export function NewSalePage() {
             {filteredProducts.map((product) => {
               const per = perDozenOf(product.unitsPerDozen)
               const pieceUom = isPieceUom(product.uom)
-              const input = productInputs[product.key] || { dozen: '' }
+              const input = productInputs[product.key] || { dozen: '', tierIndex: '0' }
               const availableDozen = dozenCount(product.qtyAvailable, per)
               const enteredDozen = Number(input.dozen) || 0
               const enteredQty = pieceUom ? pcsFromDozen(enteredDozen, per) : enteredDozen
               const isSelected = enteredQty > 0
-              const unitPriceNum = Number(product.standardPrice ?? product.sellingPrice) || 0
+              const tiers = multiPricing ? priceTiersOf(product) : []
+              const unitPriceNum = unitPriceForSale(product, input, multiPricing)
               const dozenPrice = dozenPriceFromUnit(unitPriceNum, per)
               const lineTotal = enteredQty * unitPriceNum
               const costTotal = enteredQty * (product.unitCost || 0)
@@ -830,7 +856,7 @@ export function NewSalePage() {
                         )}
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-2">
                       <div>
                         <label className="block text-[10px] font-medium text-zinc-500 mb-1">
                           {pieceUom ? 'Dozen' : 'Qty'}
@@ -850,6 +876,28 @@ export function NewSalePage() {
                         <label className="block text-[10px] font-medium text-zinc-500 mb-1">
                           {isShopIssue ? 'Type' : pieceUom ? 'Price / dz' : 'Unit price'}
                         </label>
+                        {!isShopIssue && tiers.length > 0 ? (
+                          <Select
+                            value={input.tierIndex || '0'}
+                            onValueChange={(tierIndex) => patchInput(product.key, { tierIndex })}
+                          >
+                            <SelectTrigger className="h-8 text-xs font-semibold">
+                              <SelectValue placeholder="Choose price" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {tiers.map((tier, index) => {
+                                const tierDozen = dozenPriceFromUnit(Number(tier.price), per)
+                                const priceLabel = pieceUom ? `${money(tierDozen)}/dz` : money(Number(tier.price))
+                                return (
+                                  <SelectItem key={`${tier.label}-${index}`} value={String(index)}>
+                                    <span className="tabular-nums">{priceLabel}</span>
+                                    <span className="text-zinc-500"> · {tier.label}</span>
+                                  </SelectItem>
+                                )
+                              })}
+                            </SelectContent>
+                          </Select>
+                        ) : (
                         <div
                           className={`h-8 px-2.5 flex items-center rounded-md border text-xs font-semibold tabular-nums ${isShopIssue
                             ? 'border-sky-200 bg-sky-50 text-sky-900'
@@ -868,6 +916,7 @@ export function NewSalePage() {
                                 ? money(unitPriceNum)
                                 : 'No price'}
                         </div>
+                        )}
                       </div>
                     </div>
                     {isExceeded && (
