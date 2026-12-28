@@ -44,6 +44,8 @@ export type FactoryRow = {
   maxDiscountPercent?: number
   allowRawMaterialSale?: boolean
   allowDeleteScrapAnyStage?: boolean
+  enableMultiPricing?: boolean
+  masterbatchInGrams?: boolean
   enableWorkTargets?: boolean
   approvalMode?: 'ADMIN_OR_MANAGER' | 'MANAGER_THEN_ADMIN' | 'ADMIN_ONLY' | string
   currency?: string | null

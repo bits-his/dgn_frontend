@@ -58,6 +58,7 @@ export type AuthUser = {
     skipRecycleTransfer?: boolean
     enableMarketShops?: boolean
     enableTeams?: boolean
+    enableMultiPricing?: boolean
     allowSalesDiscount?: boolean
     maxDiscountPercent?: number
     allowRawMaterialSale?: boolean

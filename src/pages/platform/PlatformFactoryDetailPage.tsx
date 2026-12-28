@@ -60,6 +60,8 @@ export function PlatformFactoryDetailPage() {
   const [enableMarketShops, setEnableMarketShops] = useState(true)
   const [enableTeams, setEnableTeams] = useState(false)
   const [allowDeleteScrapAnyStage, setAllowDeleteScrapAnyStage] = useState(false)
+  const [enableMultiPricing, setEnableMultiPricing] = useState(false)
+  const [masterbatchInGrams, setMasterbatchInGrams] = useState(false)
   const [showAddSub, setShowAddSub] = useState(false)
   const [subForm, setSubForm] = useState({
     name: '',
@@ -150,6 +152,8 @@ export function PlatformFactoryDetailPage() {
     setEnableMarketShops(factory.enableMarketShops !== false)
     setEnableTeams(Boolean(factory.enableTeams))
     setAllowDeleteScrapAnyStage(Boolean(factory.allowDeleteScrapAnyStage))
+    setEnableMultiPricing(Boolean(factory.enableMultiPricing))
+    setMasterbatchInGrams(Boolean(factory.masterbatchInGrams))
     setLogo('')
   }, [factory])
 
@@ -182,6 +186,8 @@ export function PlatformFactoryDetailPage() {
         enableMarketShops,
         enableTeams,
         allowDeleteScrapAnyStage,
+        enableMultiPricing,
+        masterbatchInGrams,
         logo: logo || undefined,
       })
     },
@@ -617,6 +623,18 @@ export function PlatformFactoryDetailPage() {
                 onChange={setAllowDeleteScrapAnyStage}
                 title="Delete scrap at any stage"
                 description="Allow admins to delete a scrap buy even after it has moved to crushing or later stages. Off = only deletable while still on scrap."
+              />
+              <ToggleCard
+                checked={enableMultiPricing}
+                onChange={setEnableMultiPricing}
+                title="Multiple price tiers per product"
+                description="Allow setting several named prices per product (e.g. Retail, Wholesale, Distributor). The salesperson picks the tier when creating a sale."
+              />
+              <ToggleCard
+                checked={masterbatchInGrams}
+                onChange={setMasterbatchInGrams}
+                title="Masterbatch in grams"
+                description="Record and display masterbatch material quantities in grams instead of kilograms."
               />
             </div>
           </section>
