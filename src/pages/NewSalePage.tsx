@@ -1119,9 +1119,23 @@ export function NewSalePage() {
                 </div>
                 ) : null}
                 <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                    Paid Now (₦)
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-zinc-700">
+                      Paid Now (₦)
+                    </label>
+                    {computed.total > 0 && (
+                      <button
+                        type="button"
+                        className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                        onClick={() => {
+                          const due = Math.max(0, +(computed.total - (Number(advanceApplied) || 0)).toFixed(2))
+                          setAmountPaid(due > 0 ? String(due) : '')
+                        }}
+                      >
+                        Full
+                      </button>
+                    )}
+                  </div>
                   <Input
                     type="number"
                     min="0"

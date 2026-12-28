@@ -168,17 +168,21 @@ export function SalesPage() {
         cell: ({ row }) => {
           const sale = row.original
           return (
-            <div>
+            <div className="min-w-[140px] py-0.5">
               <Link
                 to={`${salesBasePath}/${sale.saleNumber}`}
-                className="font-mono text-xs font-semibold text-[var(--accent-strong)] hover:underline"
+                className="font-mono text-xs font-semibold text-zinc-900 hover:text-[var(--accent-strong)] hover:underline"
               >
                 {sale.saleNumber}
               </Link>
-              <p className="text-[11px] text-zinc-500">
-                {saleTypeLabel(sale.saleType)}
-                {sale.soldBy ? ` · ${sale.soldBy}` : ''}
-              </p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span className="inline-flex rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
+                  {saleTypeLabel(sale.saleType)}
+                </span>
+                {sale.soldBy ? (
+                  <span className="truncate text-[10px] text-zinc-400">{sale.soldBy}</span>
+                ) : null}
+              </div>
             </div>
           )
         },
@@ -187,7 +191,7 @@ export function SalesPage() {
         id: 'date',
         header: 'Date',
         cell: ({ row }) => (
-          <span className="text-xs tabular-nums text-zinc-600">
+          <span className="whitespace-nowrap text-xs tabular-nums text-zinc-600">
             {formatBusinessDate(row.original.businessDate)}
           </span>
         ),
@@ -200,7 +204,7 @@ export function SalesPage() {
           return sale.customerCode ? (
             <Link
               to={`/distributors/${sale.customerCode}`}
-              className="text-xs font-medium text-[var(--accent-strong)] hover:underline"
+              className="text-xs font-semibold text-zinc-800 hover:text-[var(--accent-strong)] hover:underline"
             >
               {sale.customerName}
             </Link>
@@ -211,59 +215,77 @@ export function SalesPage() {
       },
       {
         id: 'totalAmount',
-        header: 'Amount',
+        header: () => <div className="text-right">Amount</div>,
         cell: ({ row }) => (
-          <span className="text-xs font-semibold tabular-nums text-zinc-900">
-            {money(row.original.totalAmount)}
-          </span>
+          <div className="text-right leading-tight">
+            <p className="text-xs font-semibold tabular-nums text-zinc-900">
+              {money(row.original.totalAmount)}
+            </p>
+            {Number(row.original.balanceDue || 0) > 0.01 ? (
+              <p className="text-[10px] font-medium tabular-nums text-red-600">
+                Due {money(row.original.balanceDue)}
+              </p>
+            ) : (
+              <p className="text-[10px] text-zinc-400">Paid</p>
+            )}
+          </div>
         ),
       },
       {
         id: 'paymentStatus',
-        header: 'Payment',
+        header: () => <div className="text-center">Status</div>,
         cell: ({ row }) => {
           const sale = row.original
           return (
-            <div>
+            <div className="flex justify-center">
               <span
                 className={cn(
-                  'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold',
+                  'inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide',
                   paymentTone(sale.paymentStatus),
                 )}
               >
                 {sale.paymentStatus || 'UNPAID'}
               </span>
-              {sale.balanceDue > 0.01 ? (
-                <p className="mt-0.5 text-[10px] font-medium tabular-nums text-red-600">
-                  Due {money(sale.balanceDue)}
-                </p>
-              ) : null}
             </div>
           )
         },
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <div className="text-right">Action</div>,
         cell: ({ row }) => {
           const due = Number(row.original.balanceDue || 0) > 0.01
           return (
-            <Button
-              asChild
-              size="sm"
-              variant={due ? 'default' : 'outline'}
-              className="h-7 px-2 text-xs font-semibold"
-            >
-              <Link to={`/sales/${row.original.saleNumber}`}>
-                {due ? <CreditCard className="size-3.5" /> : <Eye className="size-3.5" />}
-                <span className="ml-1">{due ? 'Collect' : 'View'}</span>
-              </Link>
-            </Button>
+            <div className="flex items-center justify-end gap-1.5">
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs font-medium border-zinc-200 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+              >
+                <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
+                  <Eye className="size-3" />
+                  <span className="ml-1">View</span>
+                </Link>
+              </Button>
+              {due && (
+                <Button
+                  asChild
+                  size="sm"
+                  className="h-7 px-2.5 text-xs font-semibold"
+                >
+                  <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
+                    <CreditCard className="size-3" />
+                    <span className="ml-1">Pay</span>
+                  </Link>
+                </Button>
+              )}
+            </div>
           )
         },
       },
     ],
-    [],
+    [salesBasePath],
   )
 
   const receivablesColumns = useMemo<ColumnDef<ReceivableRow>[]>(
@@ -327,18 +349,31 @@ export function SalesPage() {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <div className="text-right">Action</div>,
         cell: ({ row }) => (
-          <Button asChild size="sm" className="h-7 px-2 text-xs font-semibold">
-            <Link to={`/sales/${row.original.saleNumber}`}>
-              <CreditCard className="size-3.5" />
-              <span className="ml-1">Collect</span>
-            </Link>
-          </Button>
+          <div className="flex items-center justify-end gap-1.5">
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="h-7 px-2.5 text-xs font-medium border-zinc-200 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
+            >
+              <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
+                <Eye className="size-3" />
+                <span className="ml-1">View</span>
+              </Link>
+            </Button>
+            <Button asChild size="sm" className="h-7 px-2.5 text-xs font-semibold">
+              <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
+                <CreditCard className="size-3" />
+                <span className="ml-1">Pay</span>
+              </Link>
+            </Button>
+          </div>
         ),
       },
     ],
-    [],
+    [salesBasePath],
   )
 
   const transferColumns = useMemo<ColumnDef<SaleRow>[]>(

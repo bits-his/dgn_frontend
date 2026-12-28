@@ -58,7 +58,7 @@ export function dozenPriceFromUnit(unitPrice: number, perDozen?: number | null) 
 export function unitPriceFromDozen(pricePerDozen: number, perDozen?: number | null) {
   const per = perDozenOf(perDozen)
   if (!(pricePerDozen > 0) || !(per > 0)) return 0
-  return +(pricePerDozen / per).toFixed(2)
+  return +(pricePerDozen / per).toFixed(6)
 }
 
 export function qtyDozenLabel(

@@ -197,16 +197,6 @@ export function ProcessStageListPage() {
       description={meta.queueTitle}
       actions={
         <div className="flex items-center gap-1.5">
-          {stage === 'washing' && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs font-semibold cursor-pointer"
-              onClick={() => navigate('/process/second-grade')}
-            >
-              Second grade
-            </Button>
-          )}
           <Button
             size="sm"
             className="h-8 text-xs font-semibold cursor-pointer"

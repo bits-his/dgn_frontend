@@ -63,7 +63,7 @@ function perDozenOf(row: { unitsPerDozen?: number | string | null } | null | und
 
 function unitPriceFromDozen(pricePerDozen: number, perDozen: number) {
   if (!(pricePerDozen > 0) || !(perDozen > 0)) return 0
-  return +(pricePerDozen / perDozen).toFixed(2)
+  return +(pricePerDozen / perDozen).toFixed(6)
 }
 
 function dozenPriceFromUnit(unitPrice: number, perDozen: number) {
@@ -235,39 +235,51 @@ export function ProductPricingPage() {
         id: 'product',
         header: 'Product',
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-semibold text-zinc-900">{row.original.name}</p>
-            <p className="text-[11px] font-mono text-zinc-500">{row.original.code}</p>
+          <div className="min-w-[160px] py-0.5">
+            <p className="text-sm font-semibold text-zinc-900 leading-tight">{row.original.name}</p>
+            <span className="mt-1 inline-flex items-center rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+              {row.original.code}
+            </span>
           </div>
         ),
       },
       {
         id: 'qty',
-        header: 'Stock',
-        cell: ({ row }) => (
-          <span className="text-xs tabular-nums font-medium text-zinc-800">
-            {qtyLabel(row.original)}
-          </span>
-        ),
+        header: () => <div className="text-right">Stock</div>,
+        cell: ({ row }) => {
+          const onHand = Number(row.original.qtyOnHand) || 0
+          return (
+            <div className="text-right">
+              <span
+                className={cn(
+                  'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium tabular-nums',
+                  onHand > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500',
+                )}
+              >
+                {qtyLabel(row.original)}
+              </span>
+            </div>
+          )
+        },
       },
       {
         id: 'avgWeight',
-        header: 'Avg weight',
+        header: () => <div className="text-right">Avg weight</div>,
         cell: ({ row }) => {
           const w = Number(row.original.averageWeight)
           if (!Number.isFinite(w) || !(w > 0)) {
-            return <span className="text-xs text-zinc-400">—</span>
+            return <div className="text-right text-xs text-zinc-400">—</div>
           }
           return (
-            <span className="text-xs tabular-nums font-medium text-zinc-800">
+            <div className="text-right text-xs tabular-nums font-medium text-zinc-700">
               {w.toLocaleString(undefined, { maximumFractionDigits: 3 })} g
-            </span>
+            </div>
           )
         },
       },
       {
         id: 'price',
-        header: 'Price',
+        header: () => <div className="text-right">Price</div>,
         cell: ({ row }) => {
           const unit = Number(row.original.sellingPrice)
           const per = perDozenOf(row.original)
@@ -275,23 +287,35 @@ export function ProductPricingPage() {
           const tiers = multiPricing ? row.original.priceTiers || [] : []
           if (tiers.length > 0) {
             return (
-              <div className="space-y-0.5">
+              <div className="space-y-0.5 text-right">
                 {tiers.map((tier) => (
                   <p key={tier.label} className="text-[11px] tabular-nums text-zinc-800">
-                    <span className="font-semibold">{tier.label}</span>
+                    <span className="font-semibold text-zinc-600">{tier.label}</span>
                     {' '}
-                    {money(dozenPriceFromUnit(Number(tier.price), per))}/dz
+                    <span className="font-semibold text-zinc-900">
+                      {money(dozenPriceFromUnit(Number(tier.price), per))}
+                    </span>
+                    <span className="text-zinc-400">/dz</span>
                   </p>
                 ))}
               </div>
             )
           }
           if (!Number.isFinite(unit) || unit <= 0) {
-            return <span className="text-xs text-zinc-400">—</span>
+            return (
+              <div className="text-right">
+                <span className="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                  Not set
+                </span>
+              </div>
+            )
           }
           return (
-            <div className="space-y-0.5">
-              <p className="text-xs tabular-nums font-semibold text-zinc-900">{money(dozen)}/dz</p>
+            <div className="text-right leading-tight">
+              <p className="text-xs tabular-nums font-semibold text-zinc-900">
+                {money(dozen)}
+                <span className="font-normal text-zinc-400">/dz</span>
+              </p>
               <p className="text-[11px] tabular-nums text-zinc-500">{money(unit)}/pc</p>
             </div>
           )
@@ -299,43 +323,43 @@ export function ProductPricingPage() {
       },
       {
         id: 'value',
-        header: 'Stock value',
+        header: () => <div className="text-right">Stock value</div>,
         cell: ({ row }) => {
           const price = Number(row.original.sellingPrice) || 0
           const qty = Number(row.original.qtyOnHand) || 0
           const value = Number(row.original.stockValue) || qty * price
           return (
-            <span className="text-xs tabular-nums font-semibold text-zinc-900">
-              {value > 0 ? money(value) : '—'}
-            </span>
+            <div className="text-right text-xs tabular-nums font-semibold text-zinc-900">
+              {value > 0 ? money(value) : <span className="font-normal text-zinc-400">—</span>}
+            </div>
           )
         },
       },
       {
         id: 'actions',
-        header: 'Actions',
+        header: () => <div className="text-right">Actions</div>,
         cell: ({ row }) => (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center justify-end gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 px-2.5 text-xs gap-1"
+              className="h-7 px-2.5 text-xs font-medium gap-1 border-zinc-200 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-colors"
               disabled={!canManage}
               onClick={() => openPrice(row.original)}
             >
-              <Tag className="size-3.5" />
+              <Tag className="size-3" />
               Price
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
-              className="h-8 px-2.5 text-xs gap-1"
+              className="h-7 px-2 text-xs font-medium gap-1 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100"
               disabled={!canManage}
               onClick={() => openEdit(row.original)}
             >
-              <Pencil className="size-3.5" />
+              <Pencil className="size-3" />
               Edit
             </Button>
           </div>
