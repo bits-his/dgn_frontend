@@ -59,6 +59,7 @@ export function PlatformFactoryDetailPage() {
   const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
   const [enableMarketShops, setEnableMarketShops] = useState(true)
   const [enableTeams, setEnableTeams] = useState(false)
+  const [allowDeleteScrapAnyStage, setAllowDeleteScrapAnyStage] = useState(false)
   const [showAddSub, setShowAddSub] = useState(false)
   const [subForm, setSubForm] = useState({
     name: '',
@@ -148,6 +149,7 @@ export function PlatformFactoryDetailPage() {
     setSkipRecycleTransfer(Boolean(factory.skipRecycleTransfer))
     setEnableMarketShops(factory.enableMarketShops !== false)
     setEnableTeams(Boolean(factory.enableTeams))
+    setAllowDeleteScrapAnyStage(Boolean(factory.allowDeleteScrapAnyStage))
     setLogo('')
   }, [factory])
 
@@ -179,6 +181,7 @@ export function PlatformFactoryDetailPage() {
         skipRecycleTransfer,
         enableMarketShops,
         enableTeams,
+        allowDeleteScrapAnyStage,
         logo: logo || undefined,
       })
     },
@@ -608,6 +611,12 @@ export function PlatformFactoryDetailPage() {
                 onChange={setEnableTeams}
                 title="Teams & multi-operator"
                 description="Allow selecting a team or 2+ operators per run"
+              />
+              <ToggleCard
+                checked={allowDeleteScrapAnyStage}
+                onChange={setAllowDeleteScrapAnyStage}
+                title="Delete scrap at any stage"
+                description="Allow admins to delete a scrap buy even after it has moved to crushing or later stages. Off = only deletable while still on scrap."
               />
             </div>
           </section>
