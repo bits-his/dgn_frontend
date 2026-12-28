@@ -35,7 +35,6 @@ const PlatformPlanEditPage = lazy(() => import('@/pages/platform/PlatformPlanEdi
 const PlatformSubscriptionPage = lazy(() => import('@/pages/platform/PlatformSubscriptionPage').then((m) => ({ default: m.PlatformSubscriptionPage })))
 const PlatformAdminsPage = lazy(() => import('@/pages/platform/PlatformAdminsPage').then((m) => ({ default: m.PlatformAdminsPage })))
 const PlatformAdminCreatePage = lazy(() => import('@/pages/platform/PlatformAdminCreatePage').then((m) => ({ default: m.PlatformAdminCreatePage })))
-const ReportPage = lazy(() => import('@/pages/ReportPage').then((m) => ({ default: m.ReportPage })))
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
 import { FactoryMenuGate } from '@/components/FactoryMenuGate'
 import { HomePage } from '@/pages/HomePage'
@@ -365,7 +364,8 @@ function App() {
                 <Route path="/payroll/new" element={<PayrollNewPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
                 <Route path="/intelligence" element={<IntelligencePage />} />
-                <Route path="/reports" element={<ReportPage />} />
+                {/* Pipeline report now lives on Factory Analytics. */}
+                <Route path="/reports" element={<Navigate to="/analytics" replace />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />
                 <Route path="/masters" element={<MastersPage />} />

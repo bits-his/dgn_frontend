@@ -13,6 +13,7 @@ import {
   Pencil,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { useOperators } from '@/lib/useOperators'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { PageLayout } from '@/components/PageLayout'
@@ -40,6 +41,8 @@ export type ShiftLogItem = {
   shiftId: number | null
   operatorId: number | null
   operatorName: string
+  subordinateId?: number | null
+  subordinateName?: string | null
   clockInAt: string
   clockOutAt: string | null
   status: 'ACTIVE' | 'COMPLETED'
@@ -184,6 +187,7 @@ export function RecordProductionPage() {
   const { id: pathId } = useParams<{ id: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
+  const enableTeams = Boolean(useAuthStore((s) => s.user)?.organization?.enableTeams)
   const urlRunId = pathId || searchParams.get('runId') || ''
 
   // Fetch all production runs
@@ -280,6 +284,7 @@ export function RecordProductionPage() {
   const [editingShift, setEditingShift] = useState<ShiftLogItem | null>(null)
   const [editShiftId, setEditShiftId] = useState('')
   const [editOperatorId, setEditOperatorId] = useState('')
+  const [editSubordinateId, setEditSubordinateId] = useState('')
   const [editClockIn, setEditClockIn] = useState('')
   const [editClockOut, setEditClockOut] = useState('')
   const [editGood, setEditGood] = useState('')
@@ -362,6 +367,7 @@ export function RecordProductionPage() {
         (e) => `${e.firstname} ${e.lastname || ''}`.trim() === (shift.operatorName || '').trim(),
       )
     setEditOperatorId(matched ? String(matched.id) : shift.operatorId ? String(shift.operatorId) : '')
+    setEditSubordinateId(shift.subordinateId ? String(shift.subordinateId) : '')
     setEditClockIn(getCurrentTimeString(new Date(shift.clockInAt)))
     setEditClockOut(shift.clockOutAt ? getCurrentTimeString(new Date(shift.clockOutAt)) : '')
     setEditGood(String(Number(shift.qtyGood || 0)))
@@ -381,10 +387,24 @@ export function RecordProductionPage() {
     setIsSavingShift(true)
     setEditError('')
     try {
+      const sub = enableTeams
+        ? operatorsQuery.data?.find((e) => String(e.id) === editSubordinateId)
+        : null
+      if (enableTeams && editSubordinateId && editSubordinateId === editOperatorId) {
+        setEditError('Subordinate must be a different person from the operator')
+        setIsSavingShift(false)
+        return
+      }
       await api.patch(`/production/runs/${selectedRunId}/shift-logs/${editingShift.id}`, {
         shiftId: editShiftId ? Number(editShiftId) : null,
         operatorName: `${emp.firstname} ${emp.lastname || ''}`.trim(),
         operatorId: emp.id,
+        subordinateId: enableTeams ? (editSubordinateId ? Number(editSubordinateId) : null) : undefined,
+        subordinateName: enableTeams
+          ? sub
+            ? `${sub.firstname} ${sub.lastname || ''}`.trim()
+            : null
+          : undefined,
         clockInTime: editClockIn || undefined,
         clockOutTime: editingShift.status === 'COMPLETED' ? editClockOut || undefined : undefined,
         qtyGood: Number(editGood || 0),
@@ -443,6 +463,8 @@ export function RecordProductionPage() {
   const [recordDamagePcs, setRecordDamagePcs] = useState('')
   const [recordWasteKg, setRecordWasteKg] = useState('')
   const [recordMachineId, setRecordMachineId] = useState('')
+  const [recordOperatorId, setRecordOperatorId] = useState('')
+  const [recordSubordinateId, setRecordSubordinateId] = useState('')
   const [isRecording, setIsRecording] = useState(false)
   const [recordError, setRecordError] = useState('')
   const [recordSuccess, setRecordSuccess] = useState('')
@@ -466,6 +488,26 @@ export function RecordProductionPage() {
     if (runDetail?.machineId) setRecordMachineId(String(runDetail.machineId))
   }, [runDetail?.machineId, selectedRunId])
 
+  useEffect(() => {
+    setRecordOperatorId('')
+    setRecordSubordinateId('')
+  }, [selectedRunId])
+
+  useEffect(() => {
+    if (recordOperatorId) return
+    const shiftLogs = scorecardQuery.data?.shiftLogs || []
+    const shiftSource =
+      shiftLogs.find((s: ShiftLogItem) => s.status === 'ACTIVE') || shiftLogs[0]
+    const nextOperatorId = shiftSource?.operatorId
+    const matchedByName = !nextOperatorId && runDetail?.operatorName
+      ? operatorsQuery.data?.find(
+          (e) => `${e.firstname} ${e.lastname || ''}`.trim() === String(runDetail.operatorName).trim(),
+        )
+      : null
+    const resolvedId = nextOperatorId || matchedByName?.id
+    if (resolvedId) setRecordOperatorId(String(resolvedId))
+  }, [selectedRunId, scorecardQuery.data?.shiftLogs, runDetail?.operatorName, recordOperatorId, operatorsQuery.data])
+
   const handleRecordOutput = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedRunId || !runDetail || !isRunActive) return
@@ -483,16 +525,25 @@ export function RecordProductionPage() {
     const shiftSource =
       shiftLogs.find((s: ShiftLogItem) => s.status === 'ACTIVE') || shiftLogs[0]
     const shiftId = shiftSource?.shiftId || runDetail.shiftId
-    const operatorId = shiftSource?.operatorId || undefined
-    const operatorName =
-      shiftSource?.operatorName || runDetail.operatorName || undefined
+    const selectedOperator = operatorsQuery.data?.find((e) => String(e.id) === recordOperatorId)
+    const operatorId = selectedOperator?.id || shiftSource?.operatorId || undefined
+    const operatorName = selectedOperator
+      ? `${selectedOperator.firstname} ${selectedOperator.lastname || ''}`.trim()
+      : shiftSource?.operatorName || runDetail.operatorName || undefined
+    const selectedSub = enableTeams
+      ? operatorsQuery.data?.find((e) => String(e.id) === recordSubordinateId)
+      : null
 
     if (!shiftId) {
       setRecordError('Clock in a shift (or set a shift on this run) before recording.')
       return
     }
     if (!operatorName && !operatorId) {
-      setRecordError('Need an operator on this run. Clock in a shift with an operator first.')
+      setRecordError('Select an operator before recording.')
+      return
+    }
+    if (enableTeams && recordSubordinateId && recordSubordinateId === String(operatorId || '')) {
+      setRecordError('Subordinate must be a different person from the operator.')
       return
     }
 
@@ -511,6 +562,10 @@ export function RecordProductionPage() {
       await api.post(`/production/runs/${selectedRunId}/record`, {
         operatorId: operatorId ? Number(operatorId) : undefined,
         operatorName: operatorName || undefined,
+        subordinateId: enableTeams && selectedSub ? selectedSub.id : undefined,
+        subordinateName: selectedSub
+          ? `${selectedSub.firstname} ${selectedSub.lastname || ''}`.trim()
+          : undefined,
         shiftId: Number(shiftId),
         qtyGood: good,
         qtyReject: damage,
@@ -788,6 +843,40 @@ export function RecordProductionPage() {
                       </Select>
                     </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <Label className="text-xs font-bold text-zinc-800 mb-1 block">Operator</Label>
+                        <SearchableSelect
+                          value={recordOperatorId}
+                          onChange={(value) => {
+                            setRecordOperatorId(value)
+                            if (recordSubordinateId && recordSubordinateId === value) setRecordSubordinateId('')
+                          }}
+                          options={operatorOptions}
+                          placeholder="Select operator…"
+                          searchPlaceholder="Search operator…"
+                          emptyMessage="No operators found. Add them on the Operators page."
+                          allowClear={false}
+                          triggerClassName="h-8 text-xs bg-white"
+                        />
+                      </div>
+                      {enableTeams && (
+                        <div>
+                          <Label className="text-xs font-bold text-zinc-800 mb-1 block">Subordinate</Label>
+                          <SearchableSelect
+                            value={recordSubordinateId}
+                            onChange={setRecordSubordinateId}
+                            options={operatorOptions.filter((opt) => opt.value !== recordOperatorId)}
+                            placeholder="Select subordinate…"
+                            searchPlaceholder="Search operator…"
+                            emptyMessage="No operators found. Add them on the Operators page."
+                            allowClear
+                            triggerClassName="h-8 text-xs bg-white"
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 space-y-1.5">
                       <Label className="block text-xs font-bold text-emerald-900">
                         Quantity produced ({runDetail?.uom || 'pcs'})
@@ -901,7 +990,10 @@ export function RecordProductionPage() {
                             ) : (
                               <span className="rounded-full bg-zinc-300 size-1.5" />
                             )}
-                            <strong className="text-zinc-900">{shift.operatorName}</strong>
+                            <strong className="text-zinc-900">
+                              {shift.operatorName}
+                              {shift.subordinateName ? ` · ${shift.subordinateName}` : ''}
+                            </strong>
                             {shift.shift?.name && (
                               <span className="text-[10px] text-zinc-500">· {shift.shift.name}</span>
                             )}
@@ -1280,7 +1372,10 @@ export function RecordProductionPage() {
                   <Label className="mb-1 block text-xs font-bold text-zinc-800">Operator</Label>
                   <SearchableSelect
                     value={editOperatorId}
-                    onChange={setEditOperatorId}
+                    onChange={(value) => {
+                      setEditOperatorId(value)
+                      if (editSubordinateId && editSubordinateId === value) setEditSubordinateId('')
+                    }}
                     options={operatorOptions}
                     placeholder="Select operator…"
                     searchPlaceholder="Search operator name…"
@@ -1292,6 +1387,21 @@ export function RecordProductionPage() {
                     }}
                   />
                 </div>
+                {enableTeams && (
+                  <div>
+                    <Label className="mb-1 block text-xs font-bold text-zinc-800">Subordinate</Label>
+                    <SearchableSelect
+                      value={editSubordinateId}
+                      onChange={setEditSubordinateId}
+                      options={operatorOptions.filter((opt) => opt.value !== editOperatorId)}
+                      placeholder="Select subordinate…"
+                      searchPlaceholder="Search operator name…"
+                      emptyMessage="No operators found. Add them on the Operators page."
+                      allowClear
+                      triggerClassName="h-9 px-2.5 py-1 text-xs bg-white"
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <Label className="mb-1 block text-xs font-bold text-zinc-800">Clock in</Label>

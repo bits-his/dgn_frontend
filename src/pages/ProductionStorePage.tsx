@@ -461,6 +461,14 @@ export function ProductionStorePage() {
     return map
   }, [rawMaterialLines])
 
+  // Masterbatch mixing may be recorded in grams (platform setting per factory).
+  const gramsSetting = Boolean(
+    (useAuthStore.getState().user?.organization as { masterbatchInGrams?: boolean } | undefined)
+      ?.masterbatchInGrams,
+  )
+  const lineInGrams = (line?: StoreMaterialLine | null) =>
+    gramsSetting && line?.additiveKind === 'masterbatch'
+
   const selectedIssueMix = useMemo(
     () => availableMixes.find((m) => String(m.id) === issueMixId) || null,
     [availableMixes, issueMixId],
@@ -495,7 +503,8 @@ export function ProductionStorePage() {
 
     for (const row of mixLines) {
       const line = lineByKey.get(row.lineKey)
-      const qty = Number(row.qty)
+      const grams = lineInGrams(line)
+      const qty = grams ? Number(row.qty) / 1000 : Number(row.qty)
       if (!line) {
         setMixModalError('Select a material lot for every row.')
         return
@@ -508,7 +517,9 @@ export function ProductionStorePage() {
       }
       if (qty > line.qtyRemaining + 0.001) {
         setMixModalError(
-          `Cannot mix ${qty} kg of ${line.displayLabel || colorName(line.color)}. Only ${line.qtyRemaining} kg available.`,
+          grams
+            ? `Cannot mix ${Number(row.qty).toLocaleString()} grams of ${line.displayLabel || colorName(line.color)}. Only ${(line.qtyRemaining * 1000).toLocaleString(undefined, { maximumFractionDigits: 0 })} grams available.`
+            : `Cannot mix ${qty} kg of ${line.displayLabel || colorName(line.color)}. Only ${line.qtyRemaining} kg available.`,
         )
         return
       }
@@ -1354,9 +1365,11 @@ export function ProductionStorePage() {
             <form className="mt-3 space-y-4" onSubmit={handleCreateMix}>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="grid grid-cols-[1fr_7rem] gap-2 flex-1 pr-2 sm:grid-cols-[1fr_8rem]">
+                  <div className="grid grid-cols-[1fr_7.5rem] gap-2 flex-1 pr-2 sm:grid-cols-[1fr_8.5rem]">
                     <span className="text-[11px] font-semibold text-zinc-600">Color</span>
-                    <span className="text-[11px] font-semibold text-zinc-600">KG</span>
+                    <span className="text-[11px] font-semibold text-zinc-600">
+                      {gramsSetting ? 'Qty' : 'KG'}
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -1372,9 +1385,12 @@ export function ProductionStorePage() {
                   </button>
                 </div>
 
-                {mixLines.map((row) => (
+                {mixLines.map((row) => {
+                  const rowLine = lineByKey.get(row.lineKey)
+                  const rowGrams = lineInGrams(rowLine)
+                  return (
                   <div key={row.id} className="flex items-center gap-1.5">
-                    <div className="grid grid-cols-[1fr_7rem] gap-2 flex-1 min-w-0 sm:grid-cols-[1fr_8rem]">
+                    <div className="grid grid-cols-[1fr_7.5rem] gap-2 flex-1 min-w-0 sm:grid-cols-[1fr_8.5rem]">
                       <Select
                         value={row.lineKey || undefined}
                         onValueChange={(val) =>
@@ -1391,26 +1407,32 @@ export function ProductionStorePage() {
                         <SelectContent>
                           {rawMaterialLines.map((l) => (
                               <SelectItem key={l.key} value={l.key}>
-                                {l.displayLabel || colorName(l.color)} · {fmt(l.qtyRemaining, 1)} kg
+                                {l.displayLabel || colorName(l.color)} · {gramsSetting && l.additiveKind === 'masterbatch' ? `${fmt(l.qtyRemaining * 1000, 0)} grams` : `${fmt(l.qtyRemaining, 1)} kg`}
                               </SelectItem>
                             ))}
                         </SelectContent>
                       </Select>
-                      <input
-                        type="number"
-                        step="any"
-                        min={0}
-                        className="dgn-input font-semibold text-xs h-9"
-                        placeholder="kg"
-                        value={row.qty}
-                        onChange={(e) =>
-                          setMixLines((prev) =>
-                            prev.map((l) =>
-                              l.id === row.id ? { ...l, qty: e.target.value } : l,
-                            ),
-                          )
-                        }
-                      />
+                      <div className="relative">
+                        <input
+                          type="number"
+                          step="any"
+                          min={0}
+                          className="dgn-input font-semibold text-xs h-9 pr-12"
+                          placeholder={rowGrams ? 'grams' : 'kg'}
+                          title={rowGrams ? 'Masterbatch quantity in grams' : 'Quantity in kg'}
+                          value={row.qty}
+                          onChange={(e) =>
+                            setMixLines((prev) =>
+                              prev.map((l) =>
+                                l.id === row.id ? { ...l, qty: e.target.value } : l,
+                              ),
+                            )
+                          }
+                        />
+                        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-zinc-400">
+                          {rowGrams ? 'grams' : 'kg'}
+                        </span>
+                      </div>
                     </div>
                     {mixLines.length > 1 ? (
                       <button
@@ -1426,7 +1448,8 @@ export function ProductionStorePage() {
                       <span className="w-5 shrink-0" />
                     )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
 
               <div>

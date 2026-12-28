@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { UserPlus, Search, Pencil, Trash2, Eye, Users, Plus, X, ChevronDown, ChevronUp, CheckCircle2, Clock } from 'lucide-react'
+import { UserPlus, Search, Pencil, Trash2, Eye, Users, Plus, X } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -127,9 +127,11 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
   const canAccess =
     hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage')
   const isOperators = directory === 'operators'
+  const teamsEnabled = isOperators && Boolean(user?.organization?.enableTeams)
 
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = isOperators ? (searchParams.get('tab') || 'operators') : 'operators'
+  const requestedTab = searchParams.get('tab') || 'operators'
+  const tab = teamsEnabled && requestedTab === 'teams' ? 'teams' : 'operators'
   const setTab = (t: string) => setSearchParams({ tab: t }, { replace: true })
 
   return (
@@ -137,7 +139,9 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
       title={isOperators ? 'Operators' : 'Staff'}
       description={
         isOperators
-          ? 'Floor operators — set wage rates, shifts, and teams. Attendance on Attendance; wages on Payroll.'
+          ? teamsEnabled
+            ? 'Floor operators — set wage rates, shifts, and teams. Attendance on Attendance; wages on Payroll.'
+            : 'Floor operators — set wage rates and shifts. Attendance on Attendance; wages on Payroll.'
           : 'Workforce directory, wage rates, shifts, and login access. Loans & advances are managed on Loans & advances.'
       }
       actions={
@@ -151,8 +155,8 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
         ) : null
       }
     >
-      {/* Tab bar — operators only */}
-      {isOperators && (
+      {/* Tab bar — operators only, and only when Teams is enabled on the factory */}
+      {teamsEnabled && (
         <div className="flex gap-0.5 border-b border-zinc-200 mb-4">
           {(['operators', 'teams'] as const).map((t) => (
             <button
@@ -179,7 +183,7 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
           canAccess={canAccess && !isOperators}
         />
       </div>
-      {isOperators && (
+      {teamsEnabled && (
         <div className={tab === 'teams' ? '' : 'hidden'}>
           <TeamsView canManage={canManage} />
         </div>
@@ -212,6 +216,7 @@ function Workforce({
 
   const authUser = useAuthStore((s) => s.user)
   const showOperatorTargets = isOperators && Boolean(authUser?.organization?.enableWorkTargets)
+  const teamsEnabled = isOperators && Boolean(authUser?.organization?.enableTeams)
 
   const employees = useQuery({
     queryKey: ['labour-employees'],
@@ -226,13 +231,14 @@ function Workforce({
         roles: (data.roles || []) as RoleOption[],
         shifts: (data.shifts || []) as ShiftOption[],
         outlets: (data.outlets || []) as OutletOption[],
+        teams: (data.teams || []) as OperatorTeam[],
       }
     },
   })
 
   const teamsQuery = useQuery({
     queryKey: ['operator-teams'],
-    enabled: isOperators,
+    enabled: teamsEnabled,
     queryFn: async () => {
       const { data } = await api.get('/labour/teams')
       return data.data as OperatorTeam[]
@@ -321,7 +327,7 @@ function Workforce({
       isOperators ? isFloorOperator(e) : !isFloorOperator(e),
     )
     let result = list
-    if (isOperators && teamFilter !== 'all') {
+    if (teamsEnabled && teamFilter !== 'all') {
       if (teamFilter === 'none') {
         result = result.filter((e) => !e.teamId)
       } else {
@@ -354,7 +360,7 @@ function Workforce({
       if (diff !== 0) return diff
       return a.name.localeCompare(b.name)
     })
-  }, [employees.data?.rows, search, isOperators, teamFilter])
+  }, [employees.data?.rows, search, isOperators, teamFilter, teamsEnabled])
 
   const showMarketShops = authUser?.organization?.enableMarketShops !== false
 
@@ -451,7 +457,7 @@ function Workforce({
           </div>
         ),
       },
-      ...(isOperators
+      ...(teamsEnabled
         ? [
             {
               id: 'team',
@@ -619,7 +625,7 @@ function Workforce({
     if (!isOperators) return all
     return all.filter((col) => !['access'].includes(String(col.id)))
   },
-    [canManage, canAccess, isOperators, navigate, teams, setAssignTeamFor]
+    [canManage, canAccess, isOperators, teamsEnabled, navigate, teams, setAssignTeamFor]
   )
 
   return (
@@ -636,7 +642,7 @@ function Workforce({
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          {isOperators && teams.length > 0 && (
+          {teamsEnabled && teams.length > 0 && (
             <Select value={teamFilter} onValueChange={setTeamFilter}>
               <SelectTrigger className="h-8 text-xs w-40">
                 <SelectValue placeholder="All teams" />
@@ -657,7 +663,7 @@ function Workforce({
           )}
         </div>
         <div className="flex items-center gap-2">
-          {isOperators && canManage && (
+          {teamsEnabled && canManage && (
             <Button
               variant="outline"
               size="sm"
@@ -808,7 +814,7 @@ function Workforce({
       )}
 
       {/* Manage Teams Dialog */}
-      {isOperators && (
+      {teamsEnabled && (
         <ManageTeamsDialog
           open={manageTeams}
           onClose={() => setManageTeams(false)}
@@ -824,7 +830,7 @@ function Workforce({
       )}
 
       {/* Assign Team Dialog */}
-      {assignTeamFor && (
+      {teamsEnabled && assignTeamFor && (
         <AssignTeamDialog
           open={Boolean(assignTeamFor)}
           employee={assignTeamFor}
@@ -1209,287 +1215,13 @@ function AssignTeamDialog({
 }
 // ─── Teams View (tab) ─────────────────────────────────────────────────────────
 
-type MemberPerf = {
-  id: number
-  name: string
-  isActive: boolean
-  shift: string | null
-  attendanceStatus: string | null
-  todayOutput: { qtyGood: number; qtyReject: number; jobs: number; products: string[] }
-  target: { actual: number; target: number; unit: string; met: boolean; bonusEarned: number } | null
-}
-
-type TeamPerf = {
-  id: number
-  name: string
-  color: string | null
-  shiftIds: number[]
-  isActive: boolean
-  memberCount: number
-  members: MemberPerf[]
-  todaySummary: {
-    totalGoodOutput: number
-    totalRejectOutput: number
-    activeMembers: number
-    targetsMet: number
-    totalTargets: number
-  }
-}
-
-function fmtN(n: number, d = 1) {
-  return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d })
-}
-
-function AttendanceBadge({ status }: { status: string | null }) {
-  if (!status) return <span className="text-[11px] text-zinc-400">—</span>
-  const map: Record<string, { label: string; cls: string }> = {
-    PRESENT: { label: 'Present', cls: 'bg-teal-50 text-teal-800 border-teal-200' },
-    ABSENT:  { label: 'Absent',  cls: 'bg-red-50 text-red-700 border-red-200' },
-    LATE:    { label: 'Late',    cls: 'bg-amber-50 text-amber-800 border-amber-200' },
-    HALF:    { label: 'Half day',cls: 'bg-orange-50 text-orange-800 border-orange-200' },
-  }
-  const info = map[status.toUpperCase()] ?? { label: status, cls: 'bg-zinc-100 text-zinc-600 border-zinc-200' }
-  return (
-    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${info.cls}`}>
-      {info.label}
-    </span>
-  )
-}
-
-function TargetBar({ target }: { target: MemberPerf['target'] }) {
-  if (!target) return <span className="text-[11px] text-zinc-400">No target</span>
-  const pct = target.target > 0 ? Math.min(100, Math.round((target.actual / target.target) * 100)) : 0
-  return (
-    <div className="space-y-0.5 min-w-[80px]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] tabular-nums font-semibold text-zinc-900">
-          {fmtN(target.actual)} / {fmtN(target.target)} {target.unit}
-        </span>
-        {target.met
-          ? <CheckCircle2 className="size-3 text-teal-600 shrink-0" />
-          : <Clock className="size-3 text-amber-500 shrink-0" />}
-      </div>
-      <div className="h-1.5 w-full rounded-full bg-zinc-200">
-        <div
-          className={`h-1.5 rounded-full transition-all ${target.met ? 'bg-teal-500' : 'bg-amber-400'}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      {target.bonusEarned > 0 && (
-        <p className="text-[10px] font-medium text-teal-700">+₦{fmtN(target.bonusEarned, 0)} bonus</p>
-      )}
-    </div>
-  )
-}
-
-function SummaryChip({
-  label, value, color,
-}: { label: string; value: string; color: 'teal' | 'blue' | 'amber' | 'red' | 'zinc' }) {
-  const cls = {
-    teal:  'bg-teal-50  text-teal-800  border-teal-200',
-    blue:  'bg-blue-50  text-blue-800  border-blue-200',
-    amber: 'bg-amber-50 text-amber-800 border-amber-200',
-    red:   'bg-red-50   text-red-700   border-red-200',
-    zinc:  'bg-zinc-100 text-zinc-700  border-zinc-200',
-  }[color]
-  return (
-    <div className={`flex flex-col items-center px-2 py-0.5 rounded-lg border ${cls}`}>
-      <span className="text-[10px] font-medium opacity-70 whitespace-nowrap">{label}</span>
-      <span className="text-xs font-bold tabular-nums">{value}</span>
-    </div>
-  )
-}
-
-function TeamPerfCard({
-  team,
-  canManage,
-  onAddMember,
-  onRemoveMember,
-}: {
-  team: TeamPerf
-  canManage: boolean
-  onAddMember: (team: TeamPerf) => void
-  onRemoveMember: (team: TeamPerf, member: MemberPerf) => void
-}) {
-  const [expanded, setExpanded] = useState(true)
-  const s = team.todaySummary
-  const accent = team.color || '#6b7280'
-
-  return (
-    <div className="rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
-      {/* Header */}
-      <div
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none"
-        style={{ borderLeft: `4px solid ${accent}` }}
-        onClick={() => setExpanded((p) => !p)}
-      >
-        <span
-          className="size-8 rounded-full flex items-center justify-center shrink-0 text-white text-[11px] font-bold"
-          style={{ backgroundColor: accent }}
-        >
-          {team.name.slice(0, 2).toUpperCase()}
-        </span>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-bold text-zinc-900 truncate">{team.name}</p>
-          <p className="text-[11px] text-zinc-500">
-            {team.memberCount} operator{team.memberCount !== 1 ? 's' : ''}
-          </p>
-        </div>
-        <div className="hidden sm:flex items-center gap-1.5 flex-wrap justify-end">
-          <SummaryChip label="Active today"  value={`${s.activeMembers} / ${team.memberCount}`} color="teal" />
-          {s.totalTargets > 0 && (
-            <SummaryChip
-              label="Targets met"
-              value={`${s.targetsMet} / ${s.totalTargets}`}
-              color={s.targetsMet === s.totalTargets ? 'teal' : 'amber'}
-            />
-          )}
-        </div>
-        {canManage && (
-          <button
-            type="button"
-            className="shrink-0 inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50"
-            onClick={(e) => {
-              e.stopPropagation()
-              onAddMember(team)
-            }}
-          >
-            <Plus className="size-3" />
-            Add member
-          </button>
-        )}
-        <button className="ml-2 text-zinc-400 hover:text-zinc-700 shrink-0">
-          {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-        </button>
-      </div>
-
-      {/* Mobile chips */}
-      <div className="sm:hidden flex items-center gap-1.5 flex-wrap px-4 pb-2 border-b border-zinc-100">
-        <SummaryChip label="Active" value={`${s.activeMembers}/${team.memberCount}`} color="teal" />
-        {s.totalTargets > 0 && (
-          <SummaryChip label="Targets" value={`${s.targetsMet}/${s.totalTargets}`} color={s.targetsMet === s.totalTargets ? 'teal' : 'amber'} />
-        )}
-      </div>
-
-      {/* Members table */}
-      {expanded && (
-        <div className="overflow-x-auto">
-          {team.members.length === 0 ? (
-            <div className="px-4 py-6 text-center space-y-2">
-              <p className="text-xs text-zinc-400">No operators in this team yet.</p>
-              {canManage && (
-                <button
-                  type="button"
-                  className="text-xs font-semibold text-zinc-700 hover:underline"
-                  onClick={() => onAddMember(team)}
-                >
-                  Add the first member
-                </button>
-              )}
-            </div>
-          ) : (
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-zinc-100 bg-zinc-50/80">
-                  <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 w-full">Operator</th>
-                  <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Attendance</th>
-                  <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Target</th>
-                  <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Shift</th>
-                  {canManage && (
-                    <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 whitespace-nowrap"></th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {team.members.map((m) => (
-                  <tr key={m.id} className={`hover:bg-zinc-50 transition-colors ${!m.isActive ? 'opacity-50' : ''}`}>
-                    <td className="px-4 py-2.5">
-                      <Link to={`/operators/${m.id}`} className="text-xs font-semibold text-zinc-900 hover:underline">
-                        {m.name}
-                      </Link>
-                      {!m.isActive && <span className="ml-1.5 text-[10px] text-zinc-400">(inactive)</span>}
-                      {m.todayOutput.products.length > 0 && (
-                        <p className="text-[11px] text-zinc-500 mt-0.5 truncate max-w-[180px]">
-                          {m.todayOutput.products.join(', ')}
-                        </p>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5"><AttendanceBadge status={m.attendanceStatus} /></td>
-                    <td className="px-3 py-2.5"><TargetBar target={m.target} /></td>
-                    <td className="px-3 py-2.5">
-                      <span className="text-xs text-zinc-700 whitespace-nowrap">{m.shift || '—'}</span>
-                    </td>
-                    {canManage && (
-                      <td className="px-3 py-2.5 text-right">
-                        <button
-                          type="button"
-                          className="text-[11px] font-semibold text-red-500 hover:text-red-700 hover:underline"
-                          onClick={() => onRemoveMember(team, m)}
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function UnassignedCard({ members }: { members: MemberPerf[] }) {
-  const [expanded, setExpanded] = useState(false)
-  if (members.length === 0) return null
-  return (
-    <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 overflow-hidden">
-      <div className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none" onClick={() => setExpanded((p) => !p)}>
-        <span className="size-8 rounded-full bg-zinc-300 flex items-center justify-center shrink-0">
-          <Users className="size-4 text-zinc-600" />
-        </span>
-        <div className="flex-1">
-          <p className="text-sm font-bold text-zinc-700">Unassigned</p>
-          <p className="text-[11px] text-zinc-500">{members.length} operator{members.length !== 1 ? 's' : ''} not in any team</p>
-        </div>
-        <button className="text-zinc-400 hover:text-zinc-700">
-          {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-        </button>
-      </div>
-      {expanded && (
-        <div className="overflow-x-auto border-t border-zinc-200">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="bg-zinc-100/60">
-                <th className="px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Operator</th>
-                <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Attendance</th>
-                <th className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Target</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {members.map((m) => (
-                <tr key={m.id} className="hover:bg-zinc-50">
-                  <td className="px-4 py-2.5">
-                    <Link to={`/operators/${m.id}`} className="text-xs font-semibold text-zinc-900 hover:underline">{m.name}</Link>
-                  </td>
-                  <td className="px-3 py-2.5"><AttendanceBadge status={m.attendanceStatus} /></td>
-                  <td className="px-3 py-2.5"><TargetBar target={m.target} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  )
-}
-
 function TeamsView({ canManage }: { canManage: boolean }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [manageOpen, setManageOpen] = useState(false)
-  const [pickerTeam, setPickerTeam] = useState<TeamPerf | null>(null)
+  const [viewTeamId, setViewTeamId] = useState<number | null>(null)
+  const [pickerTeam, setPickerTeam] = useState<OperatorTeam | null>(null)
+  const [search, setSearch] = useState('')
 
   const teamsQuery = useQuery({
     queryKey: ['operator-teams'],
@@ -1499,18 +1231,7 @@ function TeamsView({ canManage }: { canManage: boolean }) {
     },
   })
 
-  const perfQuery = useQuery({
-    queryKey: ['team-performance'],
-    queryFn: async () => {
-      const { data } = await api.get('/labour/teams/performance')
-      return data as { data: TeamPerf[]; today: string }
-    },
-    refetchInterval: 60_000,
-  })
-
   const employeesQuery = useQuery({
-    // Distinct key from Workforce's ['labour-employees']: same key would cache
-    // a different result shape and crash whichever component reads it last.
     queryKey: ['teams-roster-operators'],
     queryFn: async () => {
       const { data } = await api.get('/labour/employees', { params: { activeOnly: 'true' } })
@@ -1526,7 +1247,6 @@ function TeamsView({ canManage }: { canManage: boolean }) {
     },
   })
 
-  // Same endpoint, different shape: only the shift catalog, under its own key.
   const shiftsQuery = useQuery({
     queryKey: ['teams-shifts'],
     queryFn: async () => {
@@ -1535,9 +1255,7 @@ function TeamsView({ canManage }: { canManage: boolean }) {
     },
   })
   const shifts = shiftsQuery.data ?? []
-
-  const teams = (Array.isArray(perfQuery.data?.data) ? perfQuery.data.data : []) as TeamPerf[]
-  const today = perfQuery.data?.today ?? new Date().toISOString().slice(0, 10)
+  const teams = teamsQuery.data ?? []
 
   const allOperators = (employeesQuery.data ?? []).filter((e) => {
     const role = String(e.roleType || '').toUpperCase()
@@ -1545,20 +1263,14 @@ function TeamsView({ canManage }: { canManage: boolean }) {
     return role === 'OPERATOR' || title === 'OPERATOR'
   })
 
-  const unassigned: MemberPerf[] = allOperators
-    .filter((e) => !e.teamId)
-    .map((e) => ({
-      id: e.id,
-      name: e.name || `${e.firstname || ''} ${e.lastname || ''}`.trim(),
-      isActive: true,
-      shift: null,
-      attendanceStatus: null,
-      todayOutput: { qtyGood: 0, qtyReject: 0, jobs: 0, products: [] },
-      target: null,
-    }))
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const rows = [...teams].sort((a, b) => a.name.localeCompare(b.name))
+    if (!q) return rows
+    return rows.filter((t) => t.name.toLowerCase().includes(q))
+  }, [teams, search])
 
-  const totalOps = teams.reduce((s, t) => s + t.memberCount, 0) + unassigned.length
-  const totalActive = teams.reduce((s, t) => s + t.todaySummary.activeMembers, 0)
+  const viewTeam = viewTeamId != null ? teams.find((t) => t.id === viewTeamId) || null : null
 
   const invalidateTeams = () => {
     queryClient.invalidateQueries({ queryKey: ['operator-teams'] })
@@ -1567,7 +1279,7 @@ function TeamsView({ canManage }: { canManage: boolean }) {
     queryClient.invalidateQueries({ queryKey: ['teams-roster-operators'] })
   }
 
-  const handleRemoveMember = async (team: TeamPerf, member: MemberPerf) => {
+  const handleRemoveMember = async (team: OperatorTeam, member: { id: number; name: string }) => {
     if (!confirm(`Remove ${member.name} from ${team.name}?`)) return
     try {
       await api.patch(`/labour/employees/${member.id}/team`, { teamId: null })
@@ -1578,72 +1290,186 @@ function TeamsView({ canManage }: { canManage: boolean }) {
     }
   }
 
-  const isLoading = perfQuery.isLoading
+  const columns = useMemo<ColumnDef<OperatorTeam>[]>(
+    () => [
+      {
+        accessorKey: 'name',
+        header: 'Team',
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2">
+            <span
+              className="size-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: row.original.color || '#6b7280' }}
+            />
+            <span className="font-semibold text-xs text-zinc-900">{row.original.name}</span>
+          </div>
+        ),
+      },
+      {
+        id: 'operators',
+        header: 'Operators',
+        cell: ({ row }) => {
+          const count = row.original.members?.length ?? 0
+          return (
+            <span className="text-xs tabular-nums text-zinc-700">
+              {count} operator{count === 1 ? '' : 's'}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => (
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+              row.original.isActive !== false
+                ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                : 'bg-zinc-100 text-zinc-600'
+            }`}
+          >
+            {row.original.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs font-semibold"
+              onClick={() => setViewTeamId(row.original.id)}
+            >
+              <Eye className="size-3 mr-1" />
+              View
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  )
 
   return (
-    <div className="space-y-4">
-      {/* Top bar */}
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] text-zinc-500">Today · {today}</p>
-        {canManage && (
-          <Button variant="outline" size="sm" className="h-8 px-3 text-xs font-semibold gap-1.5" onClick={() => setManageOpen(true)}>
-            <Users className="size-3.5" />
-            Manage teams
-          </Button>
-        )}
+    <div className="space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
+          <Input
+            className="pl-8 h-8 text-xs w-full"
+            placeholder="Search team…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          {canManage && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-3 text-xs font-semibold gap-1.5"
+              onClick={() => setManageOpen(true)}
+            >
+              <Users className="size-3.5" />
+              Manage teams
+            </Button>
+          )}
+          <div className="text-xs text-zinc-500">
+            {filtered.length} team{filtered.length === 1 ? '' : 's'}
+          </div>
+        </div>
       </div>
 
-      {/* Summary tiles */}
-      {teams.length > 0 && (
-        <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(7rem,1fr))]">
-          {[
-            { label: 'Teams',         value: String(teams.length),   color: 'bg-blue-50  border-blue-100  text-blue-900' },
-            { label: 'Operators',     value: String(totalOps),       color: 'bg-zinc-50  border-zinc-200  text-zinc-900' },
-            { label: 'Active today',  value: String(totalActive),    color: 'bg-teal-50  border-teal-100  text-teal-900' },
-          ].map((tile) => (
-            <div key={tile.label} className={`rounded-lg border px-3 py-2 min-w-0 ${tile.color}`}>
-              <p className="text-[10px] font-medium opacity-60 truncate">{tile.label}</p>
-              <p className="text-lg font-bold tabular-nums leading-tight">{tile.value}</p>
+      <CustomTable1
+        columns={columns}
+        data={filtered}
+        loading={teamsQuery.isLoading}
+        card
+      />
+
+      {viewTeam && (
+        <Dialog open onOpenChange={(open) => !open && setViewTeamId(null)}>
+          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <span
+                  className="size-3 rounded-full"
+                  style={{ backgroundColor: viewTeam.color || '#6b7280' }}
+                />
+                {viewTeam.name}
+              </DialogTitle>
+              <DialogDescription>
+                {(viewTeam.members?.length ?? 0)} operator{(viewTeam.members?.length ?? 0) === 1 ? '' : 's'} in this team.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="rounded-lg border border-zinc-200 divide-y divide-zinc-100">
+              {(viewTeam.members || []).length === 0 ? (
+                <p className="px-3 py-6 text-xs text-zinc-400 text-center">No operators in this team yet.</p>
+              ) : (
+                (viewTeam.members || []).map((member) => (
+                  <div key={member.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-900 truncate">{member.name}</p>
+                      {!member.isActive && <p className="text-[10px] text-zinc-400">Inactive</p>}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs font-semibold"
+                        onClick={() => navigate(`/operators/${member.id}`)}
+                      >
+                        <Eye className="size-3 mr-1" />
+                        View
+                      </Button>
+                      {canManage && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                          onClick={() => handleRemoveMember(viewTeam, member)}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
-          ))}
-        </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+              {canManage && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs font-semibold gap-1.5"
+                  onClick={() => setPickerTeam(viewTeam)}
+                >
+                  <Plus className="size-3.5" />
+                  Add member
+                </Button>
+              )}
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setViewTeamId(null)}>
+                Close
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
 
-      {/* Loading / empty */}
-      {isLoading && <p className="py-10 text-center text-sm text-zinc-400">Loading teams…</p>}
-
-      {!isLoading && teams.length === 0 && unassigned.length === 0 && (
-        <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 py-16 text-center space-y-2">
-          <Users className="size-10 text-zinc-300 mx-auto" />
-          <p className="text-sm font-semibold text-zinc-500">No teams yet</p>
-          <p className="text-xs text-zinc-400">Click "Manage teams" to create your first team, then assign operators.</p>
-        </div>
-      )}
-
-      {/* Team cards */}
-      {teams.map((team) => (
-        <TeamPerfCard
-          key={team.id}
-          team={team}
-          canManage={canManage}
-          onAddMember={(t) => setPickerTeam(t)}
-          onRemoveMember={handleRemoveMember}
-        />
-      ))}
-
-      {/* Unassigned */}
-      <UnassignedCard members={unassigned} />
-
-      {/* Manage teams dialog */}
       <ManageTeamsDialog
         open={manageOpen}
         onClose={() => setManageOpen(false)}
-        teams={teamsQuery.data ?? []}
+        teams={teams}
         shifts={shifts}
         onSaved={() => invalidateTeams()}
       />
 
-      {/* Add member picker */}
       {pickerTeam && (
         <AddMemberDialog
           team={pickerTeam}
@@ -1670,7 +1496,7 @@ function AddMemberDialog({
   onClose,
   onSaved,
 }: {
-  team: TeamPerf
+  team: OperatorTeam
   operators: Array<{ id: number; name: string; teamId: number | null }>
   onClose: () => void
   onSaved: () => void
@@ -1679,7 +1505,7 @@ function AddMemberDialog({
   const [busyId, setBusyId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const memberIds = new Set(team.members.map((m) => m.id))
+  const memberIds = new Set((team.members || []).map((m) => m.id))
   // Candidates: operators not already in this team. Operators in other teams can be moved here.
   const candidates = operators
     .filter((o) => !memberIds.has(o.id))

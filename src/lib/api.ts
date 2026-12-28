@@ -68,7 +68,9 @@ api.interceptors.response.use(
   (response) => {
     const headerOrg = Number(response.headers?.['x-active-organization-id'] || 0)
     const storedOrg = Number(getStoredUser()?.organization?.id || 0)
-    if (headerOrg > 0 && storedOrg > 0 && headerOrg !== storedOrg) {
+    const requestedOrg = Number(response.config?.headers?.['X-Organization-Id'] || 0)
+    const scopedRead = requestedOrg > 0 && requestedOrg === headerOrg && requestedOrg !== storedOrg
+    if (headerOrg > 0 && storedOrg > 0 && headerOrg !== storedOrg && !scopedRead) {
       queryClient.clear()
     }
     return response

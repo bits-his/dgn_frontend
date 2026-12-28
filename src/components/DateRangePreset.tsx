@@ -20,7 +20,7 @@ export function DateRangePreset({ value, onChange, className, triggerClassName }
   const isCustom = value.rangePreset === 'custom'
 
   return (
-    <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
+    <div className={cn('flex min-w-0 max-w-full flex-wrap items-center gap-1.5', className)}>
       <Select
         value={value.rangePreset}
         onValueChange={(preset) => {
@@ -38,7 +38,7 @@ export function DateRangePreset({ value, onChange, className, triggerClassName }
       >
         <SelectTrigger
           className={cn(
-            'h-8 w-[140px] sm:w-[160px] text-xs bg-white dark:bg-zinc-900',
+            'h-8 w-[150px] min-w-[9.25rem] text-xs bg-white sm:w-[168px] dark:bg-zinc-900',
             triggerClassName,
           )}
         >
@@ -57,7 +57,7 @@ export function DateRangePreset({ value, onChange, className, triggerClassName }
         <>
           <Input
             type="date"
-            className="h-8 w-[132px] text-xs bg-white dark:bg-zinc-900"
+            className="h-8 min-w-[7.75rem] flex-1 text-xs bg-white sm:w-[132px] sm:flex-none dark:bg-zinc-900"
             value={value.from || ''}
             max={value.to || undefined}
             onChange={(e) =>
@@ -72,7 +72,7 @@ export function DateRangePreset({ value, onChange, className, triggerClassName }
           <span className="text-[11px] text-muted-foreground shrink-0">to</span>
           <Input
             type="date"
-            className="h-8 w-[132px] text-xs bg-white dark:bg-zinc-900"
+            className="h-8 min-w-[7.75rem] flex-1 text-xs bg-white sm:w-[132px] sm:flex-none dark:bg-zinc-900"
             value={value.to || ''}
             min={value.from || undefined}
             onChange={(e) =>

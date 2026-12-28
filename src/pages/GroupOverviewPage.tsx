@@ -49,6 +49,7 @@ type GroupOverviewData = {
     factoryCount: number
     salesRevenue: number
     interCompanyElimination: number
+    interCompanyTransfers?: number
     netRevenue: number
     expenses: number
     profit: number
@@ -136,9 +137,11 @@ export function GroupOverviewPage() {
           {/* Executive KPI strip */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
             <KpiTile
-              label="Net revenue"
+              label="Sales revenue"
               value={formatMoney(t.netRevenue, currency, { maximumFractionDigits: 0 })}
-              sub={t.interCompanyElimination > 0 ? `Excl. ${formatMoney(t.interCompanyElimination, currency, { maximumFractionDigits: 0 })} internal` : `${t.factoryCount} factories`}
+              sub={(t.interCompanyTransfers || 0) > 0
+                ? `Internal transfers ${formatMoney(t.interCompanyTransfers || 0, currency, { maximumFractionDigits: 0 })}`
+                : `${t.factoryCount} factories`}
               icon={Wallet}
             />
             <KpiTile

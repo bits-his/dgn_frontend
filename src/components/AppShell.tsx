@@ -127,7 +127,7 @@ export function canAccessNavItem(
     item.menuKey &&
     user.factoryMenuAccess &&
     user.factoryMenuAccess.length > 0 &&
-    !user.factoryMenuAccess.includes(item.menuKey)
+    !userHasMenuKey(user.factoryMenuAccess, item.menuKey)
   ) {
     return false
   }
@@ -258,7 +258,7 @@ const financeOnlyNav: NavItem[] = [
 const intelligenceAll = navItemsFor('intelligence')
 const overviewExtraNav = intelligenceAll.filter((item) => item.menuKey === 'dashboard')
 const intelligenceNav = intelligenceAll.filter((item) =>
-  ['costs', 'machines', 'analytics', 'reports'].includes(item.menuKey || ''),
+  ['costs', 'machines', 'analytics'].includes(item.menuKey || ''),
 )
 const systemNav: NavItem[] = [
   ...intelligenceAll.filter((item) => item.menuKey === 'alerts'),
@@ -548,6 +548,7 @@ export function AppShell() {
             <NavList
               items={[
                 { to: '/group', label: 'Overview', icon: LayoutDashboard, end: true },
+                { to: '/analytics', label: 'Factory analytics', icon: BarChart2 },
                 { to: '/group/inventory', label: 'Factory stock', icon: Warehouse },
                 { to: '/group/sales', label: 'Sales & balances', icon: Truck },
                 { to: '/group/expenses', label: 'Expenses & approvals', icon: Receipt },

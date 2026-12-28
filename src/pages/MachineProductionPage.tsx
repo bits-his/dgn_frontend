@@ -20,6 +20,7 @@ type ProductionRow = {
   businessDate: string | null
   productName: string
   operatorName: string
+  subordinateName?: string | null
   shiftName: string
   qtyGood: number
   qtyDamage: number
@@ -117,6 +118,9 @@ export function MachineProductionPage() {
         cell: ({ row }) => (
           <div>
             <p className="text-xs font-semibold text-zinc-900">{row.original.operatorName}</p>
+            {row.original.subordinateName ? (
+              <p className="text-[10px] text-zinc-500">Subordinate: {row.original.subordinateName}</p>
+            ) : null}
             <p className="text-[10px] text-zinc-500">{row.original.productName}</p>
           </div>
         ),

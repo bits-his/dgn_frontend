@@ -5,9 +5,18 @@ import { ArrowRight } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '@/lib/api'
 import { formatMoney } from '@/lib/format'
+import type { AccessibleFactory } from '@/lib/auth'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { DateRangePreset } from '@/components/DateRangePreset'
+import { dateRangeIsoBounds, dateRangeLabel, type DateRangeState } from '@/lib/dateRange'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
 type FactoryReportRow = {
@@ -27,10 +36,13 @@ type FactoryReportRow = {
 type ReportData = {
   from: string | null
   to: string | null
+  rangePreset?: string
+  label?: string
   factories: FactoryReportRow[]
   totals: {
     grossRevenue: number
     interCompanyElimination: number
+    interCompanyTransfers?: number
     netRevenue: number
     expenses: number
     profit: number
@@ -40,31 +52,43 @@ type ReportData = {
   }
 }
 
-function monthStart() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
-}
-
-function today() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 export function GroupReportsPage() {
-  const [from, setFrom] = useState(monthStart)
-  const [to, setTo] = useState(today)
-  const [range, setRange] = useState({ from: monthStart(), to: today() })
+  const [rangeState, setRangeState] = useState<DateRangeState>({ rangePreset: 'this_month' })
   const [selectedOrgId, setSelectedOrgId] = useState<string>('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const bounds = dateRangeIsoBounds(rangeState)
+  const label = dateRangeLabel(rangeState)
 
   const q = useQuery({
-    queryKey: ['group-reports', range.from, range.to],
+    queryKey: ['group-reports', rangeState, typeFilter, selectedOrgId],
     queryFn: async () => {
-      const { data } = await api.get('/group/reports', { params: range })
+      const { data } = await api.get('/group/reports', {
+        params: {
+          rangePreset: rangeState.rangePreset,
+          from: bounds.from,
+          to: bounds.to,
+          factoryType: typeFilter === 'all' ? undefined : typeFilter,
+          factoryId: selectedOrgId === 'all' ? undefined : selectedOrgId,
+        },
+      })
       return data.data as ReportData
     },
   })
 
+  const factoriesQ = useQuery({
+    queryKey: ['group-factories'],
+    queryFn: async () => {
+      const { data } = await api.get('/group/factories')
+      return (data.data || []) as AccessibleFactory[]
+    },
+  })
+
   const d = q.data
+  const catalog = (factoriesQ.data || []).filter((f) => f.factoryType !== 'GROUP')
+  const typeOptions = Array.from(new Set(catalog.map((f) => f.factoryType).filter(Boolean)))
+  const visibleFactories = typeFilter === 'all'
+    ? catalog
+    : catalog.filter((f) => f.factoryType === typeFilter)
   const selected = selectedOrgId !== 'all'
     ? (d?.factories || []).find((f) => String(f.id) === selectedOrgId) || null
     : null
@@ -79,11 +103,47 @@ export function GroupReportsPage() {
   return (
     <PageLayout
       title="Group reports"
-      description="Compare all factories or pick one to inspect its numbers."
+      description={`Compare sub-factories or pick one · ${label}`}
+      actions={<DateRangePreset value={rangeState} onChange={setRangeState} />}
     >
       <div className="space-y-4">
-        {/* Factory selector buttons */}
-        {d && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Select
+            value={typeFilter}
+            onValueChange={(value) => {
+              setTypeFilter(value)
+              setSelectedOrgId('all')
+            }}
+          >
+            <SelectTrigger className="h-8 w-[150px] text-xs bg-white">
+              <SelectValue placeholder="Factory type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All types</SelectItem>
+              {typeOptions.map((type) => (
+                <SelectItem key={type} value={type} className="text-xs">
+                  {type.replace('_', ' ')}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={selectedOrgId} onValueChange={setSelectedOrgId}>
+            <SelectTrigger className="h-8 w-[180px] text-xs bg-white">
+              <SelectValue placeholder="Sub-factory" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">All sub-factories</SelectItem>
+              {visibleFactories.map((f) => (
+                <SelectItem key={f.id} value={String(f.id)} className="text-xs">
+                  {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-slate-500">{bounds.from} to {bounds.to}</p>
+        </div>
+
+        {visibleFactories.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -97,7 +157,7 @@ export function GroupReportsPage() {
             >
               All factories
             </button>
-            {d.factories.map((f) => (
+            {visibleFactories.map((f) => (
               <button
                 key={f.id}
                 type="button"
@@ -114,42 +174,6 @@ export function GroupReportsPage() {
             ))}
           </div>
         )}
-
-        {/* Date controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-36 text-xs" />
-          <span className="text-xs text-slate-400">to</span>
-          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-36 text-xs" />
-          <Button size="sm" className="h-8 text-xs" onClick={() => setRange({ from, to })}>
-            Apply
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs"
-            onClick={() => {
-              const s = monthStart()
-              const e = today()
-              setFrom(s)
-              setTo(e)
-              setRange({ from: s, to: e })
-            }}
-          >
-            This month
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs"
-            onClick={() => {
-              setFrom('')
-              setTo('')
-              setRange({ from: '', to: '' })
-            }}
-          >
-            All time
-          </Button>
-        </div>
 
         {q.isLoading ? (
           <div className="space-y-2">
@@ -224,9 +248,11 @@ export function GroupReportsPage() {
           <>
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <Stat
-                label="Net revenue"
+                label="Sales revenue"
                 value={formatMoney(d.totals.netRevenue, 'NGN', { maximumFractionDigits: 0 })}
-                sub={d.totals.interCompanyElimination > 0 ? `Excl. ${formatMoney(d.totals.interCompanyElimination, 'NGN', { maximumFractionDigits: 0 })} internal` : undefined}
+                sub={(d.totals.interCompanyTransfers || 0) > 0
+                  ? `Internal transfers ${formatMoney(d.totals.interCompanyTransfers || 0, 'NGN', { maximumFractionDigits: 0 })} kept separate`
+                  : undefined}
               />
               <Stat label="Expenses" value={formatMoney(d.totals.expenses, 'NGN', { maximumFractionDigits: 0 })} />
               <Stat label="Net profit" value={formatMoney(d.totals.profit, 'NGN', { maximumFractionDigits: 0 })} tone={d.totals.profit < 0 ? 'bad' : 'good'} />

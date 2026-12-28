@@ -5,11 +5,15 @@ export const DATE_RANGE_OPTIONS = [
   { id: 'yesterday', label: 'Yesterday' },
   { id: 'this_week', label: 'This week' },
   { id: 'last_week', label: 'Last week' },
+  { id: 'last_7_days', label: 'Last 7 days' },
+  { id: 'last_30_days', label: 'Last 30 days' },
   { id: 'this_month', label: 'This month' },
   { id: 'last_month', label: 'Last month' },
+  { id: 'last_3_months', label: 'Last 3 months' },
+  { id: 'last_6_months', label: 'Last 6 months' },
   { id: 'this_quarter', label: 'This quarter' },
   { id: 'this_year', label: 'Year to date' },
-  { id: 'custom', label: 'Custom' },
+  { id: 'custom', label: 'Custom range' },
 ] as const
 
 export type DateRangePresetId = (typeof DATE_RANGE_OPTIONS)[number]['id']
@@ -58,20 +62,80 @@ export function defaultCustomRange(): { from: string; to: string } {
   return { from: monthStartIso(), to: toIsoDate() }
 }
 
+function addDaysIso(iso: string, days: number) {
+  const d = new Date(`${iso}T12:00:00`)
+  d.setDate(d.getDate() + days)
+  return toIsoDate(d)
+}
+
+function mondayIso(iso: string) {
+  const d = new Date(`${iso}T12:00:00`)
+  const day = d.getDay()
+  const diff = day === 0 ? -6 : 1 - day
+  d.setDate(d.getDate() + diff)
+  return toIsoDate(d)
+}
+
+function monthStartFrom(iso: string) {
+  return `${iso.slice(0, 8)}01`
+}
+
+function shiftMonthStart(iso: string, months: number) {
+  const d = new Date(`${monthStartFrom(iso)}T12:00:00`)
+  d.setMonth(d.getMonth() + months)
+  return toIsoDate(d)
+}
+
+/** Inclusive ISO bounds for a preset, used by APIs that need from/to dates. */
+export function dateRangeIsoBounds(state: DateRangeState): { from: string; to: string } {
+  const today = toIsoDate()
+  const preset = state.rangePreset || 'this_month'
+  if (preset === 'custom' && state.from && state.to) {
+    return state.from <= state.to ? { from: state.from, to: state.to } : { from: state.to, to: state.from }
+  }
+  if (preset === 'today') return { from: today, to: today }
+  if (preset === 'yesterday') {
+    const y = addDaysIso(today, -1)
+    return { from: y, to: y }
+  }
+  if (preset === 'this_week') return { from: mondayIso(today), to: today }
+  if (preset === 'last_week') {
+    const thisMon = mondayIso(today)
+    const end = addDaysIso(thisMon, -1)
+    return { from: mondayIso(end), to: end }
+  }
+  if (preset === 'last_7_days') return { from: addDaysIso(today, -6), to: today }
+  if (preset === 'last_30_days') return { from: addDaysIso(today, -29), to: today }
+  if (preset === 'last_month') {
+    const start = shiftMonthStart(today, -1)
+    const end = addDaysIso(monthStartFrom(today), -1)
+    return { from: start, to: end }
+  }
+  if (preset === 'last_3_months') return { from: shiftMonthStart(today, -2), to: today }
+  if (preset === 'last_6_months') return { from: shiftMonthStart(today, -5), to: today }
+  if (preset === 'this_quarter') {
+    const month = Number(today.slice(5, 7))
+    const qStart = Math.floor((month - 1) / 3) * 3 + 1
+    return { from: `${today.slice(0, 4)}-${String(qStart).padStart(2, '0')}-01`, to: today }
+  }
+  if (preset === 'this_year') return { from: `${today.slice(0, 4)}-01-01`, to: today }
+  return { from: monthStartIso(), to: today }
+}
+
 /** Params to send to APIs that use resolveDashboardRange */
 export function dateRangeApiParams(state: DateRangeState): {
   rangePreset: string
   from?: string
   to?: string
 } {
-  if (state.rangePreset === 'custom') {
-    const from = isoToBiz(state.from)
-    const to = isoToBiz(state.to)
-    if (from && to) return { rangePreset: 'custom', from, to }
-    // Incomplete custom → fall back to this month until both dates are set
-    return { rangePreset: 'this_month' }
-  }
-  return { rangePreset: state.rangePreset || 'this_month' }
+  const bounds = dateRangeIsoBounds(state)
+  const from = isoToBiz(bounds.from)
+  const to = isoToBiz(bounds.to)
+  const preset = state.rangePreset === 'custom' && (!state.from || !state.to)
+    ? 'this_month'
+    : (state.rangePreset || 'this_month')
+  if (from && to) return { rangePreset: preset, from, to }
+  return { rangePreset: preset }
 }
 
 /** Query string for passing the current date range to detail pages (e.g. /operators/:id). */

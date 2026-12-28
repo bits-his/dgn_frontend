@@ -16,6 +16,7 @@ import {
   ROLE_DEFAULT_MENU_ACCESS,
   ROLE_OPTIONS,
   SIDEBAR_MENU_ACCESS,
+  userHasMenuKey,
 } from '@/lib/menuAccess'
 import type { Employee, OutletOption, ShiftOption, OperatorTeam } from '@/pages/LabourPage'
 
@@ -52,6 +53,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canGrantAccess = !isOperators && (hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage'))
+  const teamsEnabled = isOperators && Boolean(user?.organization?.enableTeams)
 
   const employeesQuery = useQuery({
     queryKey: ['staff-form-meta'],
@@ -65,15 +67,23 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
       }
     },
   })
+  const teamsQuery = useQuery({
+    queryKey: ['operator-teams'],
+    enabled: teamsEnabled,
+    queryFn: async () => {
+      const { data } = await api.get('/labour/teams')
+      return (Array.isArray(data?.data) ? data.data : []) as OperatorTeam[]
+    },
+  })
 
   const existing = isEdit
     ? (employeesQuery.data?.rows || []).find((r) => String(r.id) === String(id)) || null
     : null
   const shifts = employeesQuery.data?.shifts || []
   const outlets = employeesQuery.data?.outlets || []
-  const teams = employeesQuery.data?.teams || []
+  const teams = teamsQuery.data ?? employeesQuery.data?.teams ?? []
   const menuItems = SIDEBAR_MENU_ACCESS.filter(
-    (item) => !user?.factoryMenuAccess?.length || user.factoryMenuAccess.includes(item.key),
+    (item) => !user?.factoryMenuAccess?.length || userHasMenuKey(user.factoryMenuAccess, item.key),
   )
 
   const [firstname, setFirstname] = useState('')
@@ -258,6 +268,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         shiftIds,
         defaultShiftId: shiftIds[0] || null,
         isActive,
+        ...(teamsEnabled ? { teamId: teamId !== 'none' ? Number(teamId) : null } : {}),
       }
 
       let savedId = id ? Number(id) : 0
@@ -268,17 +279,17 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         savedId = Number(data?.data?.id || data?.id)
       }
 
-      // Save team assignment for operators
-      if (isOperators && savedId) {
+      // Save team assignment for operators when Teams is enabled on the factory
+      if (teamsEnabled && savedId) {
         const tid = teamId !== 'none' ? Number(teamId) : null
-        const selectedTeam = teams.find((t) => t.id === tid)
+        const selectedTeam = teams.find((t) => Number(t.id) === tid)
         const teamHasShifts = (selectedTeam?.shiftIds?.length ?? 0) > 0
-        // Only assign if team changed or it's a new record
         const existingTeamId = existing?.teamId ? String(existing.teamId) : 'none'
-        if (teamId !== existingTeamId) {
+        if (!isEdit || teamId !== existingTeamId) {
           await api.patch(`/labour/employees/${savedId}/team`, {
             teamId: tid,
-            // Auto-apply team shifts when creating new operator if team has shifts and operator didn't pick their own
+            // Auto-apply team shifts when creating a new operator if the team has shifts
+            // and the operator did not pick their own. Keep existing shifts on edit.
             applyShifts: teamHasShifts && (!shiftIds.length || !isEdit),
           })
         }
@@ -406,7 +417,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                 </Select>
               </div>
             </div>
-            {isOperators && teams.length > 0 && (
+            {teamsEnabled && (
               <div className="space-y-1 max-w-xs">
                 <Label className="text-[11px] font-medium text-slate-700">Team <span className="font-normal text-slate-400">(optional)</span></Label>
                 <Select value={teamId} onValueChange={setTeamId}>
@@ -423,6 +434,9 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                     ))}
                   </SelectContent>
                 </Select>
+                {teams.length === 0 && (
+                  <p className="text-[11px] text-slate-500">Create a team on the Operators Teams tab, then come back to assign it.</p>
+                )}
               </div>
             )}
           </section>
