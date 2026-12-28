@@ -52,7 +52,6 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'Intelligence', key: 'machines', label: 'Machines & maintenance', to: '/machines', permission: 'batch.view', nav: 'intelligence' },
   { group: 'Intelligence', key: 'costs', label: 'Intelligence', to: '/intelligence', permission: 'costs.view', end: true, nav: 'intelligence' },
   { group: 'Intelligence', key: 'analytics', label: 'Factory analytics', to: '/analytics', permission: 'dashboard.executive', nav: 'intelligence' },
-  { group: 'Intelligence', key: 'reports', label: 'Pipeline report', to: '/reports', permission: 'dashboard.executive', nav: 'intelligence' },
   { group: 'Intelligence', key: 'alerts', label: 'Alerts', to: '/alerts', permission: 'alert.view', nav: 'intelligence' },
   // System
   { group: 'System', key: 'announcements', label: 'Announcements', to: '/announcements', permission: 'batch.view', nav: 'operations' },
@@ -276,5 +275,6 @@ export const MENU_KEY_ALIASES: Record<string, string[]> = {}
 export function userHasMenuKey(keys: string[] | undefined, menuKey: string | undefined) {
   if (!menuKey) return false
   if (!keys?.length) return false
+  if (menuKey === 'analytics' && (keys.includes('analytics') || keys.includes('reports'))) return true
   return keys.includes(menuKey)
 }

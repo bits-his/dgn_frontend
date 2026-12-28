@@ -8,6 +8,7 @@ function menuKeyForPath(pathname: string) {
   )
   if (match) return match.key
   if (pathname.startsWith('/pellet-sales')) return 'recycle_store'
+  if (pathname.startsWith('/analytics') || pathname.startsWith('/reports')) return 'analytics'
   if (pathname.startsWith('/qc')) return 'qc'
   if (pathname.startsWith('/wallet') || pathname.startsWith('/processing-money')) return 'processing_money'
   if (pathname.startsWith('/shop/')) return 'distributors'
@@ -19,8 +20,10 @@ export function FactoryMenuGate() {
   const user = useAuthStore((s) => s.user)
   const location = useLocation()
   const key = menuKeyForPath(location.pathname)
+  const groupAdminAnalytics = Boolean(user?.isGroupAdmin) && (key === 'analytics' || location.pathname.startsWith('/group'))
   if (
     key &&
+    !groupAdminAnalytics &&
     user?.factoryMenuAccess &&
     user.factoryMenuAccess.length > 0 &&
     !userHasMenuKey(user.factoryMenuAccess, key)

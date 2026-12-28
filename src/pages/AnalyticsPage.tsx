@@ -1,23 +1,10 @@
 /**
- * Factory Analytics — unified single-page analytics dashboard.
- *
- * Structure:
- *   Header    — shared DateRangePreset + sub-card navigation
- *   Section 1 — Executive summary (12 KPI cards)
- *   Section 2 — Procurement & scrap buying
- *   Section 3 — Recycling pipeline
- *   Section 4 — Production
- *   Section 5 — Inventory & stores
- *   Section 6 — Machines & maintenance
- *   Section 7 — Workforce & shifts
- *   Section 8 — Sales & distribution
- *   Section 9 — Finance & profitability
- *
- * All sections read from real API endpoints. No hardcoded chart data.
+ * Factory Analytics — one visualization page for the whole factory.
+ * Factory Analytics and the former Pipeline report live here together:
+ * KPI cards, then chart cards two per row (full width when a chart needs it).
  */
 
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   AreaChart, Area,
@@ -31,9 +18,7 @@ import {
 } from 'recharts'
 import {
   ShoppingCart, Recycle, Factory, Boxes,
-  Users, TrendingUp, Banknote,
-  AlertTriangle, ChevronRight, RefreshCw,
-  BarChart2, Cpu,
+  Users, TrendingUp, Banknote, AlertTriangle, RefreshCw, Cpu,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
@@ -41,18 +26,40 @@ import { Button } from '@/components/ui/button'
 import { DateRangePreset } from '@/components/DateRangePreset'
 import { cn } from '@/lib/utils'
 import { fmtDozenPcs } from '@/lib/units'
-import { dateRangeApiParams, dateRangeLabel, type DateRangeState } from '@/lib/dateRange'
+import { dateRangeApiParams, dateRangeIsoBounds, dateRangeLabel, type DateRangeState } from '@/lib/dateRange'
 import { useAuthStore } from '@/stores/auth-store'
-import { hasPermission } from '@/lib/auth'
-
-// ── Shared types (re-using existing dashboard types inline) ───────────────────
+import { hasPermission, type AccessibleFactory } from '@/lib/auth'
+import { userHasMenuKey } from '@/lib/menuAccess'
+import {
+  factoryComparisonRows,
+  mergeAttendance,
+  mergeDashboards,
+  mergeExpenses,
+  mergePipelines,
+  mergeProcurement,
+  mergeShifts,
+  type AnalyticsAttendance,
+  type AnalyticsDashboard,
+  type AnalyticsExpenses,
+  type AnalyticsPipeline,
+  type AnalyticsProcurement,
+  type AnalyticsShifts,
+} from '@/lib/analyticsMerge'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type Dashboard = Record<string, unknown> & {
   range?: { label: string }
   production?: {
     unitsProduced: number; unitsGood: number; unitsReject: number
     rejectPercent: number; avgOeePercent: number | null
-    processYieldPercent: number; byStage: Array<{ stage: string; yieldPercent: number; inputKg: number; usableKg: number }>
+    processYieldPercent: number
   }
   sales?: { revenue: number; factoryRevenue?: number; shopRevenue?: number; saleCount: number }
   spend?: { approvedExpenses: number; wageBill?: number }
@@ -62,31 +69,36 @@ type Dashboard = Record<string, unknown> & {
   machines?: Array<{ machineId: number; machineName: string; produced: number; good: number; rejectPercent: number; downtimeMinutes: number; oeePercent: number | null }>
   operators?: Array<{ operatorName: string; good: number; rejectPercent: number; qualityPercent: number; score: number; operatorId: number | null }>
   series?: Array<{ shortLabel: string; revenue: number; unitsProduced: number }>
-  scrapPurchases?: Array<{ supplierName: string; kg: number; cost: number; batchNumber: string | null }>
-  scrapBuyerTotals?: Array<{ name: string; kg: number; cost: number; buys: number }>
   productionByProduct?: Array<{ productName: string; qtyGood: number; qtyProduced: number; stockValue?: number }>
   finishedGoodsStock?: Array<{ productName: string; qtyOnHand: number; stockValue: number }>
   customerBalances?: { totalReceivable: number; totalPayable: number; rows: Array<{ customerId: number; customerName: string; net: number }> }
-  costTruth?: { overheadAllocated: boolean; marginRestatement: { restatedMargin: number; restatedMarginPercent: number; recordedMarginPercent: number } }
   alerts?: { total: number; unacknowledged: number; bySeverity: Record<string, number> }
+}
+
+type StageRow = {
+  stage: string; label: string; runs: number
+  inputKg: number; usableKg: number; wasteKg: number; secondGradeKg: number
+  yieldPct: number; labourCost: number; energyCost: number
+  chemicalCost?: number; detergentCost?: number; otherCost?: number
+  totalCost: number; costPerKg: number
 }
 
 type PipelineReport = {
   summary: Record<string, number>
-  byStage: Array<{ stage: string; label: string; runs: number; inputKg: number; usableKg: number; wasteKg: number; secondGradeKg: number; yieldPct: number; labourCost: number; energyCost: number; totalCost: number; costPerKg: number }>
+  byStage: StageRow[]
   trend: Array<{ businessDate: string; stage: string; inputKg: number; usableKg: number; yieldPct: number }>
+  costBreakdown?: Array<{ stage: string; label: string; labourCost: number; energyCost: number; chemicalCost: number; detergentCost: number; otherCost: number; totalCost: number }>
   colorBreakdown: Array<{ color: string; kg: number; pct: number }>
   scrapBuying: { totalKg: number; totalCost: number; costPerKg: number; runs: number; bySupplier: Array<{ name: string; kg: number; cost: number; runs: number }> }
 }
 
 type ShiftAnalytics = {
   shifts: Array<{ shiftId: number; shiftName: string; dates: number; presentWorkers: number; unitsGood: number; unitsReject: number; unitsProduced: number; rejectPercent: number; downtimeMinutes: number; availabilityPercent: number | null; labourCost: number }>
-  daily: Array<{ businessDate: string; shiftId: number; present: number; unitsGood: number }>
 }
 
 type ProcurementAnalytics = {
   summary: { totalKg: number; totalCost: number; avgCostPerKg: number; totalRuns: number; supplierCount: number }
-  suppliers: Array<{ supplierId: number; name: string; kg: number; cost: number; costPerKg: number; runs: number; wasteKg: number; wastePct: number; sharePercent: number; trend: Array<{ month: string; kg: number; costPerKg: number }> }>
+  suppliers: Array<{ supplierId: number; name: string; kg: number; cost: number; costPerKg: number; runs: number; wasteKg: number; wastePct: number; sharePercent: number }>
   byCategory: Array<{ category: string; kg: number; cost: number; costPerKg: number }>
   overallTrend: Array<{ month: string; kg: number; cost: number; costPerKg: number }>
 }
@@ -104,15 +116,15 @@ type ExpenseAnalytics = {
   byClass: Array<{ costClass: string; amount: number; sharePercent: number }>
 }
 
-// ── Colour palette ────────────────────────────────────────────────────────────
-
-const PALETTE = ['#2563eb','#16a34a','#d97706','#dc2626','#7c3aed','#0891b2','#be185d','#64748b','#15803d','#c2410c']
+const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#be185d', '#64748b', '#15803d', '#c2410c']
 const STAGE_COLOR: Record<string, string> = {
   SORTING: '#6366f1', CRUSHING: '#f59e0b', WASHING: '#3b82f6',
   DRYING: '#10b981', RECRUSHING: '#f97316', RECYCLING: '#8b5cf6',
 }
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
+const STAGE_LABEL: Record<string, string> = {
+  SORTING: 'Sorting', CRUSHING: 'Crushing', WASHING: 'Washing',
+  DRYING: 'Drying', RECRUSHING: 'Re-crushing', RECYCLING: 'Recycling',
+}
 
 function fmt(n: number | null | undefined, dec = 1) {
   if (n == null || !Number.isFinite(Number(n))) return '—'
@@ -124,41 +136,33 @@ function money(n: number | null | undefined) {
 }
 function fmtMonth(m: string) {
   if (!m || m.length < 4) return m
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const mo = Number(m.slice(2, 4)) - 1
-  return `${months[mo] || m.slice(2,4)} '${m.slice(0,2)}`
+  return `${months[mo] || m.slice(2, 4)} '${m.slice(0, 2)}`
 }
 function fmtDate(bd: string) {
   if (!bd || bd.length !== 6) return bd
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-  return `${Number(bd.slice(4,6))} ${months[Number(bd.slice(2,4))-1]}`
-}
-function yieldClass(p: number) {
-  if (p >= 85) return 'text-emerald-700'
-  if (p >= 70) return 'text-amber-600'
-  return 'text-red-600'
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  return `${Number(bd.slice(4, 6))} ${months[Number(bd.slice(2, 4)) - 1]}`
 }
 
-// ── Shared micro-components ───────────────────────────────────────────────────
-
-function SectionAnchor({ id }: { id: string }) {
-  return <span id={id} className="scroll-mt-20 block" />
-}
-
-function SectionHeader({ title, description, to }: { title: string; description?: string; to?: string }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-zinc-200/60 pt-3 pb-1 dark:border-zinc-800">
-      <div>
-        <h2 className="text-sm sm:text-base font-bold tracking-tight text-foreground">{title}</h2>
-        {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
-      </div>
-      {to && (
-        <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-medium shrink-0" asChild>
-          <Link to={to}>Open <ChevronRight className="ml-0.5 size-3" /></Link>
-        </Button>
-      )}
-    </div>
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches,
   )
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)')
+    const sync = () => setNarrow(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+  return narrow
+}
+
+function clipLabel(value: unknown, max: number) {
+  const text = String(value ?? '')
+  return text.length > max ? `${text.slice(0, Math.max(1, max - 1))}…` : text
 }
 
 function KpiCard({
@@ -166,48 +170,57 @@ function KpiCard({
 }: {
   label: string; value: string; sub?: string
   tone?: 'up' | 'down' | 'neutral' | 'bad' | 'ok'
-  icon?: React.ComponentType<{ className?: string }>
+  icon?: ComponentType<{ className?: string }>
 }) {
   return (
-    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 sm:p-3 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-center justify-between gap-1 mb-1">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 leading-tight truncate">{label}</p>
+    <div className="min-w-0 rounded-lg border border-zinc-200/80 bg-white p-2 sm:p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="mb-1 flex items-center justify-between gap-1">
+        <p className="truncate text-[10px] font-bold uppercase tracking-wider text-zinc-500 leading-tight">{label}</p>
         {Icon && (
-          <div className="flex size-5 items-center justify-center rounded bg-zinc-100 dark:bg-zinc-800 shrink-0">
+          <div className="flex size-5 shrink-0 items-center justify-center rounded bg-zinc-100 dark:bg-zinc-800">
             <Icon className="size-3 text-zinc-500" />
           </div>
         )}
       </div>
-      <p className={cn('text-sm sm:text-lg font-black tabular-nums leading-tight',
+      <p className={cn('break-words text-sm font-black tabular-nums leading-tight sm:text-lg',
         tone === 'ok' ? 'text-emerald-700' : tone === 'bad' ? 'text-red-600' : 'text-foreground'
       )}>{value}</p>
-      {sub && <p className="mt-0.5 text-[10px] text-muted-foreground leading-snug truncate">{sub}</p>}
+      {sub && <p className="mt-0.5 line-clamp-2 text-[10px] text-muted-foreground leading-snug">{sub}</p>}
     </div>
   )
 }
 
-function ChartCard({ title, children, height = 220 }: { title: string; children: React.ReactNode; height?: number }) {
+function ChartCard({
+  title, children, height = 240, wide = false,
+}: {
+  title: string; children: ReactNode; height?: number; wide?: boolean
+}) {
+  const narrow = useNarrowScreen()
+  const chartHeight = narrow ? Math.min(Math.max(height, 220), 250) : height
   return (
-    <div className="rounded-lg border border-zinc-200/80 bg-white p-2.5 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <p className="mb-2 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">{title}</p>
-      <div className="w-full overflow-hidden" style={{ height }}>{children}</div>
+    <div className={cn(
+      'min-w-0 rounded-lg border border-zinc-200/80 bg-white p-2.5 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900',
+      wide && 'md:col-span-2',
+    )}>
+      <p className="mb-2 text-[11px] font-semibold leading-snug text-zinc-600 dark:text-zinc-400">{title}</p>
+      <div className="w-full min-w-0 overflow-hidden" style={{ height: chartHeight }}>{children}</div>
     </div>
   )
 }
 
 function EmptyState({ message = 'No data for this period' }: { message?: string }) {
   return (
-    <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-zinc-200 text-sm text-zinc-400 dark:border-zinc-700">
+    <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-zinc-200 px-3 text-center text-sm text-zinc-400 dark:border-zinc-700">
       {message}
     </div>
   )
 }
 
-function Loading() {
+function LoadingGrid() {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
       {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="h-24 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
+        <div key={i} className="h-48 animate-pulse rounded-lg bg-zinc-100 sm:h-56 dark:bg-zinc-800" />
       ))}
     </div>
   )
@@ -216,7 +229,7 @@ function Loading() {
 const TT = ({ active, payload, label }: Record<string, unknown>) => {
   if (!active || !Array.isArray(payload) || !payload.length) return null
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-2.5 shadow-lg text-xs dark:border-zinc-700 dark:bg-zinc-900">
+    <div className="max-w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-zinc-200 bg-white p-2.5 text-xs shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
       <p className="mb-1 font-semibold text-zinc-700 dark:text-zinc-300">{String(label)}</p>
       {payload.map((p: Record<string, unknown>, i: number) => (
         <div key={i} className="flex items-center gap-1.5">
@@ -229,1013 +242,180 @@ const TT = ({ active, payload, label }: Record<string, unknown>) => {
   )
 }
 
-// ── Sub-card navigation ───────────────────────────────────────────────────────
-
-const NAV_SECTIONS = [
-  { id: 'exec',       label: 'Summary',       icon: BarChart2 },
-  { id: 'procurement',label: 'Procurement',   icon: ShoppingCart },
-  { id: 'pipeline',   label: 'Pipeline',      icon: Recycle },
-  { id: 'production', label: 'Production',    icon: Factory },
-  { id: 'inventory',  label: 'Inventory',     icon: Boxes },
-  { id: 'machines',   label: 'Machines',      icon: Cpu },
-  { id: 'workforce',  label: 'Workforce',     icon: Users },
-  { id: 'sales',      label: 'Sales',         icon: TrendingUp },
-  { id: 'finance',    label: 'Finance',       icon: Banknote },
-]
-
-function SubNav({ activeSection }: { activeSection: string }) {
+function SectionTitle({ title, description }: { title: string; description?: string }) {
   return (
-    <div className="sticky top-0 z-10 -mx-2 overflow-x-auto bg-gray-50/95 px-2 pb-1 pt-0.5 backdrop-blur dark:bg-zinc-950/95">
-      <div className="flex gap-1 min-w-max">
-        {NAV_SECTIONS.map(s => {
-          const Icon = s.icon
-          const active = activeSection === s.id
-          return (
-            <a
-              key={s.id}
-              href={`#${s.id}`}
-              className={cn(
-                'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap',
-                active
-                  ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-                  : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800',
-              )}
-            >
-              <Icon className="size-3.5" />
-              {s.label}
-            </a>
-          )
-        })}
-      </div>
+    <div className="pb-1">
+      <h2 className="text-sm font-bold tracking-tight text-foreground sm:text-base">{title}</h2>
+      {description && <p className="text-[11px] text-muted-foreground">{description}</p>}
     </div>
   )
 }
-
-// ── Section: Executive Summary ────────────────────────────────────────────────
-
-function ExecSection({ d, pipelineSummary }: { d: Dashboard | undefined; pipelineSummary?: Record<string, number> }) {
-  if (!d) return <Loading />
-  const prod = d.production
-  const inv = d.inventory
-  const sales = d.sales
-  const spend = d.spend
-  const money_data = d.money
-  const flow = d.materialFlow
-  const machines = d.machines || []
-  const avgOee = machines.length
-    ? Math.round(machines.filter(m => m.oeePercent != null).reduce((s, m) => s + (m.oeePercent || 0), 0) /
-        Math.max(1, machines.filter(m => m.oeePercent != null).length))
-    : null
-
-  const totalRevenue = (sales?.factoryRevenue ?? sales?.revenue ?? 0) + (sales?.shopRevenue ?? 0)
-
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-        <KpiCard label="Material bought" value={fmt(flow?.boughtRawKg ?? inv?.rawKg ?? 0, 0) + ' kg'}
-          sub={money(flow?.boughtCost)} icon={ShoppingCart} />
-        <KpiCard label="Material processed" value={fmt(pipelineSummary?.crushingUsableKg ?? 0, 0) + ' kg'}
-          sub={`${pipelineSummary?.crushingYieldPct ?? 0}% yield`} icon={Recycle} />
-        <KpiCard label="Total production" value={fmtDozenPcs(prod?.unitsProduced)}
-          sub={fmtDozenPcs(prod?.unitsGood) + ' good'} icon={Factory} />
-        <KpiCard label="Good production" value={fmtDozenPcs(prod?.unitsGood)}
-          sub={`${prod?.rejectPercent ?? 0}% reject`}
-          tone={(prod?.rejectPercent ?? 0) > 5 ? 'bad' : 'ok'} />
-        <KpiCard label="Waste generated" value={fmt(flow?.wasteKg ?? 0, 0) + ' kg'}
-          tone={(pipelineSummary?.overallRecoveryPct ?? 100) < 80 ? 'bad' : 'neutral'}
-          sub={`${pipelineSummary?.overallRecoveryPct ?? 0}% recovery`} icon={AlertTriangle} />
-        <KpiCard label="Process yield" value={`${prod?.processYieldPercent ?? 0}%`}
-          tone={(prod?.processYieldPercent ?? 100) >= 80 ? 'ok' : 'bad'} />
-        <KpiCard label="Total sales" value={money(totalRevenue)} icon={TrendingUp}
-          sub={`${sales?.saleCount ?? 0} transactions`} />
-        <KpiCard label="Expenses" value={money(spend?.approvedExpenses)} icon={Banknote}
-          sub={money(spend?.wageBill)} tone="neutral" />
-        <KpiCard label="Gross profit" value={money(totalRevenue - (spend?.approvedExpenses ?? 0))}
-          tone={totalRevenue > (spend?.approvedExpenses ?? 0) ? 'ok' : 'bad'} />
-        <KpiCard label="FG stock value" value={money(inv?.fgValue ?? 0)}
-          sub={fmtDozenPcs(inv?.fgUnits) + ' on hand'} icon={Boxes} />
-        <KpiCard label="Receivables" value={money(money_data?.receivables)}
-          tone={(money_data?.receivables ?? 0) > 0 ? 'neutral' : 'neutral'} />
-        <KpiCard label="Machine availability" value={avgOee != null ? `${avgOee}%` : '—'}
-          sub={`${machines.length} machines`} icon={Cpu}
-          tone={avgOee != null && avgOee >= 70 ? 'ok' : avgOee != null ? 'bad' : 'neutral'} />
-      </div>
-
-      {/* Alert strip */}
-      {d.alerts && (d.alerts.unacknowledged ?? 0) > 0 && (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <AlertTriangle className="size-4 shrink-0" />
-          <span className="font-semibold">{d.alerts.unacknowledged} unacknowledged alert{d.alerts.unacknowledged !== 1 ? 's' : ''}</span>
-          <Button variant="outline" size="sm" className="ml-auto h-6 px-2 text-xs" asChild>
-            <Link to="/alerts">View →</Link>
-          </Button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Section: Procurement ──────────────────────────────────────────────────────
-
-function ProcurementSection({ params }: { params: ReturnType<typeof dateRangeApiParams> }) {
-  const q = useQuery({
-    queryKey: ['analytics-procurement', params],
-    queryFn: async () => {
-      const { data } = await api.get('/analytics/procurement', { params })
-      return data.data as ProcurementAnalytics
-    },
-    staleTime: 120_000,
-  })
-  const d = q.data
-  if (q.isLoading) return <Loading />
-  if (!d) return <EmptyState />
-
-  const s = d.summary
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="Total purchased" value={fmt(s.totalKg, 0) + ' kg'} icon={ShoppingCart} />
-        <KpiCard label="Total cost" value={money(s.totalCost)} />
-        <KpiCard label="Avg cost / kg" value={money(s.avgCostPerKg)} />
-        <KpiCard label="Suppliers used" value={String(s.supplierCount)} sub={`${s.totalRuns} purchases`} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Supplier comparison */}
-        <ChartCard title="Supplier comparison — kg purchased" height={260}>
-          {d.suppliers.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={d.suppliers.slice(0, 10)} layout="vertical"
-                margin={{ top: 0, right: 50, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} width={110} />
-                <Tooltip content={<TT />} />
-                <Bar dataKey="kg" name="kg" fill="#3b82f6" radius={[0, 3, 3, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        {/* Monthly purchase trend */}
-        <ChartCard title="Monthly purchase trend — kg & cost/kg" height={260}>
-          {d.overallTrend.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={d.overallTrend.map(t => ({ ...t, month: fmtMonth(t.month) }))}
-                margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                <YAxis yAxisId="kg" tick={{ fontSize: 11 }} orientation="left" />
-                <YAxis yAxisId="price" tick={{ fontSize: 11 }} orientation="right" />
-                <Tooltip content={<TT />} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Line yAxisId="kg" type="monotone" dataKey="kg" name="kg" stroke="#3b82f6" strokeWidth={2} dot={false} />
-                <Line yAxisId="price" type="monotone" dataKey="costPerKg" name="₦/kg" stroke="#f59e0b" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Supplier table */}
-      {d.suppliers.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <tr>
-                {['Supplier','kg','Cost','₦/kg','Runs','Waste','Share'].map(h => (
-                  <th key={h} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
-              {d.suppliers.map(s => (
-                <tr key={s.supplierId} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-900/40">
-                  <td className="px-3 py-2.5 font-semibold text-foreground">{s.name}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{fmt(s.kg, 0)}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{money(s.cost)}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{money(s.costPerKg)}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{s.runs}</td>
-                  <td className={cn('px-3 py-2.5 tabular-nums', s.wastePct > 10 ? 'text-red-600' : '')}>
-                    {fmt(s.wasteKg, 0)} kg ({s.wastePct}%)
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-zinc-200">
-                        <div className="h-full rounded-full bg-blue-500" style={{ width: `${s.sharePercent}%` }} />
-                      </div>
-                      <span className="tabular-nums text-zinc-500">{s.sharePercent}%</span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Section: Recycling Pipeline ───────────────────────────────────────────────
-
-function PipelineSection({ params }: { params: ReturnType<typeof dateRangeApiParams> }) {
-  const q = useQuery({
-    queryKey: ['pipeline-report', params],
-    queryFn: async () => {
-      const { data } = await api.get('/reports/pipeline', { params })
-      return data.data as PipelineReport
-    },
-    staleTime: 120_000,
-  })
-  const d = q.data
-  if (q.isLoading) return <Loading />
-  if (!d) return <EmptyState />
-
-  const activeStages = d.byStage.filter(s => s.inputKg > 0)
-
-  // Pivot trend for line chart
-  const dateSet = [...new Set(d.trend.map(t => t.businessDate))].sort()
-  const trendData = dateSet.map(bd => {
-    const row: Record<string, unknown> = { date: fmtDate(bd) }
-    for (const run of d.trend.filter(t => t.businessDate === bd)) {
-      row[run.stage] = run.usableKg
-    }
-    return row
-  })
-
-  return (
-    <div className="space-y-4">
-      {/* Stage KPIs */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {d.byStage.map(s => (
-          <div key={s.stage} className="rounded-xl border border-zinc-200/80 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900">
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">{s.label}</span>
-              <span className="text-[10px] font-bold" style={{ color: STAGE_COLOR[s.stage] || '#888' }}>{s.runs} runs</span>
-            </div>
-            <p className={cn('text-base font-black tabular-nums', yieldClass(s.yieldPct))}>
-              {s.runs > 0 ? `${s.yieldPct}%` : '—'}
-            </p>
-            <p className="text-[10px] text-muted-foreground">{fmt(s.usableKg, 0)} kg out</p>
-            <p className="text-[10px] text-muted-foreground">{fmt(s.wasteKg, 0)} kg waste</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Input vs Usable per stage */}
-        <ChartCard title="Input vs usable kg by stage" height={260}>
-          {activeStages.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={activeStages} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="inputKg" name="Input kg" fill="#cbd5e1" radius={[3,3,0,0]} />
-                <Bar dataKey="usableKg" name="Usable kg" fill="#3b82f6" radius={[3,3,0,0]} />
-                <Bar dataKey="wasteKg" name="Waste kg" fill="#fca5a5" radius={[3,3,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        {/* Usable kg trend over time */}
-        <ChartCard title="Usable kg output trend (daily)" height={260}>
-          {trendData.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={trendData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                {['SORTING','CRUSHING','WASHING','RECRUSHING','RECYCLING'].map(stage => (
-                  <Line key={stage} type="monotone" dataKey={stage}
-                    stroke={STAGE_COLOR[stage]} strokeWidth={2} dot={false} connectNulls />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Stage detail table */}
-      <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60">
-            <tr>
-              {['Stage','Runs','Input kg','Usable kg','Waste kg','2nd grade','Yield %','Labour','Energy','Cost/kg'].map(h => (
-                <th key={h} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500 whitespace-nowrap">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
-            {d.byStage.map(s => (
-              <tr key={s.stage} className={cn('hover:bg-zinc-50/60', s.runs === 0 && 'opacity-40')}>
-                <td className="px-3 py-2.5">
-                  <span className="inline-block size-2 rounded-full mr-1.5" style={{ background: STAGE_COLOR[s.stage] || '#888' }} />
-                  <span className="font-semibold">{s.label}</span>
-                </td>
-                <td className="px-3 py-2.5 tabular-nums">{s.runs}</td>
-                <td className="px-3 py-2.5 tabular-nums">{fmt(s.inputKg, 0)}</td>
-                <td className="px-3 py-2.5 tabular-nums">{fmt(s.usableKg, 0)}</td>
-                <td className="px-3 py-2.5 tabular-nums">{fmt(s.wasteKg, 0)}</td>
-                <td className="px-3 py-2.5 tabular-nums">{fmt(s.secondGradeKg, 0)}</td>
-                <td className={cn('px-3 py-2.5 tabular-nums font-semibold', yieldClass(s.yieldPct))}>
-                  {s.runs > 0 ? `${s.yieldPct}%` : '—'}
-                </td>
-                <td className="px-3 py-2.5 tabular-nums">{s.labourCost > 0 ? money(s.labourCost) : '—'}</td>
-                <td className="px-3 py-2.5 tabular-nums">{s.energyCost > 0 ? money(s.energyCost) : '—'}</td>
-                <td className="px-3 py-2.5 tabular-nums">{s.costPerKg > 0 ? money(s.costPerKg) : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Colour breakdown */}
-      {d.colorBreakdown.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <ChartCard title="Material colour breakdown (kg)" height={240}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={d.colorBreakdown.slice(0, 8)} dataKey="kg" nameKey="color"
-                  cx="50%" cy="50%" outerRadius={90}
-                  label={({ name, percent }) => `${name ?? ''} ${((percent ?? 0) * 100).toFixed(0)}%`}
-                  labelLine={false}>
-                  {d.colorBreakdown.slice(0, 8).map((_, i) => (
-                    <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(v: unknown) => `${Number(v).toLocaleString()} kg`} />
-              </PieChart>
-            </ResponsiveContainer>
-          </ChartCard>
-          <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-            <p className="mb-3 text-xs font-semibold text-zinc-600">Colour share detail</p>
-            <div className="space-y-2">
-              {d.colorBreakdown.map((c, i) => (
-                <div key={c.color} className="flex items-center gap-2">
-                  <span className="size-3 shrink-0 rounded-sm" style={{ background: PALETTE[i % PALETTE.length] }} />
-                  <span className="flex-1 text-xs font-medium text-foreground">{c.color}</span>
-                  <span className="text-xs tabular-nums text-zinc-500">{fmt(c.kg, 0)} kg</span>
-                  <div className="w-20 overflow-hidden rounded-full bg-zinc-100 h-1.5">
-                    <div className="h-full rounded-full" style={{ width: `${c.pct}%`, background: PALETTE[i % PALETTE.length] }} />
-                  </div>
-                  <span className="w-9 text-right text-[10px] text-zinc-400">{c.pct}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Section: Production ───────────────────────────────────────────────────────
-
-function ProductionSection({ d }: { d: Dashboard | undefined }) {
-  if (!d) return <Loading />
-  const prod = d.production
-  const machines = d.machines || []
-  const byProduct = d.productionByProduct || []
-  const operators = (d.operators || []).slice(0, 8)
-  const series = d.series || []
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="Total produced" value={fmtDozenPcs(prod?.unitsProduced)} icon={Factory} />
-        <KpiCard label="Good output" value={fmtDozenPcs(prod?.unitsGood)}
-          tone={(prod?.rejectPercent ?? 0) < 5 ? 'ok' : 'bad'} />
-        <KpiCard label="Reject %" value={`${prod?.rejectPercent ?? 0}%`}
-          tone={(prod?.rejectPercent ?? 0) > 5 ? 'bad' : 'ok'} />
-        <KpiCard label="Avg OEE" value={prod?.avgOeePercent != null ? `${prod.avgOeePercent}%` : '—'}
-          tone={(prod?.avgOeePercent ?? 100) >= 70 ? 'ok' : 'bad'} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Production by product */}
-        <ChartCard title="Production by product — good units" height={260}>
-          {byProduct.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={byProduct} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="productName" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Bar dataKey="qtyGood" name="Good units" fill="#6366f1" radius={[3,3,0,0]} />
-                <Bar dataKey="qtyProduced" name="Total produced" fill="#c7d2fe" radius={[3,3,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        {/* Production trend */}
-        <ChartCard title="Production trend" height={260}>
-          {series.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={series} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="shortLabel" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Area type="monotone" dataKey="unitsProduced" name="Units produced"
-                  stroke="#6366f1" fill="#ede9fe" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Machine breakdown */}
-      {machines.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <tr>
-                {['Machine','Produced','Good','Reject %','Downtime','OEE'].map(h => (
-                  <th key={h} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
-              {machines.map(m => (
-                <tr key={m.machineId} className="hover:bg-zinc-50/60">
-                  <td className="px-3 py-2.5 font-semibold">{m.machineName}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{fmtDozenPcs(m.produced)}</td>
-                  <td className="px-3 py-2.5 tabular-nums text-emerald-700">{fmtDozenPcs(m.good)}</td>
-                  <td className={cn('px-3 py-2.5 tabular-nums font-semibold', m.rejectPercent > 5 ? 'text-red-600' : '')}>
-                    {m.rejectPercent}%
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums">{m.downtimeMinutes > 0 ? `${m.downtimeMinutes}m` : '—'}</td>
-                  <td className={cn('px-3 py-2.5 tabular-nums font-semibold',
-                    m.oeePercent != null && m.oeePercent >= 70 ? 'text-emerald-700' : m.oeePercent != null ? 'text-red-600' : 'text-zinc-400')}>
-                    {m.oeePercent != null ? `${m.oeePercent}%` : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Operator leaderboard */}
-      {operators.length > 0 && (
-        <div>
-          <p className="mb-2 text-xs font-semibold text-zinc-600">Operator leaderboard</p>
-          <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-            {operators.map((op, i) => (
-              <div key={op.operatorId ?? op.operatorName}
-                className="flex items-center gap-2 rounded-lg border border-zinc-100 bg-zinc-50/60 px-2 py-1.5 dark:border-zinc-800 dark:bg-zinc-900/40">
-                <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-black',
-                  i === 0 ? 'bg-amber-400 text-amber-950' : i === 1 ? 'bg-zinc-300 text-zinc-800' : 'bg-zinc-100 text-zinc-500')}>
-                  {i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold">{op.operatorName}</p>
-                  <p className="text-[10px] text-zinc-500">{fmtDozenPcs(op.good)} · {op.rejectPercent}% rej</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Section: Inventory ────────────────────────────────────────────────────────
-
-function InventorySection({ d }: { d: Dashboard | undefined }) {
-  if (!d) return <Loading />
-  const inv = d.inventory
-  const flow = d.materialFlow
-  const fg = d.finishedGoodsStock || []
-
-  const materialRows = [
-    { label: 'Raw scrap', kg: flow?.boughtRawKg ?? 0, color: '#f59e0b' },
-    { label: 'Crushed', kg: flow?.crushedKg ?? 0, color: '#3b82f6' },
-    { label: 'Washed', kg: flow?.washedKg ?? 0, color: '#10b981' },
-    { label: 'Dried / store-ready', kg: flow?.driedKg ?? 0, color: '#8b5cf6' },
-  ].filter(r => r.kg > 0)
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="FG on hand" value={fmtDozenPcs(inv?.fgUnits)} sub={money(inv?.fgValue)} icon={Boxes} />
-        <KpiCard label="Material in process" value={fmt(flow?.availableMaterialKg ?? inv?.rawKg ?? 0, 0) + ' kg'} />
-        <KpiCard label="Low stock items" value={String(inv?.lowStockCount ?? 0)}
-          tone={(inv?.lowStockCount ?? 0) > 0 ? 'bad' : 'ok'} />
-        <KpiCard label="Waste generated" value={fmt(flow?.wasteKg ?? 0, 0) + ' kg'} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Material pipeline stock */}
-        <ChartCard title="Material at each pipeline stage (kg on hand)" height={240}>
-          {materialRows.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={materialRows} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Bar dataKey="kg" name="kg" radius={[3,3,0,0]}>
-                  {materialRows.map((r, i) => <Cell key={i} fill={r.color} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        {/* Finished goods stock */}
-        <ChartCard title="Finished goods stock by product" height={240}>
-          {fg.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={fg} layout="vertical" margin={{ top: 0, right: 50, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="productName" tick={{ fontSize: 11 }} width={100} />
-                <Tooltip content={<TT />} />
-                <Bar dataKey="qtyOnHand" name="Units" fill="#6366f1" radius={[0,3,3,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* FG table */}
-      {fg.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <tr>
-                {['Product','On hand','Stock value'].map(h => (
-                  <th key={h} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
-              {fg.map(r => (
-                <tr key={r.productName} className="hover:bg-zinc-50/60">
-                  <td className="px-3 py-2.5 font-semibold">{r.productName}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{fmtDozenPcs(r.qtyOnHand)}</td>
-                  <td className="px-3 py-2.5 tabular-nums font-semibold">{money(r.stockValue)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Section: Machines ─────────────────────────────────────────────────────────
-
-function MachinesSection({ d }: { d: Dashboard | undefined }) {
-  if (!d) return <Loading />
-  const machines = d.machines || []
-
-  const oeeData = machines.filter(m => m.oeePercent != null).map(m => ({
-    name: m.machineName, oee: m.oeePercent, downtime: m.downtimeMinutes,
-  }))
-  const outputData = machines.map(m => ({
-    name: m.machineName, good: m.good, reject: m.produced - m.good,
-  }))
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="Total machines" value={String(machines.length)} icon={Cpu} />
-        <KpiCard label="With data" value={String(machines.filter(m => m.produced > 0).length)} />
-        <KpiCard label="Avg OEE" value={oeeData.length > 0
-          ? `${Math.round(oeeData.reduce((s, m) => s + (m.oee ?? 0), 0) / oeeData.length)}%` : '—'} />
-        <KpiCard label="Total downtime"
-          value={`${Math.round(machines.reduce((s, m) => s + m.downtimeMinutes, 0) / 60)}h`} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="OEE by machine %" height={240}>
-          {oeeData.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={oeeData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} tickFormatter={v => `${v}%`} />
-                <Tooltip content={<TT />} formatter={(v: unknown) => [`${v}%`]} />
-                <Bar dataKey="oee" name="OEE %" radius={[3,3,0,0]}>
-                  {oeeData.map((m, i) => (
-                    <Cell key={i} fill={(m.oee ?? 0) >= 70 ? '#16a34a' : (m.oee ?? 0) >= 50 ? '#d97706' : '#dc2626'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        <ChartCard title="Good vs reject output by machine" height={240}>
-          {outputData.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={outputData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="good" name="Good" stackId="a" fill="#16a34a" />
-                <Bar dataKey="reject" name="Reject" stackId="a" fill="#fca5a5" radius={[3,3,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      <Button variant="outline" size="sm" className="text-xs" asChild>
-        <Link to="/machines">Full machine performance & maintenance →</Link>
-      </Button>
-    </div>
-  )
-}
-
-// ── Section: Workforce & Shifts ───────────────────────────────────────────────
-
-function WorkforceSection({ params }: { params: ReturnType<typeof dateRangeApiParams> }) {
-  const shiftQ = useQuery({
-    queryKey: ['analytics-shifts', params],
-    queryFn: async () => {
-      const { data } = await api.get('/analytics/shifts', { params })
-      return data.data as ShiftAnalytics
-    },
-    staleTime: 120_000,
-  })
-  const attQ = useQuery({
-    queryKey: ['analytics-attendance', params],
-    queryFn: async () => {
-      const { data } = await api.get('/analytics/attendance', { params })
-      return data.data as AttendanceAnalytics
-    },
-    staleTime: 120_000,
-  })
-
-  const shifts = shiftQ.data
-  const att = attQ.data
-
-  if (shiftQ.isLoading || attQ.isLoading) return <Loading />
-
-  const shiftList = shifts?.shifts ?? []
-  const dailyAtt = att?.daily ?? []
-
-  // Pivot shift output for comparison chart
-  const shiftOutputData = shiftList.map(s => ({
-    name: s.shiftName,
-    'Good units': s.unitsGood,
-    'Reject': s.unitsReject,
-    'Downtime (min)': s.downtimeMinutes,
-    'Workers': s.presentWorkers,
-  }))
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="Active employees" value={String(att?.summary.activeEmployees ?? '—')} icon={Users} />
-        <KpiCard label="Avg daily present" value={fmt(att?.summary.avgDailyPresent, 1)} />
-        <KpiCard label="Total attendance records" value={String(att?.summary.totalRecords ?? '—')} />
-        <KpiCard label="Unique workers seen" value={String(att?.summary.uniqueWorkers ?? '—')} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Attendance trend */}
-        <ChartCard title="Daily attendance trend" height={240}>
-          {dailyAtt.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dailyAtt.map(d => ({ ...d, date: fmtDate(d.businessDate) }))}
-                margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Area type="monotone" dataKey="present" name="Present"
-                  stroke="#2563eb" fill="#dbeafe" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        {/* Shift production comparison */}
-        <ChartCard title="Production output by shift" height={240}>
-          {shiftOutputData.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={shiftOutputData} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip content={<TT />} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="Good units" stackId="a" fill="#16a34a" />
-                <Bar dataKey="Reject" stackId="a" fill="#fca5a5" radius={[3,3,0,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Shift comparison table */}
-      {shiftList.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <tr>
-                {['Shift','Days active','Workers','Good units','Reject %','Downtime','Availability','Labour cost'].map(h => (
-                  <th key={h} className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-zinc-500 whitespace-nowrap">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
-              {shiftList.map(s => (
-                <tr key={s.shiftId} className="hover:bg-zinc-50/60">
-                  <td className="px-3 py-2.5 font-semibold">{s.shiftName}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{s.dates}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{s.presentWorkers}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{fmtDozenPcs(s.unitsGood)}</td>
-                  <td className={cn('px-3 py-2.5 tabular-nums font-semibold', s.rejectPercent > 5 ? 'text-red-600' : '')}>
-                    {s.unitsProduced > 0 ? `${s.rejectPercent}%` : '—'}
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums">{s.downtimeMinutes > 0 ? `${s.downtimeMinutes}m` : '—'}</td>
-                  <td className={cn('px-3 py-2.5 tabular-nums',
-                    s.availabilityPercent != null && s.availabilityPercent >= 80 ? 'text-emerald-700' : '')}>
-                    {s.availabilityPercent != null ? `${s.availabilityPercent}%` : '—'}
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums">{s.labourCost > 0 ? money(s.labourCost) : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" className="text-xs" asChild>
-          <Link to="/staff">Staff directory →</Link>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs" asChild>
-          <Link to="/attendance">Attendance log →</Link>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs" asChild>
-          <Link to="/operators">Operators →</Link>
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-// ── Section: Sales & Distribution ─────────────────────────────────────────────
-
-function SalesSection({ d }: { d: Dashboard | undefined }) {
-  if (!d) return <Loading />
-  const sales = d.sales
-  const cb = d.customerBalances
-  const restated = d.costTruth?.marginRestatement
-  const series = d.series || []
-
-  const totalRevenue = (sales?.factoryRevenue ?? sales?.revenue ?? 0) + (sales?.shopRevenue ?? 0)
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="Total revenue" value={money(totalRevenue)} icon={TrendingUp} />
-        <KpiCard label="Factory sales" value={money(sales?.factoryRevenue ?? sales?.revenue ?? 0)} />
-        <KpiCard label="Shop sales" value={money(sales?.shopRevenue ?? 0)} />
-        <KpiCard label="Receivables" value={money(d.money?.receivables ?? 0)}
-          tone={(d.money?.receivables ?? 0) > 500000 ? 'bad' : 'neutral'} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Revenue trend */}
-        <ChartCard title="Revenue trend" height={240}>
-          {series.length === 0 ? <EmptyState /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={series} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="shortLabel" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `₦${(v/1000).toFixed(0)}k`} />
-                <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
-                <Area type="monotone" dataKey="revenue" name="Revenue"
-                  stroke="#16a34a" fill="#dcfce7" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-
-        {/* Customer receivables */}
-        <ChartCard title="Customer balances (top 8)" height={240}>
-          {(cb?.rows.length ?? 0) === 0 ? <EmptyState message="No open customer balances" /> : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={(cb?.rows ?? []).slice(0, 8).map(r => ({
-                name: r.customerName.length > 14 ? r.customerName.slice(0, 12) + '…' : r.customerName,
-                net: Math.abs(r.net),
-                owes: r.net > 0 ? r.net : 0,
-                advance: r.net < 0 ? Math.abs(r.net) : 0,
-              }))} layout="vertical" margin={{ top: 0, right: 50, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={v => `₦${(v/1000).toFixed(0)}k`} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} width={110} />
-                <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
-                <Bar dataKey="owes" name="Owes" fill="#f59e0b" radius={[0,3,3,0]} />
-                <Bar dataKey="advance" name="Advance" fill="#3b82f6" radius={[0,3,3,0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </ChartCard>
-      </div>
-
-      {/* Margin summary */}
-      {restated && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950/40">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-teal-700">Restated margin</p>
-            <p className="mt-1 text-xl font-black text-teal-900 dark:text-teal-100">{restated.restatedMarginPercent}%</p>
-            <p className="text-xs text-teal-700">After overhead allocation</p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Recorded margin</p>
-            <p className="mt-1 text-xl font-black">{restated.recordedMarginPercent}%</p>
-            <p className="text-xs text-zinc-500">At time of sale</p>
-          </div>
-          <div className="rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Overhead status</p>
-            <p className="mt-1 text-sm font-semibold">
-              {d.costTruth?.overheadAllocated ? '✓ Allocated' : '⚠ Pending'}
-            </p>
-          </div>
-        </div>
-      )}
-
-      <Button variant="outline" size="sm" className="text-xs" asChild>
-        <Link to="/sales">Full sales →</Link>
-      </Button>
-    </div>
-  )
-}
-
-// ── Section: Finance & Profitability ──────────────────────────────────────────
-
-function FinanceSection({ d, params }: { d: Dashboard | undefined; params: ReturnType<typeof dateRangeApiParams> }) {
-  const expQ = useQuery({
-    queryKey: ['analytics-expenses', params],
-    queryFn: async () => {
-      const { data } = await api.get('/analytics/expenses', { params })
-      return data.data as ExpenseAnalytics
-    },
-    staleTime: 120_000,
-  })
-
-  if (!d) return <Loading />
-  const money_data = d.money
-  const spend = d.spend
-  const exp = expQ.data
-
-  const totalRevenue = ((d.sales?.factoryRevenue ?? d.sales?.revenue ?? 0) + (d.sales?.shopRevenue ?? 0))
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <KpiCard label="Cash inflow" value={money(money_data?.cashIn)} icon={Banknote} tone="ok" />
-        <KpiCard label="Cash outflow" value={money(money_data?.cashOut)} tone="bad" />
-        <KpiCard label="Net cash" value={money(money_data?.netCash)}
-          tone={(money_data?.netCash ?? 0) >= 0 ? 'ok' : 'bad'} />
-        <KpiCard label="Wages bill" value={money(spend?.wageBill ?? 0)}
-          tone={(spend?.wageBill ?? 0) > 0 ? 'neutral' : 'ok'} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Revenue vs expenses */}
-        <ChartCard title="Revenue vs expenses" height={240}>
-          {(() => {
-            const revExp = [
-              { name: 'Revenue', value: totalRevenue, color: '#16a34a' },
-              { name: 'Expenses', value: spend?.approvedExpenses ?? 0, color: '#dc2626' },
-              { name: 'Wages', value: spend?.wageBill ?? 0, color: '#f59e0b' },
-            ]
-            return (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={revExp} margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `₦${(v/1000).toFixed(0)}k`} />
-                  <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
-                  <Bar dataKey="value" name="Amount" radius={[3,3,0,0]}>
-                    {revExp.map((r, i) => <Cell key={i} fill={r.color} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )
-          })()}
-        </ChartCard>
-
-        {/* Expense category breakdown */}
-        <ChartCard title="Expense breakdown by category" height={240}>
-          {expQ.isLoading ? <div className="flex h-full items-center justify-center text-xs text-zinc-400">Loading…</div>
-            : (exp?.byCategory.length ?? 0) === 0 ? <EmptyState message="No approved expenses" />
-            : (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={exp!.byCategory.slice(0, 8)} dataKey="amount" nameKey="category"
-                    cx="50%" cy="50%" outerRadius={90}
-                    label={({ name, percent }) => `${String(name ?? '').slice(0,8)} ${((percent ?? 0)*100).toFixed(0)}%`}
-                    labelLine={false}>
-                    {exp!.byCategory.slice(0, 8).map((_, i) => (
-                      <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: unknown) => money(Number(v))} />
-                </PieChart>
-              </ResponsiveContainer>
-            )
-          }
-        </ChartCard>
-      </div>
-
-      {/* Expense monthly trend */}
-      {(exp?.byMonth.length ?? 0) > 1 && (
-        <ChartCard title="Monthly expense trend" height={200}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={exp!.byMonth.map(m => ({ ...m, month: fmtMonth(m.month) }))}
-              margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `₦${(v/1000).toFixed(0)}k`} />
-              <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
-              <Area type="monotone" dataKey="amount" name="Expenses"
-                stroke="#dc2626" fill="#fee2e2" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
-        </ChartCard>
-      )}
-
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" className="text-xs" asChild>
-          <Link to="/expenses">Expenses →</Link>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs" asChild>
-          <Link to="/intelligence?tab=overhead">Overhead →</Link>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs" asChild>
-          <Link to="/intelligence?tab=costs">Cost intelligence →</Link>
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-// ── Main page ─────────────────────────────────────────────────────────────────
 
 export function AnalyticsPage() {
   const user = useAuthStore(s => s.user)
+  const granted = user?.menuAccess
   const canExec = hasPermission(user, 'dashboard.executive')
-  const canLabour = hasPermission(user, 'labour.view')
-  const canBatch = hasPermission(user, 'batch.view')
-  const canExpense = hasPermission(user, 'expense.view')
+    || user?.roleCode === 'ADMIN'
+    || Boolean(user?.permissions?.includes('*'))
+    || userHasMenuKey(granted, 'analytics')
+    || Boolean(user?.isGroupAdmin)
+  const canLabour = hasPermission(user, 'labour.view') || Boolean(user?.isGroupAdmin)
+  const canBatch = hasPermission(user, 'batch.view') || Boolean(user?.isGroupAdmin)
+  const canExpense = hasPermission(user, 'expense.view') || Boolean(user?.isGroupAdmin)
 
   const [rangeState, setRangeState] = useState<DateRangeState>({ rangePreset: 'this_month' })
+  const [factoryFilter, setFactoryFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [sectionTab, setSectionTab] = useState('pipeline')
+  const narrow = useNarrowScreen()
   const params = dateRangeApiParams(rangeState)
+  const isoBounds = dateRangeIsoBounds(rangeState)
   const label = dateRangeLabel(rangeState)
 
-  const [activeSection] = useState('exec')
+  const subFactories = (user?.accessibleFactories || []).filter((f) => f.factoryType !== 'GROUP')
+  const isGroupScope =
+    user?.organization?.factoryType === 'GROUP' ||
+    Boolean(user?.isGroupAdmin) ||
+    subFactories.length > 1
 
-  // Main executive dashboard — reuse existing endpoint
-  const dashQ = useQuery({
-    queryKey: ['executive-dashboard', params],
+  const factoriesQ = useQuery({
+    queryKey: ['analytics-group-factories'],
     queryFn: async () => {
-      const { data } = await api.get('/dashboard/executive', { params })
-      return data.data as Dashboard
+      const { data } = await api.get('/group/factories')
+      return (data.data || []) as AccessibleFactory[]
     },
-    enabled: canExec,
+    enabled: canExec && isGroupScope,
+    staleTime: 60_000,
+  })
+
+  const availableFactories = (factoriesQ.data || subFactories).filter((f) => f.factoryType !== 'GROUP')
+  const typeOptions = Array.from(new Set(availableFactories.map((f) => f.factoryType).filter(Boolean)))
+  const typedFactories = typeFilter === 'all'
+    ? availableFactories
+    : availableFactories.filter((f) => f.factoryType === typeFilter)
+  const scopedFactories = factoryFilter === 'all'
+    ? typedFactories
+    : typedFactories.filter((f) => String(f.id) === factoryFilter)
+  const scopedIds = scopedFactories.map((f) => f.id).join(',')
+  const groupReady = !isGroupScope || factoriesQ.isFetched || availableFactories.length > 0
+
+  async function fetchScoped<T>(url: string): Promise<Array<{ factory: AccessibleFactory; data: T | null; failed?: boolean }>> {
+    if (!isGroupScope) {
+      const { data } = await api.get(url, { params })
+      return [{
+        factory: {
+          id: user?.organization?.id || 0,
+          name: user?.organization?.name || 'Factory',
+          slug: user?.organization?.slug || '',
+          factoryType: String(user?.organization?.factoryType || 'FULL'),
+        },
+        data: data.data as T,
+      }]
+    }
+    return Promise.all(scopedFactories.map(async (factory) => {
+      try {
+        const { data } = await api.get(url, {
+          params,
+          headers: { 'X-Organization-Id': String(factory.id) },
+        })
+        return { factory, data: data.data as T, failed: false }
+      } catch {
+        return { factory, data: null, failed: true }
+      }
+    }))
+  }
+
+  const dashQ = useQuery({
+    queryKey: ['executive-dashboard', params, scopedIds, isGroupScope],
+    queryFn: async () => fetchScoped<AnalyticsDashboard>('/dashboard/executive'),
+    enabled: canExec && groupReady && (!isGroupScope || scopedFactories.length > 0),
     staleTime: 60_000,
     refetchInterval: 120_000,
   })
 
-  // Pipeline report — reuse existing endpoint
   const pipelineQ = useQuery({
-    queryKey: ['pipeline-report', params],
-    queryFn: async () => {
-      const { data } = await api.get('/reports/pipeline', { params })
-      return data.data as PipelineReport
-    },
-    enabled: canBatch,
+    queryKey: ['pipeline-report', params, scopedIds, isGroupScope],
+    queryFn: async () => fetchScoped<AnalyticsPipeline>('/reports/pipeline'),
+    enabled: canExec && groupReady && (!isGroupScope || scopedFactories.length > 0),
     staleTime: 120_000,
   })
 
-  const d = dashQ.data
-  const pipeline = pipelineQ.data
+  const procurementQ = useQuery({
+    queryKey: ['analytics-procurement', params, scopedIds, isGroupScope],
+    queryFn: async () => fetchScoped<AnalyticsProcurement>('/analytics/procurement'),
+    enabled: canExec && canBatch && groupReady && (!isGroupScope || scopedFactories.length > 0),
+    staleTime: 120_000,
+  })
 
-  // Observe sections for active nav highlight via IntersectionObserver would be
-  // complex here; instead use scroll-linked anchor click.
+  const shiftQ = useQuery({
+    queryKey: ['analytics-shifts', params, scopedIds, isGroupScope],
+    queryFn: async () => fetchScoped<AnalyticsShifts>('/analytics/shifts'),
+    enabled: canExec && groupReady && (!isGroupScope || scopedFactories.length > 0),
+    staleTime: 120_000,
+  })
+
+  const attendanceQ = useQuery({
+    queryKey: ['analytics-attendance', params, scopedIds, isGroupScope],
+    queryFn: async () => fetchScoped<AnalyticsAttendance>('/analytics/attendance'),
+    enabled: canExec && canLabour && groupReady && (!isGroupScope || scopedFactories.length > 0),
+    staleTime: 120_000,
+  })
+
+  const expenseQ = useQuery({
+    queryKey: ['analytics-expenses', params, scopedIds, isGroupScope],
+    queryFn: async () => fetchScoped<AnalyticsExpenses>('/analytics/expenses'),
+    enabled: canExec && canExpense && groupReady && (!isGroupScope || scopedFactories.length > 0),
+    staleTime: 120_000,
+  })
+
+  const groupReportsQ = useQuery({
+    queryKey: ['analytics-group-transfers', rangeState, typeFilter, factoryFilter],
+    queryFn: async () => {
+      const { data } = await api.get('/group/reports', {
+        params: {
+          rangePreset: rangeState.rangePreset,
+          from: isoBounds.from,
+          to: isoBounds.to,
+          factoryType: typeFilter === 'all' ? undefined : typeFilter,
+          factoryId: factoryFilter === 'all' ? undefined : factoryFilter,
+        },
+      })
+      return data.data as { totals?: { interCompanyTransfers?: number } }
+    },
+    enabled: canExec && isGroupScope && groupReady,
+    staleTime: 120_000,
+  })
+
+  const dashSlices = dashQ.data || []
+  const pipelineSlices = pipelineQ.data || []
+  const d = mergeDashboards(
+    dashSlices.map((row) => row.data),
+    dashSlices.map((row) => row.factory.name),
+  ) as Dashboard | undefined
+  const pipeline = mergePipelines(pipelineSlices.map((row) => row.data)) as PipelineReport | undefined
+  const proc = mergeProcurement((procurementQ.data || []).map((row) => row.data)) as ProcurementAnalytics | undefined
+  const shifts = mergeShifts((shiftQ.data || []).map((row) => row.data)) as ShiftAnalytics | undefined
+  const att = mergeAttendance((attendanceQ.data || []).map((row) => row.data)) as AttendanceAnalytics | undefined
+  const exp = mergeExpenses((expenseQ.data || []).map((row) => row.data)) as ExpenseAnalytics | undefined
+  const comparison = factoryComparisonRows(
+    dashSlices.map((row) => ({ id: row.factory.id, name: row.factory.name, factoryType: row.factory.factoryType, data: row.data })),
+    pipelineSlices.map((row) => ({ id: row.factory.id, name: row.factory.name, factoryType: row.factory.factoryType, data: row.data })),
+  )
+  const showFactoryCompare = isGroupScope && factoryFilter === 'all' && comparison.length > 1
+  const scopeLabel = !isGroupScope
+    ? (user?.organization?.name || 'Factory')
+    : factoryFilter === 'all'
+      ? `${scopedFactories.length} sub-factor${scopedFactories.length === 1 ? 'y' : 'ies'}`
+      : (scopedFactories[0]?.name || 'Sub-factory')
+  const fetching = dashQ.isFetching || pipelineQ.isFetching || procurementQ.isFetching
+    || shiftQ.isFetching || attendanceQ.isFetching || expenseQ.isFetching || factoriesQ.isFetching
+    || groupReportsQ.isFetching
+  const failedFactories = Array.from(new Set(
+    [...dashSlices, ...pipelineSlices, ...(procurementQ.data || []), ...(shiftQ.data || []), ...(attendanceQ.data || []), ...(expenseQ.data || [])]
+      .filter((row) => row.failed)
+      .map((row) => row.factory.name),
+  ))
+  const interCompanyTransfers = Number(groupReportsQ.data?.totals?.interCompanyTransfers || 0)
 
   if (!canExec) {
     return (
@@ -1245,98 +425,938 @@ export function AnalyticsPage() {
     )
   }
 
+  const prod = d?.production
+  const inv = d?.inventory
+  const sales = d?.sales
+  const spend = d?.spend
+  const moneyData = d?.money
+  const flow = d?.materialFlow
+  const machines = d?.machines || []
+  const pipelineSummary = pipeline?.summary
+  const avgOee = machines.length
+    ? Math.round(machines.filter(m => m.oeePercent != null).reduce((s, m) => s + (m.oeePercent || 0), 0) /
+        Math.max(1, machines.filter(m => m.oeePercent != null).length))
+    : null
+  const totalRevenue = (sales?.factoryRevenue ?? sales?.revenue ?? 0) + (sales?.shopRevenue ?? 0)
+
+  const activeStages = (pipeline?.byStage || []).filter(s => s.inputKg > 0)
+  const yieldStages = (pipeline?.byStage || []).filter(s => s.runs > 0)
+  const dateSet = [...new Set((pipeline?.trend || []).map(t => t.businessDate))].sort()
+  const usableTrend = dateSet.map(bd => {
+    const row: Record<string, unknown> = { date: fmtDate(bd) }
+    for (const run of (pipeline?.trend || []).filter(t => t.businessDate === bd)) {
+      row[run.stage] = run.usableKg
+    }
+    return row
+  })
+  const yieldTrend = dateSet.map(bd => {
+    const row: Record<string, unknown> = { date: fmtDate(bd) }
+    for (const run of (pipeline?.trend || []).filter(t => t.businessDate === bd)) {
+      row[run.stage] = run.yieldPct
+    }
+    return row
+  })
+  const costRows = (pipeline?.costBreakdown || pipeline?.byStage || [])
+    .filter(r => Number(r.totalCost || 0) > 0)
+    .map(r => ({
+      name: r.label,
+      Labour: r.labourCost,
+      Energy: r.energyCost,
+      Chemical: Number(r.chemicalCost || 0),
+      Detergent: Number(r.detergentCost || 0),
+      Other: Number(r.otherCost || 0),
+    }))
+  const costMix = costRows.length
+    ? Object.entries(costRows.reduce((acc, r) => ({
+      Labour: acc.Labour + r.Labour,
+      Energy: acc.Energy + r.Energy,
+      Chemical: acc.Chemical + r.Chemical,
+      Detergent: acc.Detergent + r.Detergent,
+      Other: acc.Other + r.Other,
+    }), { Labour: 0, Energy: 0, Chemical: 0, Detergent: 0, Other: 0 }))
+      .filter(([, v]) => v > 0)
+      .map(([name, value]) => ({ name, value: Math.round(value) }))
+    : []
+
+  const materialRows = [
+    { label: 'Raw scrap', kg: flow?.boughtRawKg ?? 0, color: '#f59e0b' },
+    { label: 'Crushed', kg: flow?.crushedKg ?? 0, color: '#3b82f6' },
+    { label: 'Washed', kg: flow?.washedKg ?? 0, color: '#10b981' },
+    { label: 'Dried / store-ready', kg: flow?.driedKg ?? 0, color: '#8b5cf6' },
+  ].filter(r => r.kg > 0)
+
+  const oeeData = machines.filter(m => m.oeePercent != null).map(m => ({
+    name: m.machineName, oee: m.oeePercent, downtime: m.downtimeMinutes,
+  }))
+  const machineOutput = machines.map(m => ({
+    name: m.machineName, good: m.good, reject: Math.max(0, m.produced - m.good),
+  }))
+  const downtimeData = machines.filter(m => m.downtimeMinutes > 0).map(m => ({
+    name: m.machineName, minutes: m.downtimeMinutes,
+  }))
+  const shiftOutput = (shifts?.shifts || []).map(s => ({
+    name: s.shiftName, 'Good units': s.unitsGood, Reject: s.unitsReject,
+  }))
+  const operatorBars = (d?.operators || []).slice(0, 8).map(op => ({
+    name: clipLabel(op.operatorName, narrow ? 10 : 14),
+    good: op.good,
+  }))
+  const revExp = [
+    { name: 'Revenue', value: totalRevenue, color: '#16a34a' },
+    { name: 'Expenses', value: spend?.approvedExpenses ?? 0, color: '#dc2626' },
+    { name: 'Wages', value: spend?.wageBill ?? 0, color: '#f59e0b' },
+  ]
+
+  const loading = dashQ.isLoading || pipelineQ.isLoading || (isGroupScope && factoriesQ.isLoading)
+  const tick = { fontSize: narrow ? 9 : 11 }
+  const catTick = { fontSize: narrow ? 9 : 10 }
+  const yCatWidth = narrow ? 68 : 110
+  const pieRadius = narrow ? 62 : 88
+  const axisMargin = { top: 4, right: narrow ? 4 : 8, left: 0, bottom: 0 }
+  const clipAxis = (value: unknown) => clipLabel(value, narrow ? 8 : 14)
+  const pieNameLabel = ({ name, percent }: { name?: string; percent?: number }) =>
+    `${clipLabel(name, narrow ? 8 : 12)} ${((percent ?? 0) * 100).toFixed(0)}%`
+  const sectionTabs = [
+    ...(showFactoryCompare ? [{ id: 'factories', label: 'Sub-factories' }] : []),
+    { id: 'pipeline', label: 'Recycling pipeline' },
+    { id: 'procurement', label: 'Procurement' },
+    { id: 'production', label: 'Production' },
+    { id: 'inventory', label: 'Inventory' },
+    { id: 'machines', label: 'Machines' },
+    { id: 'workforce', label: 'Workforce' },
+    { id: 'sales', label: 'Sales' },
+    { id: 'finance', label: 'Finance' },
+  ]
+  const activeSection = sectionTabs.some((tab) => tab.id === sectionTab)
+    ? sectionTab
+    : (sectionTabs[0]?.id || 'pipeline')
+
   return (
     <PageLayout
       title="Factory Analytics"
-      description={`Complete operational & business performance · ${label}`}
+      description={`${scopeLabel} · KPIs and charts · ${label}`}
       actions={
-        <div className="flex items-center gap-2 flex-wrap">
-          <DateRangePreset value={rangeState} onChange={setRangeState} />
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+          <DateRangePreset
+            value={rangeState}
+            onChange={setRangeState}
+            className="w-full min-w-0 flex-1 sm:w-auto sm:flex-none"
+            triggerClassName="w-full sm:w-[168px]"
+          />
           <Button variant="outline" size="icon" className="h-8 w-8 shrink-0"
-            onClick={() => { dashQ.refetch(); pipelineQ.refetch() }}>
-            <RefreshCw className={cn('size-3.5', (dashQ.isFetching || pipelineQ.isFetching) && 'animate-spin')} />
+            onClick={() => {
+              factoriesQ.refetch(); dashQ.refetch(); pipelineQ.refetch(); procurementQ.refetch()
+              shiftQ.refetch(); attendanceQ.refetch(); expenseQ.refetch(); groupReportsQ.refetch()
+            }}>
+            <RefreshCw className={cn('size-3.5', fetching && 'animate-spin')} />
           </Button>
         </div>
       }
     >
-      <div className="space-y-6">
-        {/* Sub-card navigation */}
-        <SubNav activeSection={activeSection} />
+      <div className="min-w-0 space-y-3 sm:space-y-5">
+        {isGroupScope && (
+          <div className="grid grid-cols-1 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
+            <Select value={typeFilter} onValueChange={(value) => { setTypeFilter(value); setFactoryFilter('all') }}>
+              <SelectTrigger className="h-8 w-full text-xs bg-white sm:w-[150px] dark:bg-zinc-900">
+                <SelectValue placeholder="Factory type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All types</SelectItem>
+                {typeOptions.map((type) => (
+                  <SelectItem key={type} value={type} className="text-xs">
+                    {type.replace('_', ' ')}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={factoryFilter} onValueChange={setFactoryFilter}>
+              <SelectTrigger className="h-8 w-full text-xs bg-white sm:w-[180px] dark:bg-zinc-900">
+                <SelectValue placeholder="Sub-factory" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All sub-factories</SelectItem>
+                {typedFactories.map((factory) => (
+                  <SelectItem key={factory.id} value={String(factory.id)} className="text-xs">
+                    {factory.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">
+              {isoBounds.from} to {isoBounds.to}
+            </p>
+          </div>
+        )}
 
-        {/* Error state */}
+        {!isGroupScope && (
+          <p className="text-[11px] text-muted-foreground">{isoBounds.from} to {isoBounds.to}</p>
+        )}
+
         {dashQ.isError && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 sm:px-4 sm:py-3">
             Could not load dashboard data. {dashQ.error instanceof Error ? dashQ.error.message : ''}
           </div>
         )}
 
-        {/* ── 1. Executive Summary ─────────────────────────────────────────── */}
-        <SectionAnchor id="exec" />
-        <SectionHeader title="Executive summary" description="Factory-wide KPIs at a glance" />
-        <ExecSection d={d} pipelineSummary={pipeline?.summary} />
-
-        {/* ── 2. Procurement ───────────────────────────────────────────────── */}
-        <SectionAnchor id="procurement" />
-        <SectionHeader title="Procurement & scrap buying"
-          description="Supplier performance, price trends, material categories"
-          to="/receiving" />
-        <ProcurementSection params={params} />
-
-        {/* ── 3. Recycling Pipeline ────────────────────────────────────────── */}
-        <SectionAnchor id="pipeline" />
-        <SectionHeader title="Recycling pipeline"
-          description="Sorting → crushing → washing → re-crushing → recycling · yield and cost per stage"
-          to="/reports" />
-        <PipelineSection params={params} />
-
-        {/* ── 4. Production ────────────────────────────────────────────────── */}
-        <SectionAnchor id="production" />
-        <SectionHeader title="Production"
-          description="Machine output, operator performance, product breakdown"
-          to="/production" />
-        <ProductionSection d={d} />
-
-        {/* ── 5. Inventory & Stores ────────────────────────────────────────── */}
-        <SectionAnchor id="inventory" />
-        <SectionHeader title="Inventory & stores"
-          description="Material at every pipeline stage, finished goods stock"
-          to="/inventory" />
-        <InventorySection d={d} />
-
-        {/* ── 6. Machines & Maintenance ────────────────────────────────────── */}
-        <SectionAnchor id="machines" />
-        <SectionHeader title="Machines & maintenance"
-          description="OEE, downtime, output comparison"
-          to="/machines" />
-        <MachinesSection d={d} />
-
-        {/* ── 7. Workforce & Shifts ────────────────────────────────────────── */}
-        <SectionAnchor id="workforce" />
-        <SectionHeader title="Workforce & shifts"
-          description="Attendance trends, shift comparison, operator output"
-          to="/staff" />
-        {canLabour ? (
-          <WorkforceSection params={params} />
-        ) : (
-          <EmptyState message="Labour access required to view workforce analytics" />
+        {failedFactories.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:px-4 sm:py-3">
+            Combined totals leave out {failedFactories.join(', ')} because those factory loads failed. Refresh to try again.
+          </div>
         )}
 
-        {/* ── 8. Sales & Distribution ──────────────────────────────────────── */}
-        <SectionAnchor id="sales" />
-        <SectionHeader title="Sales & distribution"
-          description="Revenue, collections, customer balances, margin"
-          to="/sales" />
-        <SalesSection d={d} />
+        {isGroupScope && !scopedFactories.length && !factoriesQ.isLoading ? (
+          <EmptyState message="No sub-factories match these filters" />
+        ) : loading ? <LoadingGrid /> : (
+          <>
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              <KpiCard label="Material bought" value={`${fmt(flow?.boughtRawKg ?? pipelineSummary?.scrapBoughtKg ?? inv?.rawKg ?? 0, 0)} kg`}
+                sub={money(flow?.boughtCost ?? pipelineSummary?.scrapBoughtCost)} icon={ShoppingCart} />
+              <KpiCard label="Crushing yield" value={`${pipelineSummary?.crushingYieldPct ?? 0}%`}
+                sub={`${fmt(pipelineSummary?.crushingUsableKg ?? 0, 0)} kg usable`} icon={Recycle} />
+              <KpiCard label="Washing yield" value={`${pipelineSummary?.washingYieldPct ?? 0}%`}
+                sub={`${fmt(pipelineSummary?.washingUsableKg ?? 0, 0)} kg usable`} />
+              <KpiCard label="Overall recovery" value={`${pipelineSummary?.overallRecoveryPct ?? 0}%`}
+                sub="Scrap → usable material"
+                tone={(pipelineSummary?.overallRecoveryPct ?? 100) >= 80 ? 'ok' : 'bad'} />
+              <KpiCard label="Total production" value={fmtDozenPcs(prod?.unitsProduced)}
+                sub={`${fmtDozenPcs(prod?.unitsGood)} good`} icon={Factory} />
+              <KpiCard label="Reject rate" value={`${prod?.rejectPercent ?? 0}%`}
+                tone={(prod?.rejectPercent ?? 0) > 5 ? 'bad' : 'ok'} />
+              <KpiCard label="Process yield" value={`${prod?.processYieldPercent ?? 0}%`}
+                tone={(prod?.processYieldPercent ?? 100) >= 80 ? 'ok' : 'bad'} />
+              <KpiCard label="Waste generated" value={`${fmt(flow?.wasteKg ?? 0, 0)} kg`}
+                tone={(pipelineSummary?.overallRecoveryPct ?? 100) < 80 ? 'bad' : 'neutral'} icon={AlertTriangle} />
+              <KpiCard label="Total sales" value={money(totalRevenue)} icon={TrendingUp}
+                sub={`${sales?.saleCount ?? 0} transactions`} />
+              {isGroupScope && factoryFilter === 'all' && (
+                <KpiCard label="Internal transfers" value={money(interCompanyTransfers)}
+                  sub="Sister-factory orders, kept out of sales" />
+              )}
+              <KpiCard label="Expenses" value={money(spend?.approvedExpenses)} icon={Banknote}
+                sub={money(spend?.wageBill)} />
+              <KpiCard label="Gross profit" value={money(totalRevenue - (spend?.approvedExpenses ?? 0))}
+                tone={totalRevenue > (spend?.approvedExpenses ?? 0) ? 'ok' : 'bad'} />
+              <KpiCard label="FG stock value" value={money(inv?.fgValue ?? 0)}
+                sub={`${fmtDozenPcs(inv?.fgUnits)} on hand`} icon={Boxes} />
+              <KpiCard label="Receivables" value={money(moneyData?.receivables)} />
+              <KpiCard label="Machine OEE" value={avgOee != null ? `${avgOee}%` : '—'}
+                sub={`${machines.length} machines`} icon={Cpu}
+                tone={avgOee != null && avgOee >= 70 ? 'ok' : avgOee != null ? 'bad' : 'neutral'} />
+              <KpiCard label="Scrap cost / kg" value={money(pipelineSummary?.scrapCostPerKg ?? proc?.summary.avgCostPerKg)} />
+              <KpiCard label="Second grade" value={`${fmt(pipelineSummary?.secondGradeKg ?? 0, 0)} kg`} sub="Recovered" />
+              <KpiCard label="Cash inflow" value={money(moneyData?.cashIn)} tone="ok" />
+              <KpiCard label="Net cash" value={money(moneyData?.netCash)}
+                tone={(moneyData?.netCash ?? 0) >= 0 ? 'ok' : 'bad'} />
+            </div>
 
-        {/* ── 9. Finance & Profitability ───────────────────────────────────── */}
-        <SectionAnchor id="finance" />
-        <SectionHeader title="Finance & profitability"
-          description="Cash flow, expenses breakdown, revenue vs cost"
-          to="/intelligence" />
-        {canExpense ? (
-          <FinanceSection d={d} params={params} />
-        ) : (
-          <EmptyState message="Finance access required to view expense analytics" />
+            {d?.alerts && (d.alerts.unacknowledged ?? 0) > 0 && (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span className="font-semibold">{d.alerts.unacknowledged} unacknowledged alert{d.alerts.unacknowledged !== 1 ? 's' : ''}</span>
+              </div>
+            )}
+
+            <Tabs value={activeSection} onValueChange={setSectionTab} className="min-w-0 space-y-3">
+              <div className="-mx-0.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <TabsList className="inline-flex h-auto min-h-9 w-max flex-nowrap justify-start gap-0.5">
+                  {sectionTabs.map((tab) => (
+                    <TabsTrigger key={tab.id} value={tab.id} className="shrink-0 px-2.5 text-xs">
+                      {tab.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
+
+            {showFactoryCompare && (
+              <TabsContent value="factories" className="mt-0 space-y-3">
+                <SectionTitle title="Sub-factory comparison" description="Revenue, output, scrap, and recovery across factories" />
+                <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+                  <ChartCard title="Revenue, expenses and profit by factory">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={comparison} margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                        <YAxis tick={tick} width={narrow ? 36 : 48} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                        <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                        <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                        <Bar dataKey="revenue" name="Revenue" fill="#16a34a" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="expenses" name="Expenses" fill="#dc2626" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="profit" name="Profit" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </ChartCard>
+                  <ChartCard title="Production output by factory">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={comparison} margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                        <YAxis tick={tick} width={narrow ? 32 : 40} />
+                        <Tooltip content={<TT />} />
+                        <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                        <Bar dataKey="produced" name="Produced" fill="#cbd5e1" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="good" name="Good" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </ChartCard>
+                  <ChartCard title="Scrap bought by factory">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={comparison} margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                        <YAxis tick={tick} width={narrow ? 32 : 40} />
+                        <Tooltip content={<TT />} formatter={(v: unknown) => [`${fmt(Number(v), 0)} kg`]} />
+                        <Bar dataKey="scrapKg" name="Scrap kg" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </ChartCard>
+                  <ChartCard title="Yield and recovery by factory">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={comparison} margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                        <YAxis tick={tick} width={narrow ? 28 : 36} domain={[0, 100]} />
+                        <Tooltip content={<TT />} formatter={(v: unknown) => [`${fmt(Number(v), 1)}%`]} />
+                        <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                        <Bar dataKey="crushingYield" name="Crushing %" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="washingYield" name="Washing %" fill="#10b981" radius={[3, 3, 0, 0]} />
+                        <Bar dataKey="recovery" name="Recovery %" fill="#8b5cf6" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </ChartCard>
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-zinc-100 bg-zinc-50/80 text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950/40">
+                      <tr>
+                        <th className="px-2 py-2 sm:px-3">Sub-factory</th>
+                        <th className="px-2 py-2 text-right sm:px-3">Revenue</th>
+                        <th className="hidden px-3 py-2 text-right sm:table-cell">Expenses</th>
+                        <th className="px-2 py-2 text-right sm:px-3">Profit</th>
+                        <th className="hidden px-3 py-2 text-right sm:table-cell">Produced</th>
+                        <th className="hidden px-3 py-2 text-right md:table-cell">Scrap kg</th>
+                        <th className="hidden px-3 py-2 text-right md:table-cell">Recovery</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                      {comparison.map((row) => (
+                        <tr
+                          key={row.id}
+                          className="cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                          onClick={() => setFactoryFilter(String(row.id))}
+                        >
+                          <td className="px-2 py-2.5 sm:px-3">
+                            <p className="font-semibold text-foreground">{row.fullName}</p>
+                            <p className="text-[10px] text-muted-foreground">{String(row.factoryType).replace('_', ' ')}</p>
+                            <p className="mt-1 text-[10px] text-zinc-500 sm:hidden">
+                              {fmtDozenPcs(row.produced)} · {fmt(row.scrapKg, 0)} kg · {fmt(row.recovery, 1)}%
+                            </p>
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-semibold tabular-nums sm:px-3">{money(row.revenue)}</td>
+                          <td className="hidden px-3 py-2.5 text-right tabular-nums sm:table-cell">{money(row.expenses)}</td>
+                          <td className={cn('px-2 py-2.5 text-right font-bold tabular-nums sm:px-3', row.profit < 0 ? 'text-red-600' : 'text-emerald-700')}>
+                            {money(row.profit)}
+                          </td>
+                          <td className="hidden px-3 py-2.5 text-right tabular-nums sm:table-cell">{fmtDozenPcs(row.produced)}</td>
+                          <td className="hidden px-3 py-2.5 text-right tabular-nums md:table-cell">{fmt(row.scrapKg, 0)}</td>
+                          <td className="hidden px-3 py-2.5 text-right tabular-nums md:table-cell">{fmt(row.recovery, 1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </TabsContent>
+            )}
+
+            <TabsContent value="pipeline" className="mt-0 space-y-3">
+            <SectionTitle title="Recycling pipeline" description="Yield, flow, colour, and processing cost" />
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <ChartCard title="Input vs usable vs waste kg by stage">
+                {activeStages.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={activeStages} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="label" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      <Bar dataKey="inputKg" name="Input kg" fill="#cbd5e1" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="usableKg" name="Usable kg" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="wasteKg" name="Waste kg" fill="#fca5a5" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Yield % by stage">
+                {yieldStages.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={yieldStages} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="label" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis domain={[0, 100]} tick={tick} tickFormatter={v => `${v}%`} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="yieldPct" name="Yield %" radius={[3, 3, 0, 0]}>
+                        {yieldStages.map(s => (
+                          <Cell key={s.stage} fill={STAGE_COLOR[s.stage] || '#3b82f6'} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Usable kg output trend (daily)" wide height={280}>
+                {usableTrend.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={usableTrend} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="date" tick={catTick} minTickGap={narrow ? 22 : 10} interval="preserveStartEnd" />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      {['SORTING', 'CRUSHING', 'WASHING', 'RECRUSHING', 'RECYCLING'].map(stage => (
+                        <Line key={stage} type="monotone" dataKey={stage} name={STAGE_LABEL[stage]}
+                          stroke={STAGE_COLOR[stage]} strokeWidth={2} dot={false} connectNulls />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Yield % trend by stage (daily)" wide height={280}>
+                {yieldTrend.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={yieldTrend} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="date" tick={catTick} minTickGap={narrow ? 22 : 10} interval="preserveStartEnd" />
+                      <YAxis domain={[0, 100]} tick={tick} tickFormatter={v => `${v}%`} />
+                      <Tooltip content={<TT />} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      {['CRUSHING', 'WASHING', 'RECRUSHING', 'RECYCLING'].map(stage => (
+                        <Line key={stage} type="monotone" dataKey={stage} name={STAGE_LABEL[stage]}
+                          stroke={STAGE_COLOR[stage]} strokeWidth={2} dot={false} connectNulls />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Material colour breakdown (kg)">
+                {(pipeline?.colorBreakdown.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={pipeline!.colorBreakdown.slice(0, 8)} dataKey="kg" nameKey="color"
+                        cx="50%" cy="50%" outerRadius={pieRadius}
+                        label={narrow ? false : pieNameLabel}
+                        labelLine={false}>
+                        {pipeline!.colorBreakdown.slice(0, 8).map((_, i) => (
+                          <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
+                        ))}
+                      </Pie>
+                      {narrow ? <Legend wrapperStyle={{ fontSize: 10 }} /> : null}
+                      <Tooltip formatter={(v: unknown) => `${Number(v).toLocaleString()} kg`} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Stage cost per kg">
+                {yieldStages.filter(s => s.costPerKg > 0).length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={yieldStages.filter(s => s.costPerKg > 0)} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="label" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} tickFormatter={v => `₦${Number(v).toLocaleString()}`} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Bar dataKey="costPerKg" name="₦ / kg" fill="#7c3aed" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Processing cost by stage">
+                {costRows.length === 0 ? <EmptyState message="No processing cost in this period" /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={costRows} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      <Bar dataKey="Labour" stackId="a" fill="#6366f1" />
+                      <Bar dataKey="Energy" stackId="a" fill="#f59e0b" />
+                      <Bar dataKey="Chemical" stackId="a" fill="#3b82f6" />
+                      <Bar dataKey="Detergent" stackId="a" fill="#10b981" />
+                      <Bar dataKey="Other" stackId="a" fill="#94a3b8" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Processing cost mix">
+                {costMix.length === 0 ? <EmptyState message="No processing cost in this period" /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={costMix} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={pieRadius}
+                        label={narrow ? false : pieNameLabel}
+                        labelLine={false}>
+                        {costMix.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} />)}
+                      </Pie>
+                      {narrow ? <Legend wrapperStyle={{ fontSize: 10 }} /> : null}
+                      <Tooltip formatter={(v: unknown) => money(Number(v))} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+            </div>
+            </TabsContent>
+
+            <TabsContent value="procurement" className="mt-0 space-y-3">
+            <SectionTitle title="Procurement & scrap buying" description="Suppliers, prices, and material categories" />
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <ChartCard title="Scrap bought by supplier (kg)">
+                {!(proc?.suppliers.length || pipeline?.scrapBuying.bySupplier.length) ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={(proc?.suppliers.length
+                        ? proc.suppliers.slice(0, 10)
+                        : (pipeline?.scrapBuying.bySupplier || []).slice(0, 10)
+                      ).map(s => ({ name: s.name, kg: s.kg }))}
+                      layout="vertical"
+                      margin={{ top: 4, right: narrow ? 8 : 40, left: 0, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={tick} />
+                      <YAxis type="category" dataKey="name" tick={catTick} width={yCatWidth} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="kg" name="kg" fill="#3b82f6" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Monthly purchase trend — kg & cost/kg">
+                {(proc?.overallTrend.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={proc!.overallTrend.map(t => ({ ...t, month: fmtMonth(t.month) }))}
+                      margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="month" tick={catTick} minTickGap={narrow ? 16 : 8} interval="preserveStartEnd" />
+                      <YAxis yAxisId="kg" tick={tick} orientation="left" width={narrow ? 32 : 40} />
+                      <YAxis yAxisId="price" tick={tick} orientation="right" width={narrow ? 28 : 40} />
+                      <Tooltip content={<TT />} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      <Line yAxisId="kg" type="monotone" dataKey="kg" name="kg" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                      <Line yAxisId="price" type="monotone" dataKey="costPerKg" name="₦/kg" stroke="#f59e0b" strokeWidth={2} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Purchases by material category">
+                {(proc?.byCategory.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={proc!.byCategory} dataKey="kg" nameKey="category" cx="50%" cy="50%" outerRadius={pieRadius}
+                        label={narrow ? false : pieNameLabel}
+                        labelLine={false}>
+                        {proc!.byCategory.map((_, i) => <Cell key={i} fill={PALETTE[i % PALETTE.length]} />)}
+                      </Pie>
+                      {narrow ? <Legend wrapperStyle={{ fontSize: 10 }} /> : null}
+                      <Tooltip formatter={(v: unknown) => `${Number(v).toLocaleString()} kg`} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Supplier cost per kg">
+                {(proc?.suppliers.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={proc!.suppliers.slice(0, 10)} layout="vertical"
+                      margin={{ top: 4, right: narrow ? 8 : 40, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={tick} />
+                      <YAxis type="category" dataKey="name" tick={catTick} width={yCatWidth} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Bar dataKey="costPerKg" name="₦ / kg" fill="#d97706" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+            </div>
+            </TabsContent>
+
+            <TabsContent value="production" className="mt-0 space-y-3">
+            <SectionTitle title="Production" description="Output by product, trend, and operators" />
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <ChartCard title="Production by product — good units">
+                {(d?.productionByProduct?.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={d!.productionByProduct} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="productName" tick={catTick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="qtyGood" name="Good units" fill="#6366f1" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="qtyProduced" name="Total produced" fill="#c7d2fe" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Production trend">
+                {(d?.series?.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={d!.series} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="shortLabel" tick={catTick} minTickGap={narrow ? 22 : 10} interval="preserveStartEnd" />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Area type="monotone" dataKey="unitsProduced" name="Units produced"
+                        stroke="#6366f1" fill="#ede9fe" strokeWidth={2} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Operator good output">
+                {operatorBars.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={operatorBars} layout="vertical" margin={{ top: 4, right: narrow ? 8 : 40, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={tick} />
+                      <YAxis type="category" dataKey="name" tick={catTick} width={yCatWidth} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="good" name="Good units" fill="#16a34a" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Reject % by machine">
+                {machines.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={machines.map(m => ({ name: m.machineName, reject: m.rejectPercent }))}
+                      margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} tickFormatter={v => `${v}%`} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="reject" name="Reject %" radius={[3, 3, 0, 0]}>
+                        {machines.map((m, i) => (
+                          <Cell key={i} fill={m.rejectPercent > 5 ? '#dc2626' : '#16a34a'} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+            </div>
+            </TabsContent>
+
+            <TabsContent value="inventory" className="mt-0 space-y-3">
+            <SectionTitle title="Inventory & stores" description="Material on hand and finished goods" />
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <ChartCard title="Material at each pipeline stage (kg on hand)">
+                {materialRows.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={materialRows} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="label" tick={catTick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="kg" name="kg" radius={[3, 3, 0, 0]}>
+                        {materialRows.map((r, i) => <Cell key={i} fill={r.color} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Finished goods stock by product">
+                {(d?.finishedGoodsStock?.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={d!.finishedGoodsStock} layout="vertical" margin={{ top: 4, right: narrow ? 12 : 50, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={tick} />
+                      <YAxis type="category" dataKey="productName" tick={tick} width={narrow ? 64 : 100} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="qtyOnHand" name="Units" fill="#6366f1" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Finished goods stock value">
+                {(d?.finishedGoodsStock?.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={d!.finishedGoodsStock} layout="vertical" margin={{ top: 4, right: narrow ? 12 : 50, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                      <YAxis type="category" dataKey="productName" tick={tick} width={narrow ? 64 : 100} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Bar dataKey="stockValue" name="Stock value" fill="#0f766e" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Inventory snapshot">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={[
+                      { name: 'FG units', value: inv?.fgUnits ?? 0 },
+                      { name: 'Low stock', value: inv?.lowStockCount ?? 0 },
+                      { name: 'Material kg', value: flow?.availableMaterialKg ?? inv?.rawKg ?? 0 },
+                      { name: 'Waste kg', value: flow?.wasteKg ?? 0 },
+                    ]}
+                    margin={axisMargin}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                    <YAxis tick={tick} />
+                    <Tooltip content={<TT />} />
+                    <Bar dataKey="value" name="Amount" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartCard>
+            </div>
+            </TabsContent>
+
+            <TabsContent value="machines" className="mt-0 space-y-3">
+            <SectionTitle title="Machines" description="OEE, output, and downtime" />
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <ChartCard title="OEE by machine %">
+                {oeeData.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={oeeData} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis domain={[0, 100]} tick={tick} tickFormatter={v => `${v}%`} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="oee" name="OEE %" radius={[3, 3, 0, 0]}>
+                        {oeeData.map((m, i) => (
+                          <Cell key={i} fill={(m.oee ?? 0) >= 70 ? '#16a34a' : (m.oee ?? 0) >= 50 ? '#d97706' : '#dc2626'} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Good vs reject output by machine">
+                {machineOutput.length === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={machineOutput} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      <Bar dataKey="good" name="Good" stackId="a" fill="#16a34a" />
+                      <Bar dataKey="reject" name="Reject" stackId="a" fill="#fca5a5" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Downtime by machine (minutes)">
+                {downtimeData.length === 0 ? <EmptyState message="No downtime recorded" /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={downtimeData} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} />
+                      <Tooltip content={<TT />} />
+                      <Bar dataKey="minutes" name="Minutes" fill="#f97316" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+            </div>
+            </TabsContent>
+
+            <TabsContent value="workforce" className="mt-0 space-y-3">
+            <SectionTitle title="Workforce & shifts" description="Attendance and shift output" />
+            {canLabour ? (
+              <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="col-span-full grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
+                  <KpiCard label="Active employees" value={String(att?.summary.activeEmployees ?? '—')} icon={Users} />
+                  <KpiCard label="Avg daily present" value={fmt(att?.summary.avgDailyPresent, 1)} />
+                  <KpiCard label="Attendance records" value={String(att?.summary.totalRecords ?? '—')} />
+                  <KpiCard label="Unique workers" value={String(att?.summary.uniqueWorkers ?? '—')} />
+                </div>
+                <ChartCard title="Daily attendance trend" wide>
+                  {(att?.daily.length ?? 0) === 0 ? <EmptyState /> : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={att!.daily.map(row => ({ ...row, date: fmtDate(row.businessDate) }))}
+                        margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="date" tick={catTick} minTickGap={narrow ? 22 : 10} interval="preserveStartEnd" />
+                        <YAxis tick={tick} />
+                        <Tooltip content={<TT />} />
+                        <Area type="monotone" dataKey="present" name="Present"
+                          stroke="#2563eb" fill="#dbeafe" strokeWidth={2} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
+                </ChartCard>
+                <ChartCard title="Production output by shift">
+                  {shiftOutput.length === 0 ? <EmptyState /> : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={shiftOutput} margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                        <YAxis tick={tick} />
+                        <Tooltip content={<TT />} />
+                        <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                        <Bar dataKey="Good units" stackId="a" fill="#16a34a" />
+                        <Bar dataKey="Reject" stackId="a" fill="#fca5a5" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </ChartCard>
+                <ChartCard title="Average workers per shift">
+                  {(att?.byShift.length ?? 0) === 0 ? <EmptyState /> : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={att!.byShift} margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="shiftName" tick={tick} tickFormatter={clipAxis} interval={0} />
+                        <YAxis tick={tick} />
+                        <Tooltip content={<TT />} />
+                        <Bar dataKey="avgPerDay" name="Avg present" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </ChartCard>
+              </div>
+            ) : (
+              <EmptyState message="Labour access required to view workforce analytics" />
+            )}
+            </TabsContent>
+
+            <TabsContent value="sales" className="mt-0 space-y-3">
+            <SectionTitle title="Sales & distribution" description="Revenue, collections, and customer balances" />
+            <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+              <ChartCard title="Revenue trend" wide>
+                {(d?.series?.length ?? 0) === 0 ? <EmptyState /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={d!.series} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="shortLabel" tick={catTick} minTickGap={narrow ? 22 : 10} interval="preserveStartEnd" />
+                      <YAxis tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Area type="monotone" dataKey="revenue" name="Revenue"
+                        stroke="#16a34a" fill="#dcfce7" strokeWidth={2} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Customer balances (top 8)">
+                {(d?.customerBalances?.rows.length ?? 0) === 0 ? <EmptyState message="No open customer balances" /> : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={(d!.customerBalances?.rows ?? []).slice(0, 8).map(r => ({
+                      name: clipLabel(r.customerName, narrow ? 10 : 14),
+                      owes: r.net > 0 ? r.net : 0,
+                      advance: r.net < 0 ? Math.abs(r.net) : 0,
+                    }))} layout="vertical" margin={{ top: 4, right: narrow ? 12 : 50, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
+                      <XAxis type="number" tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                      <YAxis type="category" dataKey="name" tick={catTick} width={yCatWidth} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Legend wrapperStyle={{ fontSize: narrow ? 10 : 11 }} />
+                      <Bar dataKey="owes" name="Owes" fill="#f59e0b" radius={[0, 3, 3, 0]} />
+                      <Bar dataKey="advance" name="Advance" fill="#3b82f6" radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </ChartCard>
+              <ChartCard title="Factory vs shop sales">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={[
+                      { name: 'Factory', value: sales?.factoryRevenue ?? sales?.revenue ?? 0, color: '#2563eb' },
+                      { name: 'Shop', value: sales?.shopRevenue ?? 0, color: '#16a34a' },
+                    ]}
+                    margin={axisMargin}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                    <YAxis tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                    <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                    <Bar dataKey="value" name="Revenue" radius={[3, 3, 0, 0]}>
+                      <Cell fill="#2563eb" />
+                      <Cell fill="#16a34a" />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </ChartCard>
+            </div>
+            </TabsContent>
+
+            <TabsContent value="finance" className="mt-0 space-y-3">
+            <SectionTitle title="Finance" description="Cash flow, expenses, and revenue vs cost" />
+            {canExpense ? (
+              <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+                <ChartCard title="Revenue vs expenses">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={revExp} margin={axisMargin}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Bar dataKey="value" name="Amount" radius={[3, 3, 0, 0]}>
+                        {revExp.map((r, i) => <Cell key={i} fill={r.color} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartCard>
+                <ChartCard title="Expense breakdown by category">
+                  {expenseQ.isLoading ? <EmptyState message="Loading…" />
+                    : (exp?.byCategory.length ?? 0) === 0 ? <EmptyState message="No approved expenses" />
+                    : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={exp!.byCategory.slice(0, 8)} dataKey="amount" nameKey="category"
+                            cx="50%" cy="50%" outerRadius={pieRadius}
+                            label={narrow ? false : pieNameLabel}
+                            labelLine={false}>
+                            {exp!.byCategory.slice(0, 8).map((_, i) => (
+                              <Cell key={i} fill={PALETTE[i % PALETTE.length]} />
+                            ))}
+                          </Pie>
+                          {narrow ? <Legend wrapperStyle={{ fontSize: 10 }} /> : null}
+                          <Tooltip formatter={(v: unknown) => money(Number(v))} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
+                </ChartCard>
+                <ChartCard title="Monthly expense trend" wide={(exp?.byMonth.length ?? 0) > 1}>
+                  {(exp?.byMonth.length ?? 0) === 0 ? <EmptyState message="No approved expenses" /> : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={exp!.byMonth.map(m => ({ ...m, month: fmtMonth(m.month) }))}
+                        margin={axisMargin}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="month" tick={catTick} minTickGap={narrow ? 16 : 8} interval="preserveStartEnd" />
+                        <YAxis tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                        <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                        <Area type="monotone" dataKey="amount" name="Expenses"
+                          stroke="#dc2626" fill="#fee2e2" strokeWidth={2} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
+                </ChartCard>
+                <ChartCard title="Cash in vs cash out">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={[
+                        { name: 'Cash in', value: moneyData?.cashIn ?? 0, color: '#16a34a' },
+                        { name: 'Cash out', value: moneyData?.cashOut ?? 0, color: '#dc2626' },
+                        { name: 'Net cash', value: moneyData?.netCash ?? 0, color: '#2563eb' },
+                      ]}
+                      margin={axisMargin}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="name" tick={tick} tickFormatter={clipAxis} interval={0} />
+                      <YAxis tick={tick} tickFormatter={v => `₦${(Number(v) / 1000).toFixed(0)}k`} />
+                      <Tooltip content={<TT />} formatter={(v: unknown) => [money(Number(v))]} />
+                      <Bar dataKey="value" name="Amount" radius={[3, 3, 0, 0]}>
+                        <Cell fill="#16a34a" />
+                        <Cell fill="#dc2626" />
+                        <Cell fill="#2563eb" />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartCard>
+              </div>
+            ) : (
+              <EmptyState message="Finance access required to view expense analytics" />
+            )}
+            </TabsContent>
+            </Tabs>
+          </>
         )}
       </div>
     </PageLayout>

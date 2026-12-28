@@ -103,7 +103,11 @@ export function GroupStaffFormPage() {
   const selectedFactory = factories.find((f) => String(f.id) === organizationId) || null
   const allowedKeys = useMemo(() => {
     const keys = selectedFactory?.menuAccess
-    if (Array.isArray(keys) && keys.length > 0) return new Set(keys)
+    if (Array.isArray(keys) && keys.length > 0) {
+      const next = new Set(keys)
+      if (next.has('reports')) next.add('analytics')
+      return next
+    }
     return new Set(SIDEBAR_MENU_ACCESS.map((i) => i.key))
   }, [selectedFactory])
 

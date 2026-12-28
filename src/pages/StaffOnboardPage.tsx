@@ -6,7 +6,7 @@ import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
-import { SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
+import { SIDEBAR_MENU_ACCESS, userHasMenuKey } from '@/lib/menuAccess'
 import {
   AccessPanelForm,
   NewEmployeeForm,
@@ -37,7 +37,7 @@ export function StaffOnboardPage({ directory = 'staff' }: { directory?: 'staff' 
   })
 
   const menuItems = SIDEBAR_MENU_ACCESS.filter(
-    (item) => !user?.factoryMenuAccess?.length || user.factoryMenuAccess.includes(item.key),
+    (item) => !user?.factoryMenuAccess?.length || userHasMenuKey(user.factoryMenuAccess, item.key),
   )
 
   const finish = async () => {

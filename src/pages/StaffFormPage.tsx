@@ -16,6 +16,7 @@ import {
   ROLE_DEFAULT_MENU_ACCESS,
   ROLE_OPTIONS,
   SIDEBAR_MENU_ACCESS,
+  userHasMenuKey,
 } from '@/lib/menuAccess'
 import type { Employee, OutletOption, ShiftOption, OperatorTeam } from '@/pages/LabourPage'
 
@@ -73,7 +74,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
   const outlets = employeesQuery.data?.outlets || []
   const teams = employeesQuery.data?.teams || []
   const menuItems = SIDEBAR_MENU_ACCESS.filter(
-    (item) => !user?.factoryMenuAccess?.length || user.factoryMenuAccess.includes(item.key),
+    (item) => !user?.factoryMenuAccess?.length || userHasMenuKey(user.factoryMenuAccess, item.key),
   )
 
   const [firstname, setFirstname] = useState('')
