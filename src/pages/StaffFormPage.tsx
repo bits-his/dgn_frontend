@@ -15,6 +15,7 @@ import {
   DEPARTMENT_OPTIONS,
   ROLE_DEFAULT_MENU_ACCESS,
   ROLE_OPTIONS,
+  rolesForDirectory,
   SIDEBAR_MENU_ACCESS,
   userHasMenuKey,
 } from '@/lib/menuAccess'
@@ -22,6 +23,8 @@ import type { Employee, OutletOption, ShiftOption, OperatorTeam } from '@/pages/
 
 const PAY_TYPES = [
   { value: 'MONTHLY', label: 'Monthly salary' },
+  { value: 'WEEKLY', label: 'Weekly wage' },
+  { value: 'BIWEEKLY', label: 'Bi-weekly wage' },
   { value: 'DAILY', label: 'Daily wage' },
   { value: 'HOURLY', label: 'Per hour' },
   { value: 'PIECE', label: 'Per piece' },
@@ -52,8 +55,11 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
   const navigate = useNavigate()
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
-  const canGrantAccess = !isOperators && (hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage'))
-  const teamsEnabled = isOperators && Boolean(user?.organization?.enableTeams)
+  const canGrantAccess = hasPermission(user, 'labour.manage') || hasPermission(user, 'users.manage')
+  const directoryRoles = rolesForDirectory(directory, {
+    enableMarketShops: user?.organization?.enableMarketShops !== false,
+  })
+  const teamsEnabled = Boolean(user?.organization?.enableTeams)
 
   const employeesQuery = useQuery({
     queryKey: ['staff-form-meta'],
@@ -261,6 +267,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         department,
         designation: ROLE_OPTIONS.find((r) => r.code === roleType)?.label || roleType,
         roleType,
+        directoryKind: isOperators ? 'operators' : 'staff',
         employmentType,
         payType,
         payRate: Number(payRate) || 0,
@@ -279,7 +286,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         savedId = Number(data?.data?.id || data?.id)
       }
 
-      // Save team assignment for operators when Teams is enabled on the factory
+      // Save team assignment when Teams is enabled on the factory
       if (teamsEnabled && savedId) {
         const tid = teamId !== 'none' ? Number(teamId) : null
         const selectedTeam = teams.find((t) => Number(t.id) === tid)
@@ -288,7 +295,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         if (!isEdit || teamId !== existingTeamId) {
           await api.patch(`/labour/employees/${savedId}/team`, {
             teamId: tid,
-            // Auto-apply team shifts when creating a new operator if the team has shifts
+            // Auto-apply team shifts when creating a new person if the team has shifts
             // and the operator did not pick their own. Keep existing shifts on edit.
             applyShifts: teamHasShifts && (!shiftIds.length || !isEdit),
           })
@@ -408,9 +415,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                 <Select value={roleType} onValueChange={handleRoleChange}>
                   <SelectTrigger className="h-8 text-xs text-slate-900"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {ROLE_OPTIONS.filter(
-                      (role) => role.code !== 'OUTLET_SELLER' || user?.organization?.enableMarketShops !== false,
-                    ).map((role) => (
+                    {directoryRoles.map((role) => (
                       <SelectItem key={role.code} value={role.code}>{role.label}</SelectItem>
                     ))}
                   </SelectContent>

@@ -125,6 +125,8 @@ type RunDetail = RunRow & { notes: string | null; lines: RunLine[] }
 
 const PAY_TYPE_LABEL: Record<string, string> = {
   MONTHLY: 'Monthly',
+  WEEKLY: 'Weekly',
+  BIWEEKLY: 'Bi-weekly',
   DAILY: 'Daily',
   HOURLY: 'Hourly',
   PIECE_RATE: 'Per piece',

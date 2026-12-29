@@ -30,6 +30,8 @@ import {
   DEPARTMENT_OPTIONS,
   ROLE_OPTIONS,
   ROLE_DEFAULT_MENU_ACCESS,
+  isFloorOperator,
+  rolesForDirectory,
   userHasMenuKey,
   type MenuAccessItem,
 } from '@/lib/menuAccess'
@@ -75,7 +77,14 @@ export type OperatorTeam = {
   color: string | null
   shiftIds?: number[]
   isActive: boolean
-  members?: Array<{ id: number; name: string; isActive: boolean; isOperator: boolean }>
+  members?: Array<{
+    id: number
+    name: string
+    isActive: boolean
+    isOperator: boolean
+    roleType?: string | null
+    designation?: string | null
+  }>
 }
 
 export type Employee = {
@@ -88,6 +97,7 @@ export type Employee = {
   department: string | null
   designation: string | null
   roleType?: string | null
+  directoryKind?: string | null
   employmentType: string
   payType: string
   payRate: number
@@ -104,17 +114,24 @@ export type Employee = {
   team?: { id: number; name: string; color: string | null } | null
 }
 
-function isFloorOperator(row: { roleType?: string | null; designation?: string | null }) {
-  const role = String(row.roleType || '').toUpperCase()
-  const title = String(row.designation || '').toUpperCase()
-  return role === 'OPERATOR' || title === 'OPERATOR'
-}
-
 const PAY_TYPE_LABEL: Record<string, string> = {
   MONTHLY: 'Monthly salary',
+  WEEKLY: 'Weekly wage',
+  BIWEEKLY: 'Bi-weekly wage',
   DAILY: 'Daily wage',
   HOURLY: 'Per hour',
   PIECE_RATE: 'Per piece',
+}
+
+function isSalaryPayType(payType: string) {
+  return payType === 'MONTHLY' || payType === 'WEEKLY' || payType === 'BIWEEKLY'
+}
+
+function payRatePlaceholder(payType: string) {
+  if (payType === 'MONTHLY') return 'e.g. 150000'
+  if (payType === 'WEEKLY') return 'e.g. 25000'
+  if (payType === 'BIWEEKLY') return 'e.g. 50000'
+  return 'e.g. 3500'
 }
 
 function money(n: number) {
@@ -180,7 +197,7 @@ export function LabourPage({ directory = 'staff' }: { directory?: 'staff' | 'ope
         <Workforce
           directory={directory}
           canManage={canManage}
-          canAccess={canAccess && !isOperators}
+          canAccess={canAccess}
         />
       </div>
       {teamsEnabled && (
@@ -622,8 +639,7 @@ function Workforce({
         ),
       },
     ]
-    if (!isOperators) return all
-    return all.filter((col) => !['access'].includes(String(col.id)))
+    return all
   },
     [canManage, canAccess, isOperators, teamsEnabled, navigate, teams, setAssignTeamFor]
   )
@@ -947,7 +963,7 @@ function ManageTeamsDialog({
             Manage operator teams
           </DialogTitle>
           <DialogDescription>
-            Create and name teams, set a default shift, and assign operators from the list.
+            Create and name teams, set a default shift, and assign people from the list.
           </DialogDescription>
         </DialogHeader>
 
@@ -1037,7 +1053,7 @@ function ManageTeamsDialog({
                                   onChange={(e) => setPropagate(e.target.checked)}
                                   className="size-3.5 accent-zinc-900"
                                 />
-                                Apply these shifts to all operators in this team
+                                Apply these shifts to everyone in this team
                               </label>
                             )}
                           </div>
@@ -1063,7 +1079,7 @@ function ManageTeamsDialog({
                           )}
                         </div>
                         <span className="text-[11px] text-zinc-400 shrink-0">
-                          {team.members?.filter((m) => m.isOperator).length ?? 0} ops
+                          {team.members?.length ?? 0} members
                         </span>
                         <button type="button"
                           className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 hover:underline shrink-0"
@@ -1242,6 +1258,7 @@ function TeamsView({ canManage }: { canManage: boolean }) {
         lastname?: string
         roleType?: string
         designation?: string
+        directoryKind?: string | null
         teamId?: number | null
       }>
     },
@@ -1257,11 +1274,7 @@ function TeamsView({ canManage }: { canManage: boolean }) {
   const shifts = shiftsQuery.data ?? []
   const teams = teamsQuery.data ?? []
 
-  const allOperators = (employeesQuery.data ?? []).filter((e) => {
-    const role = String(e.roleType || '').toUpperCase()
-    const title = String(e.designation || '').toUpperCase()
-    return role === 'OPERATOR' || title === 'OPERATOR'
-  })
+  const allMembers = employeesQuery.data ?? []
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -1307,12 +1320,12 @@ function TeamsView({ canManage }: { canManage: boolean }) {
       },
       {
         id: 'operators',
-        header: 'Operators',
+        header: 'Members',
         cell: ({ row }) => {
           const count = row.original.members?.length ?? 0
           return (
             <span className="text-xs tabular-nums text-zinc-700">
-              {count} operator{count === 1 ? '' : 's'}
+              {count} member{count === 1 ? '' : 's'}
             </span>
           )
         },
@@ -1402,13 +1415,13 @@ function TeamsView({ canManage }: { canManage: boolean }) {
                 {viewTeam.name}
               </DialogTitle>
               <DialogDescription>
-                {(viewTeam.members?.length ?? 0)} operator{(viewTeam.members?.length ?? 0) === 1 ? '' : 's'} in this team.
+                {(viewTeam.members?.length ?? 0)} member{(viewTeam.members?.length ?? 0) === 1 ? '' : 's'} in this team.
               </DialogDescription>
             </DialogHeader>
 
             <div className="rounded-lg border border-zinc-200 divide-y divide-zinc-100">
               {(viewTeam.members || []).length === 0 ? (
-                <p className="px-3 py-6 text-xs text-zinc-400 text-center">No operators in this team yet.</p>
+                <p className="px-3 py-6 text-xs text-zinc-400 text-center">No members in this team yet.</p>
               ) : (
                 (viewTeam.members || []).map((member) => (
                   <div key={member.id} className="flex items-center justify-between gap-2 px-3 py-2">
@@ -1421,7 +1434,7 @@ function TeamsView({ canManage }: { canManage: boolean }) {
                         variant="outline"
                         size="sm"
                         className="h-7 px-2.5 text-xs font-semibold"
-                        onClick={() => navigate(`/operators/${member.id}`)}
+                        onClick={() => navigate(member.isOperator ? `/operators/${member.id}` : `/staff/${member.id}`)}
                       >
                         <Eye className="size-3 mr-1" />
                         View
@@ -1473,10 +1486,15 @@ function TeamsView({ canManage }: { canManage: boolean }) {
       {pickerTeam && (
         <AddMemberDialog
           team={pickerTeam}
-          operators={allOperators.map((e) => ({
+          operators={allMembers.map((e) => ({
             id: e.id,
             name: e.name || `${e.firstname || ''} ${e.lastname || ''}`.trim(),
             teamId: e.teamId ?? null,
+            roleLabel:
+              ROLE_OPTIONS.find((r) => r.code === String(e.roleType || '').toUpperCase())?.label ||
+              e.designation ||
+              e.roleType ||
+              '',
           }))}
           onClose={() => setPickerTeam(null)}
           onSaved={() => {
@@ -1497,7 +1515,7 @@ function AddMemberDialog({
   onSaved,
 }: {
   team: OperatorTeam
-  operators: Array<{ id: number; name: string; teamId: number | null }>
+  operators: Array<{ id: number; name: string; teamId: number | null; roleLabel?: string }>
   onClose: () => void
   onSaved: () => void
 }) {
@@ -1506,10 +1524,14 @@ function AddMemberDialog({
   const [error, setError] = useState<string | null>(null)
 
   const memberIds = new Set((team.members || []).map((m) => m.id))
-  // Candidates: operators not already in this team. Operators in other teams can be moved here.
+  // Candidates: anyone not already in this team. People in other teams can be moved here.
   const candidates = operators
     .filter((o) => !memberIds.has(o.id))
-    .filter((o) => !search.trim() || o.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((o) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      return o.name.toLowerCase().includes(q) || String(o.roleLabel || '').toLowerCase().includes(q)
+    })
     .sort((a, b) => a.name.localeCompare(b.name))
 
   const handleAdd = async (operatorId: number, _currentTeamId: number | null) => {
@@ -1537,7 +1559,7 @@ function AddMemberDialog({
             Add member · {team.name}
           </DialogTitle>
           <DialogDescription>
-            Pick operators to join this team. Operators already in another team will be moved here.
+            Pick anyone to join this team. People already in another team will be moved here.
             {(team.shiftIds?.length ?? 0) > 0 && ' Team shifts will be applied automatically.'}
           </DialogDescription>
         </DialogHeader>
@@ -1547,7 +1569,7 @@ function AddMemberDialog({
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-zinc-400" />
             <Input
               className="pl-8 h-8 text-xs w-full"
-              placeholder="Search operator…"
+              placeholder="Search name or role…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               autoFocus
@@ -1561,13 +1583,14 @@ function AddMemberDialog({
           <div className="rounded-lg border border-zinc-200 divide-y divide-zinc-100 max-h-72 overflow-y-auto">
             {candidates.length === 0 ? (
               <p className="px-3 py-6 text-xs text-zinc-400 text-center">
-                {search.trim() ? 'No operators match your search.' : 'All operators are already in this team.'}
+                {search.trim() ? 'No people match your search.' : 'Everyone is already in this team.'}
               </p>
             ) : (
               candidates.map((o) => (
                 <div key={o.id} className="flex items-center gap-2 px-3 py-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-medium text-zinc-800 truncate">{o.name}</p>
+                    {o.roleLabel ? <p className="text-[10px] text-zinc-400 truncate">{o.roleLabel}</p> : null}
                     {o.teamId && (
                       <p className="text-[10px] text-amber-700">
                         in another team · will be moved
@@ -1616,7 +1639,9 @@ export function AccessPanelForm({
   const [department, setDepartment] = useState(employee.department || 'Production')
   const [role, setRole] = useState(
     employee.access?.roleCode ||
-      (isFloorOperator(employee) ? 'OPERATOR' : 'PROD_SUPERVISOR'),
+      (isFloorOperator(employee)
+        ? String(employee.roleType || 'OPERATOR').toUpperCase()
+        : String(employee.roleType || 'PROD_SUPERVISOR').toUpperCase()),
   )
   const [outletId, setOutletId] = useState(
     employee.access?.outletCustomerId ? String(employee.access.outletCustomerId) : 'none',
@@ -1715,7 +1740,7 @@ export function AccessPanelForm({
               <SelectValue placeholder="Select role" />
             </SelectTrigger>
             <SelectContent>
-              {ROLE_OPTIONS.map((r) => (
+              {rolesForDirectory(isFloorOperator(employee) ? 'operators' : 'staff').map((r) => (
                 <SelectItem key={r.code} value={r.code}>
                   {r.label}
                 </SelectItem>
@@ -1946,6 +1971,7 @@ export function NewEmployeeForm({
     phone: '',
     department: 'Production',
     designation: isOperators ? 'Operator' : 'Worker',
+    roleType: isOperators ? 'OPERATOR' : 'WORKER',
     employmentType: 'PERMANENT',
     payType: 'DAILY',
     payRate: '',
@@ -1971,8 +1997,9 @@ export function NewEmployeeForm({
         lastname: form.lastname.trim(),
         phone: form.phone.trim() || null,
         department: isOperators ? 'Production' : form.department,
-        designation: isOperators ? 'Operator' : form.designation,
-        roleType: isOperators ? 'OPERATOR' : 'STAFF',
+        designation: form.designation,
+        roleType: form.roleType,
+        directoryKind: isOperators ? 'operators' : 'staff',
         employmentType: form.employmentType,
         payType: form.payType,
         payRate: form.payRate ? Number(form.payRate) : 0,
@@ -2008,7 +2035,6 @@ export function NewEmployeeForm({
           <Input className="h-8 text-xs" value={form.phone} onChange={set('phone')} />
         </div>
         {!isOperators && (
-          <>
             <div>
               <Label className="text-xs mb-1 block">Department</Label>
               <Select
@@ -2027,26 +2053,28 @@ export function NewEmployeeForm({
                 </SelectContent>
               </Select>
             </div>
+        )}
             <div>
-              <Label className="text-xs mb-1 block">Role / Designation</Label>
+              <Label className="text-xs mb-1 block">Role</Label>
               <Select
-                value={form.designation}
-                onValueChange={(val) => setForm((prev) => ({ ...prev, designation: val }))}
+                value={form.roleType}
+                onValueChange={(val) => {
+                  const match = ROLE_OPTIONS.find((r) => r.code === val)
+                  setForm((prev) => ({ ...prev, roleType: val, designation: match?.label || val }))
+                }}
               >
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r.code} value={r.label}>
+                  {rolesForDirectory(isOperators ? 'operators' : 'staff').map((r) => (
+                    <SelectItem key={r.code} value={r.code}>
                       {r.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          </>
-        )}
         <div>
           <Label className="text-xs mb-1 block">Employment type</Label>
           <Select
@@ -2085,7 +2113,7 @@ export function NewEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {form.payType === 'MONTHLY' ? 'Salary (₦)' : 'Rate (₦)'}
+            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
           </Label>
           <Input
             className="h-8 text-xs"
@@ -2093,7 +2121,7 @@ export function NewEmployeeForm({
             inputMode="decimal"
             value={form.payRate}
             onChange={set('payRate')}
-            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000' : 'e.g. 3500'}
+            placeholder={payRatePlaceholder(form.payType)}
           />
         </div>
         <div>
@@ -2177,6 +2205,7 @@ function EditEmployeeForm({
     phone: employee.phone || '',
     department: employee.department || 'Production',
     designation: employee.designation || 'Worker',
+    roleType: String(employee.roleType || (isOperators ? 'OPERATOR' : 'WORKER')).toUpperCase(),
     employmentType: employee.employmentType || 'PERMANENT',
     payType: employee.payType || 'DAILY',
     payRate: String(employee.payRate ?? ''),
@@ -2211,8 +2240,9 @@ function EditEmployeeForm({
         lastname: form.lastname.trim(),
         phone: form.phone.trim() || null,
         department: isOperators ? 'Production' : form.department,
-        designation: isOperators ? 'Operator' : form.designation,
-        roleType: isOperators ? 'OPERATOR' : 'STAFF',
+        designation: form.designation,
+        roleType: form.roleType,
+        directoryKind: isOperators ? 'operators' : 'staff',
         employmentType: form.employmentType,
         payType: form.payType,
         payRate: form.payRate ? Number(form.payRate) : 0,
@@ -2249,7 +2279,6 @@ function EditEmployeeForm({
           <Input className="h-8 text-xs" value={form.phone} onChange={set('phone')} />
         </div>
         {!isOperators && (
-          <>
             <div>
               <Label className="text-xs mb-1 block">Department</Label>
               <Select
@@ -2268,26 +2297,28 @@ function EditEmployeeForm({
                 </SelectContent>
               </Select>
             </div>
+        )}
             <div>
-              <Label className="text-xs mb-1 block">Role / Designation</Label>
+              <Label className="text-xs mb-1 block">Role</Label>
               <Select
-                value={form.designation}
-                onValueChange={(val) => setForm((prev) => ({ ...prev, designation: val }))}
+                value={form.roleType}
+                onValueChange={(val) => {
+                  const match = ROLE_OPTIONS.find((r) => r.code === val)
+                  setForm((prev) => ({ ...prev, roleType: val, designation: match?.label || val }))
+                }}
               >
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r.code} value={r.label}>
+                  {rolesForDirectory(isOperators ? 'operators' : 'staff').map((r) => (
+                    <SelectItem key={r.code} value={r.code}>
                       {r.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          </>
-        )}
         <div>
           <Label className="text-xs mb-1 block">Employment type</Label>
           <Select
@@ -2326,7 +2357,7 @@ function EditEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {form.payType === 'MONTHLY' ? 'Salary (₦)' : 'Rate (₦)'}
+            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
           </Label>
           <Input
             className="h-8 text-xs font-semibold"
@@ -2334,7 +2365,7 @@ function EditEmployeeForm({
             inputMode="decimal"
             value={form.payRate}
             onChange={set('payRate')}
-            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000' : 'e.g. 3500'}
+            placeholder={payRatePlaceholder(form.payType)}
           />
         </div>
         <div>

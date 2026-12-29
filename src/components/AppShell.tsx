@@ -555,6 +555,8 @@ export function AppShell() {
                 { to: '/group/inventory', label: 'Factory stock', icon: Warehouse },
                 { to: '/group/sales', label: 'Sales & balances', icon: Truck },
                 { to: '/group/expenses', label: 'Expenses & approvals', icon: Receipt },
+                { to: '/group/directory/staff', label: 'Staff', icon: Users },
+                { to: '/group/directory/operators', label: 'Operators', icon: HardHat },
                 { to: '/group/people', label: 'Payroll & attendance', icon: ClipboardCheck },
                 { to: '/group/alerts', label: 'Alerts', icon: Bell },
                 { to: '/group/reports', label: 'Reports', icon: BarChart2 },
@@ -617,8 +619,18 @@ export function AppShell() {
                 ...processingNav,
                 ...recyclingNav,
                 ...(user?.organization?.factoryType === 'RECYCLING' ||
-                Boolean(user?.organization?.allowRawMaterialSale)
-                  ? [{ to: '/pellet-sales', label: 'Pellet / raw sales', icon: Truck }]
+                Boolean(user?.organization?.allowRawMaterialSale) ||
+                Boolean(user?.organization?.allowCrushedMaterialSale)
+                  ? [
+                      {
+                        to: '/pellet-sales',
+                        label: user?.organization?.allowRawMaterialSale
+                          ? 'Pellet / raw sales'
+                          : 'Crushed sales',
+                        icon: Truck,
+                        permission: 'sales.view',
+                      },
+                    ]
                   : []),
               ]
               const showRecycleFlow = recycleFlowItems.some((i) => canAccessNavItem(user, i))
@@ -673,12 +685,39 @@ export function AppShell() {
               )
             })()}
 
-            {salesStockNav.some((i) => canAccessNavItem(user, i)) && (
+            {(salesStockNav.some((i) => canAccessNavItem(user, i)) ||
+              ((Boolean(user?.organization?.allowRawMaterialSale) ||
+                Boolean(user?.organization?.allowCrushedMaterialSale)) &&
+                user?.organization?.factoryType !== 'RECYCLING' &&
+                user?.organization?.factoryType !== 'WASH_ONLY' &&
+                hasPermission(user, 'sales.view'))) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
                   {t('Sales & stock')}
                 </p>
-                <NavList items={salesStockNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                <NavList
+                  items={[
+                    ...salesStockNav,
+                    ...((Boolean(user?.organization?.allowRawMaterialSale) ||
+                      Boolean(user?.organization?.allowCrushedMaterialSale)) &&
+                    user?.organization?.factoryType !== 'RECYCLING' &&
+                    user?.organization?.factoryType !== 'WASH_ONLY'
+                      ? [
+                          {
+                            to: '/pellet-sales',
+                            label: user?.organization?.allowRawMaterialSale
+                              ? 'Pellet / raw sales'
+                              : 'Crushed sales',
+                            icon: Truck,
+                            permission: 'sales.view',
+                            menuKey: 'sales',
+                          },
+                        ]
+                      : []),
+                  ]}
+                  user={user}
+                  onNavigate={() => setMobileOpen(false)}
+                />
               </div>
             )}
 

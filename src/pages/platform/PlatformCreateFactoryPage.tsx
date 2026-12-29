@@ -49,6 +49,7 @@ export function PlatformCreateFactoryPage() {
   const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
   const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
   const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
+  const [allowCrushedMaterialSale, setAllowCrushedMaterialSale] = useState(false)
   const [enableWorkTargets, setEnableWorkTargets] = useState(false)
   const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
   const [factoryType, setFactoryType] = useState('FULL')
@@ -84,6 +85,7 @@ export function PlatformCreateFactoryPage() {
         allowSalesDiscount,
         maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
         allowRawMaterialSale,
+        allowCrushedMaterialSale,
         enableWorkTargets,
         approvalMode,
         factoryType,
@@ -389,6 +391,12 @@ export function PlatformCreateFactoryPage() {
                 onChange={setAllowRawMaterialSale}
                 title="Raw material sales"
                 description="Allow selling pellets or flakes directly"
+              />
+              <ToggleCard
+                checked={allowCrushedMaterialSale}
+                onChange={setAllowCrushedMaterialSale}
+                title="Sell crushed material"
+                description="Allow selling already crushed lots to material customers"
               />
               <ToggleCard
                 checked={enableWorkTargets}

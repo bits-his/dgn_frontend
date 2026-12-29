@@ -87,6 +87,7 @@ export const DEPARTMENT_OPTIONS = [
 export const ROLE_OPTIONS = [
   { code: 'WORKER', label: 'Worker' },
   { code: 'OPERATOR', label: 'Operator' },
+  { code: 'HELPER', label: 'Helper' },
   { code: 'STAFF', label: 'Staff' },
   { code: 'PROD_SUPERVISOR', label: 'Supervisor' },
   { code: 'QC_OFFICER', label: 'QC Officer' },
@@ -155,6 +156,23 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
     'damaged',
     'processing_money',
     'expenses',
+  ],
+  HELPER: [
+    'receiving',
+    'crushing',
+    'washing',
+    'second_grade',
+    'recycle_store',
+    'recrushing',
+    'recycling',
+    'production',
+    'production_store',
+    'store_labels',
+    'store_purchase',
+    'damaged',
+    'processing_money',
+    'expenses',
+    'operators',
   ],
   STAFF: [
     'receiving',
@@ -271,6 +289,44 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
 
 /** Kept empty so explicit page-access checkboxes match the sidebar exactly. */
 export const MENU_KEY_ALIASES: Record<string, string[]> = {}
+
+export const OPERATOR_DIRECTORY_ROLES = ['OPERATOR', 'HELPER'] as const
+export const STAFF_DIRECTORY_HIDDEN_ROLES = ['OPERATOR', 'HELPER'] as const
+
+export function isOperatorDirectoryRole(roleType?: string | null, designation?: string | null) {
+  const role = String(roleType || '').trim().toUpperCase()
+  const title = String(designation || '').trim().toUpperCase()
+  return (
+    OPERATOR_DIRECTORY_ROLES.includes(role as (typeof OPERATOR_DIRECTORY_ROLES)[number]) ||
+    OPERATOR_DIRECTORY_ROLES.includes(title as (typeof OPERATOR_DIRECTORY_ROLES)[number])
+  )
+}
+
+export function isFloorOperator(row: {
+  roleType?: string | null
+  designation?: string | null
+  directoryKind?: string | null
+}) {
+  const role = String(row.roleType || '').trim().toUpperCase()
+  if (role === 'WORKER') return false
+  const kind = String(row.directoryKind || '').trim().toLowerCase()
+  if (kind === 'operators') return true
+  if (kind === 'staff') return false
+  return isOperatorDirectoryRole(row.roleType, row.designation)
+}
+
+export function rolesForDirectory(
+  directory: 'staff' | 'operators',
+  options: { enableMarketShops?: boolean } = {},
+) {
+  return ROLE_OPTIONS.filter((role) => {
+    if (role.code === 'OUTLET_SELLER' && options.enableMarketShops === false) return false
+    if (directory === 'operators') {
+      return (OPERATOR_DIRECTORY_ROLES as readonly string[]).includes(role.code)
+    }
+    return !(STAFF_DIRECTORY_HIDDEN_ROLES as readonly string[]).includes(role.code)
+  })
+}
 
 export function userHasMenuKey(keys: string[] | undefined, menuKey: string | undefined) {
   if (!menuKey) return false

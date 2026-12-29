@@ -119,6 +119,8 @@ const GroupReportsPage = lazy(() => import('@/pages/GroupReportsPage').then((m) 
 const GroupOrdersPage = lazy(() => import('@/pages/GroupOrdersPage').then((m) => ({ default: m.GroupOrdersPage })))
 const GroupStaffPage = lazy(() => import('@/pages/GroupStaffPage').then((m) => ({ default: m.GroupStaffPage })))
 const GroupStaffFormPage = lazy(() => import('@/pages/GroupStaffFormPage').then((m) => ({ default: m.GroupStaffFormPage })))
+const GroupWorkforcePage = lazy(() => import('@/pages/GroupWorkforcePage').then((m) => ({ default: m.GroupWorkforcePage })))
+const GroupWorkforceFormPage = lazy(() => import('@/pages/GroupWorkforceFormPage').then((m) => ({ default: m.GroupWorkforceFormPage })))
 import { InterCompanyPage } from '@/pages/InterCompanyPage'
 import { TollingPage } from '@/pages/TollingPage'
 import { TollingInvoicePage } from '@/pages/TollingInvoicePage'
@@ -154,6 +156,19 @@ function ProductionRunRedirect() {
     return <Navigate to={`/batches/${run.batch.batchNumber}`} replace />
   }
   return <Navigate to="/production" replace />
+}
+
+function CrushedSaleNewRedirect() {
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  if (!params.get('tab')) params.set('tab', 'crushed')
+  const query = params.toString()
+  return <Navigate to={`/pellet-sales/new${query ? `?${query}` : ''}`} replace />
+}
+
+function CrushedSaleDetailRedirect() {
+  const { saleNumber } = useParams()
+  return <Navigate to={`/pellet-sales/${saleNumber}`} replace />
 }
 
 function PlanEditRedirect() {
@@ -273,6 +288,15 @@ function App() {
                 <Route path="/group/alerts" element={<GroupAlertsPage />} />
                 <Route path="/group/reports" element={<GroupReportsPage />} />
                 <Route path="/group/orders" element={<GroupOrdersPage />} />
+                <Route path="/group/directory/staff" element={<GroupWorkforcePage directory="staff" />} />
+                <Route path="/group/directory/staff/new" element={<GroupWorkforceFormPage directory="staff" />} />
+                <Route path="/group/directory/staff/:orgId/:id" element={<GroupWorkforceFormPage directory="staff" />} />
+                <Route path="/group/directory/operators" element={<GroupWorkforcePage directory="operators" />} />
+                <Route path="/group/directory/operators/new" element={<GroupWorkforceFormPage directory="operators" />} />
+                <Route
+                  path="/group/directory/operators/:orgId/:id"
+                  element={<GroupWorkforceFormPage directory="operators" />}
+                />
                 <Route path="/group/staff" element={<GroupStaffPage />} />
                 <Route path="/group/staff/new" element={<GroupStaffFormPage />} />
                 <Route path="/group/staff/:id" element={<GroupStaffFormPage />} />
@@ -325,6 +349,9 @@ function App() {
                 <Route path="/pellet-sales" element={<SalesPage />} />
                 <Route path="/pellet-sales/new" element={<NewSalePage />} />
                 <Route path="/pellet-sales/:saleNumber" element={<SaleDetailPage />} />
+                <Route path="/crushed-sales" element={<Navigate to="/pellet-sales" replace />} />
+                <Route path="/crushed-sales/new" element={<CrushedSaleNewRedirect />} />
+                <Route path="/crushed-sales/:saleNumber" element={<CrushedSaleDetailRedirect />} />
                 <Route path="/sales" element={<SalesPage />} />
                 <Route path="/sales/new" element={<NewSalePage />} />
                 <Route path="/sales/:saleNumber" element={<SaleDetailPage />} />

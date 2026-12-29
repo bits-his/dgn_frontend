@@ -45,6 +45,7 @@ export function PlatformFactoryDetailPage() {
   const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
   const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
   const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
+  const [allowCrushedMaterialSale, setAllowCrushedMaterialSale] = useState(false)
   const [enableWorkTargets, setEnableWorkTargets] = useState(false)
   const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
   const [factoryType, setFactoryType] = useState('FULL')
@@ -77,6 +78,7 @@ export function PlatformFactoryDetailPage() {
     enableMarketShops: true,
     enableTeams: false,
     allowRawMaterialSale: true,
+    allowCrushedMaterialSale: false,
   })
   const [logo, setLogo] = useState('')
   const [error, setError] = useState('')
@@ -112,6 +114,7 @@ export function PlatformFactoryDetailPage() {
     enableMarketShops: true,
     enableTeams: false,
         allowRawMaterialSale: true,
+        allowCrushedMaterialSale: false,
       })
       setMessage('Sub-factory created.')
       await refresh()
@@ -137,6 +140,7 @@ export function PlatformFactoryDetailPage() {
     setAllowSalesDiscount(Boolean(factory.allowSalesDiscount))
     setMaxDiscountPercent(String(factory.maxDiscountPercent ?? 0))
     setAllowRawMaterialSale(Boolean(factory.allowRawMaterialSale))
+    setAllowCrushedMaterialSale(Boolean(factory.allowCrushedMaterialSale))
     setEnableWorkTargets(Boolean(factory.enableWorkTargets))
     setApprovalMode(factory.approvalMode || 'ADMIN_OR_MANAGER')
     setFactoryType(factory.factoryType || 'FULL')
@@ -171,6 +175,7 @@ export function PlatformFactoryDetailPage() {
         allowSalesDiscount,
         maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
         allowRawMaterialSale,
+        allowCrushedMaterialSale,
         enableWorkTargets,
         approvalMode,
         factoryType,
@@ -273,10 +278,10 @@ export function PlatformFactoryDetailPage() {
       if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling', 'tolling'].includes(key)) return false
     } else if (factoryType === 'RECYCLING') {
       if (['production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
-      if (!allowRawMaterialSale && key === 'distributors') return false
+      if (!allowRawMaterialSale && !allowCrushedMaterialSale && key === 'distributors') return false
     } else if (factoryType === 'WASH_ONLY') {
       if (['recrushing', 'recycling', 'tolling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
-      if (!allowRawMaterialSale && key === 'distributors') return false
+      if (!allowRawMaterialSale && !allowCrushedMaterialSale && key === 'distributors') return false
     }
     return true
   })
@@ -456,6 +461,7 @@ export function PlatformFactoryDetailPage() {
                         ['enableMarketShops', 'Market shops'],
                         ['enableTeams', 'Teams & multi-operator'],
                         ['allowRawMaterialSale', 'Raw / pellet sales'],
+                        ['allowCrushedMaterialSale', 'Sell crushed material'],
                       ] as const
                     ).map(([key, label]) => (
                       <ToggleCard
@@ -675,6 +681,12 @@ export function PlatformFactoryDetailPage() {
                   onChange={setAllowRawMaterialSale}
                   title="Raw material sales"
                   description="Allow selling pellets or flakes directly"
+                />
+                <ToggleCard
+                  checked={allowCrushedMaterialSale}
+                  onChange={setAllowCrushedMaterialSale}
+                  title="Sell crushed material"
+                  description="Allow selling already crushed lots to material customers"
                 />
                 <ToggleCard
                   checked={enableWorkTargets}

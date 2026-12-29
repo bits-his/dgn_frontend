@@ -495,6 +495,9 @@ export function DashboardPage({
   const roleInfo = user?.roleCode ? (
     {
       OPERATOR: 'Machine Operator',
+      HELPER: 'Helper',
+      WORKER: 'Worker',
+      STAFF: 'Staff',
       PROD_SUPERVISOR: 'Production Supervisor',
       STOREKEEPER: 'Storekeeper',
       INVENTORY_OFFICER: 'Inventory Officer',

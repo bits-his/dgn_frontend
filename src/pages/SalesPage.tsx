@@ -28,6 +28,7 @@ type SaleRow = {
   customerCode: string | null
   customerType: string | null
   saleType: string
+  saleKind?: string | null
   status: string
   businessDate: string | null
   totalAmount: number
@@ -35,6 +36,8 @@ type SaleRow = {
   balanceDue: number
   paymentStatus: string
   soldBy: string | null
+  qty?: number | null
+  pricePerKg?: number | null
 }
 
 type ReceivableRow = {
@@ -52,6 +55,22 @@ type ReceivableRow = {
 
 type MainTab = 'sales' | 'transfers'
 type SalesFilter = 'all' | 'unpaid' | 'paid'
+type MaterialKindFilter = 'all' | 'pellet' | 'crushed'
+
+function isCrushedSaleRow(sale: { saleKind?: string | null; saleNumber?: string | null }) {
+  return (
+    String(sale.saleKind || '').toUpperCase() === 'MATERIAL' ||
+    String(sale.saleNumber || '').startsWith('SL-CRUSH-')
+  )
+}
+
+function isPelletSaleRow(sale: { saleNumber?: string | null }) {
+  return String(sale.saleNumber || '').startsWith('SL-RAW-')
+}
+
+function isMaterialSaleRow(sale: { saleKind?: string | null; saleNumber?: string | null }) {
+  return isCrushedSaleRow(sale) || isPelletSaleRow(sale)
+}
 
 function money(n: number) {
   return `₦${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
@@ -97,17 +116,21 @@ export function SalesPage() {
   const location = useLocation()
   const isPelletSales =
     location.pathname.startsWith('/pellet-sales') ||
+    location.pathname.startsWith('/crushed-sales') ||
     user?.organization?.factoryType === 'RECYCLING'
   const salesBasePath = isPelletSales ? '/pellet-sales' : '/sales'
+  const allowRawMaterialSale = Boolean(user?.organization?.allowRawMaterialSale)
+  const allowCrushedMaterialSale = Boolean(user?.organization?.allowCrushedMaterialSale)
   const [mainTab, setMainTab] = useState<MainTab>('sales')
   const [salesFilter, setSalesFilter] = useState<SalesFilter>('all')
+  const [materialKind, setMaterialKind] = useState<MaterialKindFilter>('all')
 
   useEffect(() => {
     const d = searchParams.get('distributor') || searchParams.get('customer')
     if (d) {
-      navigate(`/sales/new?${searchParams.toString()}`, { replace: true })
+      navigate(`${salesBasePath}/new?${searchParams.toString()}`, { replace: true })
     }
-  }, [searchParams, navigate])
+  }, [searchParams, navigate, salesBasePath])
 
   const orgId = user?.organization?.id ?? 0
   const sales = useQuery({
@@ -133,14 +156,28 @@ export function SalesPage() {
   })
 
   const totals = overview.data?.totals
-  const receivables = overview.data?.receivables ?? []
+  const receivables = useMemo(() => {
+    const rows = overview.data?.receivables ?? []
+    if (!isPelletSales) return rows.filter((s) => !isMaterialSaleRow(s))
+    return rows.filter((s) => {
+      if (!isMaterialSaleRow(s)) return false
+      if (materialKind === 'crushed') return isCrushedSaleRow(s)
+      if (materialKind === 'pellet') return isPelletSaleRow(s)
+      return true
+    })
+  }, [overview.data?.receivables, isPelletSales, materialKind])
 
   const commercialSales = useMemo(
     () =>
-      (sales.data || []).filter(
-        (s) => isCommercialSale(s.saleType) || saleTypeKey(s.saleType) === 'OPENING_BALANCE',
-      ),
-    [sales.data],
+      (sales.data || []).filter((s) => {
+        if (!(isCommercialSale(s.saleType) || saleTypeKey(s.saleType) === 'OPENING_BALANCE')) return false
+        if (!isPelletSales) return !isMaterialSaleRow(s)
+        if (!isMaterialSaleRow(s)) return false
+        if (materialKind === 'crushed') return isCrushedSaleRow(s)
+        if (materialKind === 'pellet') return isPelletSaleRow(s)
+        return true
+      }),
+    [sales.data, isPelletSales, materialKind],
   )
 
   const transfers = useMemo(
@@ -181,6 +218,11 @@ export function SalesPage() {
                 <span className="inline-flex rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
                   {t(saleTypeLabel(sale.saleType))}
                 </span>
+                {isPelletSales ? (
+                  <span className="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                    {isCrushedSaleRow(sale) ? 'Crushed' : 'Pellet / raw'}
+                  </span>
+                ) : null}
                 {sale.soldBy ? (
                   <span className="truncate text-[10px] text-zinc-400">{sale.soldBy}</span>
                 ) : null}
@@ -215,6 +257,21 @@ export function SalesPage() {
           )
         },
       },
+      ...(isPelletSales
+        ? ([
+            {
+              id: 'pricePerKg',
+              header: () => <div className="text-right">Price / kg</div>,
+              cell: ({ row }) => (
+                <div className="text-right text-xs font-semibold tabular-nums text-zinc-800">
+                  {row.original.pricePerKg != null
+                    ? `${money(Number(row.original.pricePerKg))}/kg`
+                    : '—'}
+                </div>
+              ),
+            },
+          ] as ColumnDef<SaleRow>[])
+        : []),
       {
         id: 'totalAmount',
         header: () => <div className="text-right">{t('Amount')}</div>,
@@ -287,7 +344,7 @@ export function SalesPage() {
         },
       },
     ],
-    [salesBasePath, t],
+    [salesBasePath, isPelletSales, t],
   )
 
   const receivablesColumns = useMemo<ColumnDef<ReceivableRow>[]>(
@@ -297,7 +354,7 @@ export function SalesPage() {
         header: 'Sale',
         cell: ({ row }) => (
           <Link
-            to={`/sales/${row.original.saleNumber}`}
+            to={`${salesBasePath}/${row.original.saleNumber}`}
             className="font-mono text-xs font-semibold text-[var(--accent-strong)] hover:underline"
           >
             {row.original.saleNumber}
@@ -436,7 +493,7 @@ export function SalesPage() {
         header: '',
         cell: ({ row }) => (
           <Button asChild variant="outline" size="sm" className="h-7 px-2 text-xs font-semibold">
-            <Link to={`/sales/${row.original.saleNumber}`}>
+            <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
               <Eye className="size-3.5" />
               <span className="ml-1">View</span>
             </Link>
@@ -444,17 +501,29 @@ export function SalesPage() {
         ),
       },
     ],
-    [],
+    [isPelletSales, salesBasePath],
   )
 
   const shopsEnabled = user?.organization?.enableMarketShops !== false
 
   return (
     <PageLayout
-      title={t(isPelletSales ? 'Pellet / raw sales' : 'Sales & distribution')}
+      title={t(
+        isPelletSales
+          ? allowRawMaterialSale
+            ? 'Pellet / raw sales'
+            : 'Crushed sales'
+          : 'Sales & distribution',
+      )}
       description={
         isPelletSales
-          ? t('Pellet & raw material invoices, customer credit, and receipts.')
+          ? t(
+              allowRawMaterialSale && allowCrushedMaterialSale
+                ? 'Pellet, raw, and crushed material invoices, customer credit, and receipts.'
+                : allowCrushedMaterialSale
+                  ? 'Crushed material invoices, material customer credit, and receipts.'
+                  : 'Pellet & raw material invoices, customer credit, and receipts.',
+            )
           : shopsEnabled
             ? 'Invoices and shop stock issues'
             : 'Invoices and sales'
@@ -464,7 +533,7 @@ export function SalesPage() {
           <Button asChild size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold">
             <Link to={isPelletSales ? '/pellet-sales/new' : '/sales/new'}>
               <Plus className="size-3.5" />
-              {t(isPelletSales ? 'New pellet sale' : 'New sale')}
+              {t(isPelletSales ? 'New material sale' : 'New sale')}
             </Link>
           </Button>
         ) : null
@@ -478,7 +547,7 @@ export function SalesPage() {
                 {t('Revenue')}
               </p>
               <p className="text-sm font-bold tabular-nums text-zinc-900 sm:text-base dark:text-white">
-                {money(totals.revenue)}
+                {money(commercialSales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0))}
               </p>
               <p className="text-[10px] text-zinc-400">{commercialSales.length} {t('Sales').toLowerCase()}</p>
             </div>
@@ -489,12 +558,12 @@ export function SalesPage() {
               <p
                 className={cn(
                   'text-sm font-bold tabular-nums sm:text-base',
-                  totals.receivablesTotal > 0.001
+                  receivables.reduce((sum, s) => sum + Number(s.balanceDue || 0), 0) > 0.001
                     ? 'text-amber-700 dark:text-amber-400'
                     : 'text-zinc-900 dark:text-white',
                 )}
               >
-                {money(totals.receivablesTotal)}
+                {money(receivables.reduce((sum, s) => sum + Number(s.balanceDue || 0), 0))}
               </p>
               <p className="text-[10px] text-zinc-400">{receivables.length} invoices</p>
             </div>
@@ -552,6 +621,19 @@ export function SalesPage() {
           )}
 
           {mainTab === 'sales' || !shopsEnabled || isPelletSales ? (
+            <div className="flex flex-wrap items-center gap-2">
+            {isPelletSales && allowRawMaterialSale && allowCrushedMaterialSale ? (
+              <Select value={materialKind} onValueChange={(v) => setMaterialKind(v as MaterialKindFilter)}>
+                <SelectTrigger className="h-8 w-[150px] bg-white text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs">All material</SelectItem>
+                  <SelectItem value="pellet" className="text-xs">Pellet / raw</SelectItem>
+                  <SelectItem value="crushed" className="text-xs">Crushed</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : null}
             <Select value={salesFilter} onValueChange={(v) => setSalesFilter(v as SalesFilter)}>
               <SelectTrigger className="h-8 w-[150px] bg-white text-xs">
                 <SelectValue />
@@ -568,6 +650,7 @@ export function SalesPage() {
                 </SelectItem>
               </SelectContent>
             </Select>
+            </div>
           ) : null}
         </div>
 
@@ -583,7 +666,7 @@ export function SalesPage() {
                 (salesFilter === 'unpaid' ? (receivables as unknown as SaleRow[]) : salesTableData).map((s) => (
                   <Link
                     key={s.saleNumber}
-                    to={`/sales/${s.saleNumber}`}
+                    to={`${salesBasePath}/${s.saleNumber}`}
                     className="block rounded-lg border border-zinc-200 bg-white px-2.5 py-2 active:bg-zinc-50"
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -598,6 +681,16 @@ export function SalesPage() {
                       <span className="truncate font-medium text-zinc-800">{s.customerName || 'Walk-in'}</span>
                       <span className="shrink-0 font-bold tabular-nums text-zinc-900">{money(s.totalAmount)}</span>
                     </div>
+                    {isPelletSales && s.pricePerKg != null ? (
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-zinc-600">
+                        <span className="tabular-nums">
+                          {Number(s.qty || 0).toLocaleString()} kg
+                        </span>
+                        <span className="font-semibold tabular-nums text-zinc-800">
+                          {money(Number(s.pricePerKg))}/kg
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-zinc-500">
                       <span>{formatBusinessDate(s.businessDate)} · {saleTypeLabel(s.saleType)}</span>
                       {Number(s.balanceDue || 0) > 0.001 ? (

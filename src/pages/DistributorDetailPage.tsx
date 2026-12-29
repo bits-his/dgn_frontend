@@ -76,6 +76,9 @@ type DistributorDetail = {
   region: string | null
   paymentTermsDays: number
   creditLimit: number
+  isMaterialCustomer?: boolean
+  materialCreditLimit?: number
+  materialCredit?: (DistributorCredit & { unpaid?: UnpaidInvoice[] }) | null
   advanceBalance?: number
   notes: string | null
   distributorKind?: 'INTERNAL' | 'EXTERNAL' | string | null
@@ -413,6 +416,8 @@ export function DistributorDetailPage() {
   distributorKind: 'EXTERNAL' as 'INTERNAL' | 'EXTERNAL' | 'SHOP',
     minOrderQty: '',
     isActive: true,
+    isMaterialCustomer: false,
+    materialCreditLimit: '0',
   })
 
   const detail = useQuery({
@@ -463,6 +468,8 @@ export function DistributorDetailPage() {
         : 'EXTERNAL') as 'INTERNAL' | 'EXTERNAL' | 'SHOP',
       minOrderQty: String(d.minOrderQty ?? ''),
       isActive: d.isActive !== false,
+      isMaterialCustomer: Boolean(d.isMaterialCustomer),
+      materialCreditLimit: String(d.materialCreditLimit ?? 0),
     })
   }, [detail.data])
 
@@ -475,12 +482,15 @@ export function DistributorDetailPage() {
         phone: form.phone.trim() || null,
         region: form.region.trim() || null,
         address: form.address.trim() || null,
-        creditLimit: form.distributorKind === 'SHOP' ? 0 : Number(form.creditLimit),
+        creditLimit: form.distributorKind === 'SHOP' || form.isMaterialCustomer ? 0 : Number(form.creditLimit),
         paymentTermsDays: form.distributorKind === 'SHOP' ? 0 : Number(form.paymentTermsDays || 14),
         notes: form.notes.trim() || null,
         distributorKind: form.distributorKind,
         minOrderQty: form.distributorKind === 'SHOP' ? 0 : Number(form.minOrderQty),
         isActive: form.isActive,
+        isMaterialCustomer: form.distributorKind === 'SHOP' ? false : form.isMaterialCustomer,
+        materialCreditLimit:
+          form.distributorKind === 'SHOP' || !form.isMaterialCustomer ? 0 : Number(form.materialCreditLimit || 0),
       })
       return data.data
     },
@@ -626,13 +636,25 @@ export function DistributorDetailPage() {
             <Button size="sm" className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap" asChild>
               <Link
                 to={
-                  user?.organization?.factoryType === 'RECYCLING'
-                    ? `/pellet-sales/new?customer=${d.id}`
-                    : `/sales/new?customer=${d.id}`
+                  d.isMaterialCustomer && user?.organization?.allowCrushedMaterialSale
+                    ? `/pellet-sales/new?tab=crushed&customer=${d.id}`
+                    : user?.organization?.factoryType === 'RECYCLING' ||
+                        Boolean(user?.organization?.allowRawMaterialSale)
+                      ? `/pellet-sales/new?customer=${d.id}`
+                      : `/sales/new?customer=${d.id}`
                 }
               >
                 New sale
               </Link>
+            </Button>
+          ) : null}
+          {!isOutletScoped(user) &&
+          canSell &&
+          !isShop &&
+          Boolean(user?.organization?.allowCrushedMaterialSale) &&
+          Boolean(d.isMaterialCustomer) ? (
+            <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap" asChild>
+              <Link to={`/pellet-sales/new?tab=crushed&customer=${d.id}`}>Sell crushed</Link>
             </Button>
           ) : null}
           {isShop && canOutletSell ? (
@@ -662,11 +684,20 @@ export function DistributorDetailPage() {
             Inactive — dispatch is blocked until you start selling again.
           </p>
         )}
-        {!isShop && creditClosed && (
+        {!isShop && !d.isMaterialCustomer && creditClosed && (
           <p className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-800">
             Credit closed. They owe {money(c.outstanding)} of {money(c.creditLimit)}. Cash collection still allowed.
           </p>
         )}
+        {!isShop &&
+        d.isMaterialCustomer &&
+        Boolean(user?.organization?.allowCrushedMaterialSale) &&
+        d.materialCredit?.atLimit ? (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-800">
+            Material credit closed. They owe {money(d.materialCredit.outstanding)} of{' '}
+            {money(d.materialCredit.creditLimit)}. Cash collection still allowed.
+          </p>
+        ) : null}
 
         {isShop ? (
           <div className="w-full space-y-4">
@@ -1425,6 +1456,7 @@ export function DistributorDetailPage() {
         ) : (
               <>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {d.isMaterialCustomer ? null : (
                   <BookPanel title="Credit line">
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                       <span className="text-zinc-600">{money(c.outstanding)} outstanding</span>
@@ -1444,6 +1476,24 @@ export function DistributorDetailPage() {
                       {unpaidSummary(c)}
                     </p>
                   </BookPanel>
+                  )}
+
+                  {Boolean(user?.organization?.allowCrushedMaterialSale) && d.isMaterialCustomer && d.materialCredit ? (
+                    <BookPanel title="Material credit">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="text-zinc-600">{money(d.materialCredit.outstanding)} outstanding</span>
+                        <span className={d.materialCredit.atLimit ? 'font-semibold text-red-700' : 'font-semibold text-teal-800'}>
+                          {money(d.materialCredit.available)} left
+                        </span>
+                      </div>
+                      <div className="mt-1.5">
+                        <CreditBar percent={d.materialCredit.utilizationPercent} atLimit={d.materialCredit.atLimit} />
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-zinc-500">
+                        Material limit {money(d.materialCredit.creditLimit)}
+                      </p>
+                    </BookPanel>
+                  ) : null}
 
                   <BookPanel
                     title="Unpaid"
@@ -1473,7 +1523,9 @@ export function DistributorDetailPage() {
                                     ? `/shop/sales/${row.saleNumber}`
                                     : String(row.saleNumber || '').startsWith('SL-RAW-')
                                       ? `/pellet-sales/${row.saleNumber}`
-                                      : `/sales/${row.saleNumber}`
+                                      : String(row.saleNumber || '').startsWith('SL-CRUSH-')
+                                        ? `/pellet-sales/${row.saleNumber}`
+                                        : `/sales/${row.saleNumber}`
                                 }
                                 className="font-mono text-[11px] font-semibold text-amber-800 hover:underline"
                               >
@@ -1551,6 +1603,23 @@ export function DistributorDetailPage() {
                           saveMutation.mutate()
                         }}
                       >
+                        {Boolean(user?.organization?.allowCrushedMaterialSale) ? (
+                          <label className="flex items-center gap-2 text-xs font-medium text-zinc-800 sm:col-span-2">
+                            <input
+                              type="checkbox"
+                              checked={form.isMaterialCustomer}
+                              onChange={(e) =>
+                                setForm((f) => ({
+                                  ...f,
+                                  isMaterialCustomer: e.target.checked,
+                                  distributorKind:
+                                    e.target.checked && f.distributorKind === 'SHOP' ? 'EXTERNAL' : f.distributorKind,
+                                }))
+                              }
+                            />
+                            Material customer
+                          </label>
+                        ) : null}
                         <Field label="Business name">
                           <input
                             className="dgn-input"
@@ -1591,13 +1660,23 @@ export function DistributorDetailPage() {
                             />
                           </Field>
                         </div>
-                        <Field label="Credit limit">
-                          <NairaAmountInput
-                            value={form.creditLimit}
-                            onChange={(value) => setForm((f) => ({ ...f, creditLimit: value }))}
-                            required
-                          />
-                        </Field>
+                        {form.isMaterialCustomer ? (
+                          <Field label="Material credit limit">
+                            <NairaAmountInput
+                              value={form.materialCreditLimit}
+                              onChange={(value) => setForm((f) => ({ ...f, materialCreditLimit: value }))}
+                              required
+                            />
+                          </Field>
+                        ) : (
+                          <Field label="Credit limit">
+                            <NairaAmountInput
+                              value={form.creditLimit}
+                              onChange={(value) => setForm((f) => ({ ...f, creditLimit: value }))}
+                              required
+                            />
+                          </Field>
+                        )}
                         <Field label="Payment terms (days)">
                           <input
                             className="dgn-input"
@@ -1628,11 +1707,13 @@ export function DistributorDetailPage() {
                             <SelectContent>
                               <SelectItem value="EXTERNAL">External dealer</SelectItem>
                               <SelectItem value="INTERNAL">Internal distributor</SelectItem>
-                              <SelectItem value="SHOP">Market shop</SelectItem>
+                              {!form.isMaterialCustomer ? (
+                                <SelectItem value="SHOP">Market shop</SelectItem>
+                              ) : null}
                             </SelectContent>
                           </Select>
                         </Field>
-                        <Field label="Minimum quantity">
+                        <Field label={form.isMaterialCustomer ? 'Minimum quantity (kg)' : 'Minimum quantity'}>
                           <input
                             className="dgn-input"
                             type="number"
@@ -1854,7 +1935,9 @@ export function DistributorDetailPage() {
                                           to={
                                             String(sale?.saleNumber || '').startsWith('SL-RAW-')
                                               ? `/pellet-sales/${sale?.saleNumber}`
-                                              : `/sales/${sale?.saleNumber}`
+                                              : String(sale?.saleNumber || '').startsWith('SL-CRUSH-')
+                                                ? `/pellet-sales/${sale?.saleNumber}`
+                                                : `/sales/${sale?.saleNumber}`
                                           }
                                           className="font-semibold text-amber-800 hover:underline text-[11px] sm:text-xs flex items-center gap-1 shrink-0"
                                         >
