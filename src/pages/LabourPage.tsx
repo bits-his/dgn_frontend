@@ -754,7 +754,9 @@ function Workforce({
                 {isOperators ? 'Edit operator' : 'Edit staff member'} · {editStaff.name}
               </DialogTitle>
               <DialogDescription>
-                Update name, wage rate, and shifts. Wages are calculated on Payroll from attendance.
+                {isOperators
+                  ? 'Update name, wage rate, shifts, and factory when this site has sub-factories.'
+                  : 'Update name, wage rate, and shifts. Wages are calculated on Payroll from attendance.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -2214,10 +2216,21 @@ function EditEmployeeForm({
   onSaved: () => void
 }) {
   const isOperators = kind === 'operators'
+  const user = useAuthStore((s) => s.user)
+  const currentOrgId = Number(user?.organization?.id || 0)
+  const parentId = Number(user?.organization?.parentId || 0)
+  const siblingFactories = (user?.accessibleFactories || []).filter(
+    (factory) =>
+      factory.factoryType !== 'GROUP' &&
+      parentId > 0 &&
+      Number(factory.parentId) === parentId,
+  )
+  const canMoveFactory = isOperators && Boolean(user?.isGroupAdmin) && siblingFactories.length > 1
   const nameParts = (employee.name || '').trim().split(' ')
   const defaultFirst = employee.firstname || nameParts[0] || ''
   const defaultLast = employee.lastname || nameParts.slice(1).join(' ') || ''
 
+  const [factoryId, setFactoryId] = useState(String(currentOrgId || ''))
   const [form, setForm] = useState({
     firstname: defaultFirst,
     lastname: defaultLast,
@@ -2269,6 +2282,12 @@ function EditEmployeeForm({
         isActive: form.isActive,
         shiftIds,
       })
+      const nextFactoryId = Number(factoryId)
+      if (canMoveFactory && nextFactoryId > 0 && nextFactoryId !== currentOrgId) {
+        await api.patch(`/group/employees/${currentOrgId}/${employee.id}`, {
+          organizationId: nextFactoryId,
+        })
+      }
       onSaved()
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -2297,6 +2316,23 @@ function EditEmployeeForm({
           <Label className="text-xs mb-1 block">Phone</Label>
           <Input className="h-8 text-xs" value={form.phone} onChange={set('phone')} />
         </div>
+        {canMoveFactory ? (
+          <div>
+            <Label className="text-xs mb-1 block">Factory</Label>
+            <Select value={factoryId} onValueChange={setFactoryId}>
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Select factory" />
+              </SelectTrigger>
+              <SelectContent>
+                {siblingFactories.map((factory) => (
+                  <SelectItem key={factory.id} value={String(factory.id)}>
+                    {factory.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
         {!isOperators && (
             <div>
               <Label className="text-xs mb-1 block">Department</Label>

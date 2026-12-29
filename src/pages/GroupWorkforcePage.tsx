@@ -163,7 +163,7 @@ export function GroupWorkforcePage({ directory = 'staff' }: { directory?: 'staff
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
               )}
             >
-              {f.name}{' '}
+              {f.factoryType === 'GROUP' ? `${f.name} (Group)` : f.name}{' '}
               <span className="ml-1 opacity-75 tabular-nums">{counts.byFactory.get(f.id) || 0}</span>
             </button>
           ))}
@@ -247,6 +247,7 @@ export function GroupWorkforcePage({ directory = 'staff' }: { directory?: 'staff
                         <p className="truncate text-xs font-semibold text-slate-900">{u.name}</p>
                         <p className="truncate text-[11px] text-slate-500">
                           {u.employeeCode}
+                          {u.factoryName ? ` · ${u.factoryName}` : ''}
                           {u.phone ? ` · ${u.phone}` : ''}
                         </p>
                       </div>
