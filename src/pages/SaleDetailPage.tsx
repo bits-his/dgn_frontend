@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
+import { useTranslation } from '@/i18n/LanguageContext'
 import { DistributorPaymentForm } from '@/pages/DistributorPaymentForm'
 import { dozenPriceFromUnit, isPieceUom, perDozenOf, qtyDozenLabel } from '@/lib/units'
 
@@ -150,6 +151,7 @@ function methodLabel(method?: string | null) {
 }
 
 export function SaleDetailPage() {
+  const { t } = useTranslation()
   const { saleNumber } = useParams()
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
@@ -214,7 +216,7 @@ export function SaleDetailPage() {
       description={`${s.customer?.name || 'Customer'} · ${typeLabel}`}
       back={true}
       backTo="/sales"
-      backLabel="Back"
+      backLabel={t('Back')}
       actions={
         !isTransfer ? (
           <div className="flex flex-wrap gap-2">
@@ -226,7 +228,7 @@ export function SaleDetailPage() {
                 onClick={() => setEditOpen(true)}
               >
                 <Pencil className="size-3.5 shrink-0" />
-                <span>Edit</span>
+                <span>{t('Edit')}</span>
               </Button>
             )}
             <Button
@@ -240,7 +242,7 @@ export function SaleDetailPage() {
                 className="inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Printer className="size-3.5 shrink-0" />
-                <span>Invoice</span>
+                <span>{t('Invoice')}</span>
               </Link>
             </Button>
             {s.amountPaid > 0.001 && (
@@ -255,7 +257,7 @@ export function SaleDetailPage() {
                   className="inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Printer className="size-3.5 shrink-0" />
-                  <span>Receipt</span>
+                  <span>{t('Receipt')}</span>
                 </Link>
               </Button>
             )}
@@ -280,7 +282,7 @@ export function SaleDetailPage() {
                 >
                   <Link to={`/distributors/${s.customer.code}`}>
                     <BookOpen className="size-3" />
-                    {isTransfer ? 'View shop' : customerIsDistributor ? 'Open ledger' : s.customer.code}
+                    {t(isTransfer ? 'View shop' : customerIsDistributor ? 'Open ledger' : s.customer.code)}
                   </Link>
                 </Button>
               ) : null}
@@ -296,14 +298,14 @@ export function SaleDetailPage() {
             </p>
           ) : (
             <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-[var(--line)] pt-2.5 sm:grid-cols-4">
-              <Fact label="Total" value={money(s.totalAmount)} />
-              <Fact label="Paid" value={money(s.amountPaid)} tone="good" />
+              <Fact label={t('Total')} value={money(s.totalAmount)} />
+              <Fact label={t('Paid')} value={money(s.amountPaid)} tone="good" />
               <Fact
-                label="Balance"
+                label={t('Balance')}
                 value={money(s.balanceDue)}
                 tone={unpaid ? 'bad' : 'good'}
               />
-              <Fact label="Margin" value={`${s.grossMarginPercent}%`} />
+              <Fact label={t('Margin')} value={`${s.grossMarginPercent}%`} />
             </div>
           )}
           {s.dispatchNotes ? (
@@ -315,7 +317,7 @@ export function SaleDetailPage() {
           <Card className="!p-3 sm:!p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold">Payments</h2>
+                <h2 className="text-sm font-semibold">{t('Payments')}</h2>
                 <p className="text-[11px] text-zinc-600">
                   {unpaid
                     ? `${money(s.balanceDue)} owed · ${money(s.amountPaid)} collected`
@@ -330,7 +332,7 @@ export function SaleDetailPage() {
                   onClick={() => setPayOpen(true)}
                 >
                   <CreditCard className="size-3.5" />
-                  Record payment
+                  {t('Record payment')}
                 </Button>
               ) : null}
             </div>
@@ -367,11 +369,13 @@ export function SaleDetailPage() {
 
         <Card className="!p-3 sm:!p-3.5">
           <h2 className="text-sm font-semibold">
-            {isTransfer
-              ? 'Stock issued'
-              : saleType === 'OPENING_BALANCE'
-                ? 'Opening balance'
-                : 'Goods'}
+            {t(
+              isTransfer
+                ? 'Stock issued'
+                : saleType === 'OPENING_BALANCE'
+                  ? 'Opening balance'
+                  : 'Goods',
+            )}
           </h2>
           <p className="text-[11px] text-zinc-500">
             {s.lines.length > 0
@@ -437,7 +441,7 @@ export function SaleDetailPage() {
                         onClick={() => setReturningLine(line)}
                       >
                         <RotateCcw className="size-3" />
-                        Return
+                        {t('Return')}
                       </Button>
                     ) : null}
                   </div>
@@ -449,7 +453,7 @@ export function SaleDetailPage() {
 
         {!isTransfer && s.returns.length > 0 ? (
           <Card className="!p-3 sm:!p-3.5">
-            <h2 className="text-sm font-semibold">Returns</h2>
+            <h2 className="text-sm font-semibold">{t('Returns')}</h2>
             <div className="mt-2 divide-y divide-zinc-100">
               {s.returns.map((ret) => (
                 <div

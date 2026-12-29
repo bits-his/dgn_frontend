@@ -16,8 +16,10 @@ import {
   qtyLabel,
 } from '@/pages/ProcessStagePage'
 import { materialKindLabel } from '@/lib/materialLabels'
+import { useTranslation } from '@/i18n/LanguageContext'
 
 export function ProcessStageListPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { stage = 'sorting' } = useParams()
   const [searchParams] = useSearchParams()
@@ -48,7 +50,7 @@ export function ProcessStageListPage() {
   const queueColumns = useMemo((): ColumnDef<InputBatch>[] => [
     {
       accessorKey: 'businessDate',
-      header: 'Date',
+      header: () => t('Date'),
       cell: ({ row }) => (
         <span className="text-xs sm:text-sm font-bold tabular-nums text-foreground">
           {formatBusinessDate(row.original.businessDate) || formatCreatedAt(row.original.createdAt)}
@@ -57,7 +59,7 @@ export function ProcessStageListPage() {
     },
     {
       accessorKey: 'batchNumber',
-      header: 'Batch',
+      header: () => t('Batch'),
       cell: ({ row }) => (
         <div>
           <Link
@@ -74,7 +76,7 @@ export function ProcessStageListPage() {
       ? [
           {
             accessorKey: 'sortColor',
-            header: 'Colour',
+            header: () => t('Color'),
             cell: ({ row }: { row: { original: InputBatch } }) => {
               const colorItems = row.original.colorItems
               if (colorItems && colorItems.length > 0) {
@@ -136,7 +138,7 @@ export function ProcessStageListPage() {
           materialName: row.material?.name,
         }),
       id: 'material',
-      header: 'Material',
+      header: () => t('Material'),
       cell: ({ row }) => {
         const kind =
           row.original.materialKind ||
@@ -162,7 +164,7 @@ export function ProcessStageListPage() {
     },
     {
       id: 'actions',
-      header: 'Action',
+      header: () => t('Action'),
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex items-center justify-end gap-1.5">
@@ -174,7 +176,7 @@ export function ProcessStageListPage() {
             title="View batch details"
           >
             <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-            <span className="hidden sm:inline">View</span>
+            <span className="hidden sm:inline">{t('View')}</span>
           </Button>
           <Button
             size="sm"
@@ -184,17 +186,17 @@ export function ProcessStageListPage() {
             }
           >
             <Play className="h-3 w-3 shrink-0 fill-current" />
-            <span>Process</span>
+            <span>{t('Process')}</span>
           </Button>
         </div>
       ),
     },
-  ], [showColor, stage, navigate])
+  ], [showColor, stage, navigate, t])
 
   return (
     <PageLayout
-      title={meta.title}
-      description={meta.queueTitle}
+      title={t(meta.title)}
+      description={t(meta.queueTitle)}
       actions={
         <div className="flex items-center gap-1.5">
           <Button
@@ -203,7 +205,7 @@ export function ProcessStageListPage() {
             onClick={() => navigate(`/process/${stage}/new`)}
           >
             <Plus className="h-3.5 w-3.5 shrink-0" />
-            <span>Record {meta.title}</span>
+            <span>{t('Record {stage}', { stage: t(meta.title) })}</span>
           </Button>
         </div>
       }

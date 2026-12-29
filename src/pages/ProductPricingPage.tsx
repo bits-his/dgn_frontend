@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
+import { useTranslation } from '@/i18n/LanguageContext'
 import { fmtDozenPcs } from '@/lib/units'
 import { cn } from '@/lib/utils'
 
@@ -86,6 +87,7 @@ function axiosErr(err: unknown, fallback: string) {
 }
 
 export function ProductPricingPage() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const qc = useQueryClient()
   const canManage =
@@ -233,7 +235,7 @@ export function ProductPricingPage() {
     () => [
       {
         id: 'product',
-        header: 'Product',
+        header: () => t('Product'),
         cell: ({ row }) => (
           <div className="min-w-[160px] py-0.5">
             <p className="text-sm font-semibold text-zinc-900 leading-tight">{row.original.name}</p>
@@ -245,7 +247,7 @@ export function ProductPricingPage() {
       },
       {
         id: 'qty',
-        header: () => <div className="text-right">Stock</div>,
+        header: () => <div className="text-right">{t('Stock')}</div>,
         cell: ({ row }) => {
           const onHand = Number(row.original.qtyOnHand) || 0
           return (
@@ -264,7 +266,7 @@ export function ProductPricingPage() {
       },
       {
         id: 'avgWeight',
-        header: () => <div className="text-right">Avg weight</div>,
+        header: () => <div className="text-right">{t('Avg weight')}</div>,
         cell: ({ row }) => {
           const w = Number(row.original.averageWeight)
           if (!Number.isFinite(w) || !(w > 0)) {
@@ -279,7 +281,7 @@ export function ProductPricingPage() {
       },
       {
         id: 'price',
-        header: () => <div className="text-right">Price</div>,
+        header: () => <div className="text-right">{t('Price')}</div>,
         cell: ({ row }) => {
           const unit = Number(row.original.sellingPrice)
           const per = perDozenOf(row.original)
@@ -323,7 +325,7 @@ export function ProductPricingPage() {
       },
       {
         id: 'value',
-        header: () => <div className="text-right">Stock value</div>,
+        header: () => <div className="text-right">{t('Stock value')}</div>,
         cell: ({ row }) => {
           const price = Number(row.original.sellingPrice) || 0
           const qty = Number(row.original.qtyOnHand) || 0
@@ -337,7 +339,7 @@ export function ProductPricingPage() {
       },
       {
         id: 'actions',
-        header: () => <div className="text-right">Actions</div>,
+        header: () => <div className="text-right">{t('Actions')}</div>,
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-1.5">
             <Button
@@ -349,7 +351,7 @@ export function ProductPricingPage() {
               onClick={() => openPrice(row.original)}
             >
               <Tag className="size-3" />
-              Price
+              {t('Price')}
             </Button>
             <Button
               type="button"
@@ -360,19 +362,19 @@ export function ProductPricingPage() {
               onClick={() => openEdit(row.original)}
             >
               <Pencil className="size-3" />
-              Edit
+              {t('Edit')}
             </Button>
           </div>
         ),
       },
     ],
-    [canManage, multiPricing],
+    [canManage, multiPricing, t],
   )
 
   return (
     <PageLayout
-      title="Product pricing"
-      description="Create products, set average weight, and price per dozen when ready."
+      title={t('Product pricing')}
+      description={t('Create products, set average weight, and price per dozen when ready.')}
       actions={
         canManage ? (
           <Button
@@ -381,16 +383,16 @@ export function ProductPricingPage() {
             onClick={openCreate}
           >
             <Plus className="size-3.5" />
-            Add product
+            {t('Add product')}
           </Button>
         ) : null
       }
     >
       <div className="space-y-3">
         <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-          <SummaryTile label="Products" value={String(totals.count)} />
-          <SummaryTile label="Stock" value={fmtDozenPcs(totals.qty)} />
-          <SummaryTile label="Value" value={money(totals.value)} />
+          <SummaryTile label={t('Products')} value={String(totals.count)} />
+          <SummaryTile label={t('Stock')} value={fmtDozenPcs(totals.qty)} />
+          <SummaryTile label={t('Value')} value={money(totals.value)} />
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -399,13 +401,13 @@ export function ProductPricingPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search product or code"
+              placeholder={t('Search product or code')}
               className="pl-8 h-8 text-xs"
             />
           </div>
           {!canManage && (
             <p className="text-[11px] text-amber-700">
-              You can view prices but need sales access to change them.
+              {t('You can view prices but need sales access to change them.')}
             </p>
           )}
         </div>

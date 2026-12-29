@@ -17,6 +17,7 @@ import CustomTable1 from '@/components/CustomTable1'
 import { hasPermission } from '@/lib/auth'
 import { formatBusinessDate } from '@/lib/dates'
 import { useAuthStore } from '@/stores/auth-store'
+import { useTranslation } from '@/i18n/LanguageContext'
 import { cn } from '@/lib/utils'
 
 type SaleRow = {
@@ -88,6 +89,7 @@ function paymentTone(status: string) {
 }
 
 export function SalesPage() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const canSell = hasPermission(user, 'sales.create')
   const [searchParams] = useSearchParams()
@@ -164,7 +166,7 @@ export function SalesPage() {
     () => [
       {
         id: 'saleNumber',
-        header: 'Sale',
+        header: () => t('Sale'),
         cell: ({ row }) => {
           const sale = row.original
           return (
@@ -177,7 +179,7 @@ export function SalesPage() {
               </Link>
               <div className="mt-0.5 flex items-center gap-1.5">
                 <span className="inline-flex rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
-                  {saleTypeLabel(sale.saleType)}
+                  {t(saleTypeLabel(sale.saleType))}
                 </span>
                 {sale.soldBy ? (
                   <span className="truncate text-[10px] text-zinc-400">{sale.soldBy}</span>
@@ -189,7 +191,7 @@ export function SalesPage() {
       },
       {
         id: 'date',
-        header: 'Date',
+        header: () => t('Date'),
         cell: ({ row }) => (
           <span className="whitespace-nowrap text-xs tabular-nums text-zinc-600">
             {formatBusinessDate(row.original.businessDate)}
@@ -198,7 +200,7 @@ export function SalesPage() {
       },
       {
         id: 'customer',
-        header: 'Customer',
+        header: () => t('Customer'),
         cell: ({ row }) => {
           const sale = row.original
           return sale.customerCode ? (
@@ -215,7 +217,7 @@ export function SalesPage() {
       },
       {
         id: 'totalAmount',
-        header: () => <div className="text-right">Amount</div>,
+        header: () => <div className="text-right">{t('Amount')}</div>,
         cell: ({ row }) => (
           <div className="text-right leading-tight">
             <p className="text-xs font-semibold tabular-nums text-zinc-900">
@@ -223,17 +225,17 @@ export function SalesPage() {
             </p>
             {Number(row.original.balanceDue || 0) > 0.01 ? (
               <p className="text-[10px] font-medium tabular-nums text-red-600">
-                Due {money(row.original.balanceDue)}
+                {t('Due')} {money(row.original.balanceDue)}
               </p>
             ) : (
-              <p className="text-[10px] text-zinc-400">Paid</p>
+              <p className="text-[10px] text-zinc-400">{t('Paid')}</p>
             )}
           </div>
         ),
       },
       {
         id: 'paymentStatus',
-        header: () => <div className="text-center">Status</div>,
+        header: () => <div className="text-center">{t('Status')}</div>,
         cell: ({ row }) => {
           const sale = row.original
           return (
@@ -252,7 +254,7 @@ export function SalesPage() {
       },
       {
         id: 'actions',
-        header: () => <div className="text-right">Action</div>,
+        header: () => <div className="text-right">{t('Action')}</div>,
         cell: ({ row }) => {
           const due = Number(row.original.balanceDue || 0) > 0.01
           return (
@@ -265,7 +267,7 @@ export function SalesPage() {
               >
                 <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
                   <Eye className="size-3" />
-                  <span className="ml-1">View</span>
+                  <span className="ml-1">{t('View')}</span>
                 </Link>
               </Button>
               {due && (
@@ -276,7 +278,7 @@ export function SalesPage() {
                 >
                   <Link to={`${salesBasePath}/${row.original.saleNumber}`}>
                     <CreditCard className="size-3" />
-                    <span className="ml-1">Pay</span>
+                    <span className="ml-1">{t('Pay')}</span>
                   </Link>
                 </Button>
               )}
@@ -285,7 +287,7 @@ export function SalesPage() {
         },
       },
     ],
-    [salesBasePath],
+    [salesBasePath, t],
   )
 
   const receivablesColumns = useMemo<ColumnDef<ReceivableRow>[]>(
@@ -449,10 +451,10 @@ export function SalesPage() {
 
   return (
     <PageLayout
-      title={isPelletSales ? 'Pellet / raw sales' : 'Sales & distribution'}
+      title={t(isPelletSales ? 'Pellet / raw sales' : 'Sales & distribution')}
       description={
         isPelletSales
-          ? 'Pellet & raw material invoices, customer credit, and receipts.'
+          ? t('Pellet & raw material invoices, customer credit, and receipts.')
           : shopsEnabled
             ? 'Invoices and shop stock issues'
             : 'Invoices and sales'
@@ -462,7 +464,7 @@ export function SalesPage() {
           <Button asChild size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold">
             <Link to={isPelletSales ? '/pellet-sales/new' : '/sales/new'}>
               <Plus className="size-3.5" />
-              {isPelletSales ? 'New pellet sale' : 'New sale'}
+              {t(isPelletSales ? 'New pellet sale' : 'New sale')}
             </Link>
           </Button>
         ) : null
@@ -473,16 +475,16 @@ export function SalesPage() {
           <div className="grid grid-cols-3 divide-x divide-zinc-200/80 overflow-hidden rounded-lg border border-zinc-200/90 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950">
             <div className="px-2.5 py-2 sm:px-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-                Revenue
+                {t('Revenue')}
               </p>
               <p className="text-sm font-bold tabular-nums text-zinc-900 sm:text-base dark:text-white">
                 {money(totals.revenue)}
               </p>
-              <p className="text-[10px] text-zinc-400">{commercialSales.length} sales</p>
+              <p className="text-[10px] text-zinc-400">{commercialSales.length} {t('Sales').toLowerCase()}</p>
             </div>
             <div className="px-2.5 py-2 sm:px-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-                Unpaid
+                {t('Unpaid')}
               </p>
               <p
                 className={cn(
@@ -498,12 +500,12 @@ export function SalesPage() {
             </div>
             <div className="px-2.5 py-2 sm:px-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-                Paid
+                {t('Paid')}
               </p>
               <p className="text-sm font-bold tabular-nums text-zinc-900 sm:text-base dark:text-white">
                 {paidSales.length}
               </p>
-              <p className="text-[10px] text-zinc-400">Settled</p>
+              <p className="text-[10px] text-zinc-400">{t('Fully settled')}</p>
             </div>
           </div>
         ) : null}

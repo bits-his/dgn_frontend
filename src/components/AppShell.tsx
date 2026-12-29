@@ -66,6 +66,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { MENU_PAGES, userHasMenuKey, type MenuPage } from '@/lib/menuAccess'
+import { useTranslation } from '@/i18n/LanguageContext'
 export type NavItem = {
   to: string
   label: string
@@ -279,6 +280,7 @@ function NavList({
   user: ReturnType<typeof useAuthStore.getState>['user']
   nested?: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-1">
       {items.map((raw) => {
@@ -312,7 +314,7 @@ function NavList({
                 >
                   <Icon className={nested ? 'size-3.5' : 'size-4'} />
                 </span>
-                {item.label}
+                {t(item.label)}
                 {item.badge != null && item.badge > 0 && (
                   <span
                     className={cn(
@@ -333,6 +335,7 @@ function NavList({
 }
 
 export function AppShell() {
+  const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
@@ -503,20 +506,20 @@ export function AppShell() {
         {canSwitchFactory && (
           <div className="mt-3.5">
             <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
-              Switch factory
+              {t('Switch factory')}
             </p>
             <Select
               value={String(user?.organization?.id || '')}
               onValueChange={handleSwitchFactory}
             >
               <SelectTrigger
-                aria-label="Switch factory"
+                aria-label={t('Switch factory')}
                 disabled={switchingFactory}
                 className="h-9 w-full rounded-xl border-white/10 bg-white/5 px-3 text-xs font-medium text-white shadow-none hover:bg-white/10 focus:border-white/25 disabled:opacity-60"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <Building2 className="size-3.5 shrink-0 text-zinc-400" />
-                  <SelectValue placeholder="Select factory" className="text-left text-white" />
+                  <SelectValue placeholder={t('Select factory')} className="text-left text-white" />
                 </span>
               </SelectTrigger>
               <SelectContent className="border-white/10 bg-zinc-900 p-1.5 text-zinc-100 shadow-xl">
@@ -541,7 +544,7 @@ export function AppShell() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
         <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-          {user?.organization?.factoryType === 'GROUP' ? 'Group' : isOutletScoped(user) ? 'Shop' : 'Overview'}
+          {t(user?.organization?.factoryType === 'GROUP' ? 'Group' : isOutletScoped(user) ? 'Shop' : 'Overview')}
         </p>
         {user?.organization?.factoryType === 'GROUP' ? (
           <div className="space-y-4">
@@ -563,7 +566,7 @@ export function AppShell() {
             />
             <div>
               <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                System
+                {t('System')}
               </p>
               <NavList
                 items={[
@@ -614,8 +617,7 @@ export function AppShell() {
                 ...processingNav,
                 ...recyclingNav,
                 ...(user?.organization?.factoryType === 'RECYCLING' ||
-                (user?.organization?.factoryType === 'WASH_ONLY' &&
-                  Boolean(user?.organization?.allowRawMaterialSale))
+                Boolean(user?.organization?.allowRawMaterialSale)
                   ? [{ to: '/pellet-sales', label: 'Pellet / raw sales', icon: Truck }]
                   : []),
               ]
@@ -638,7 +640,7 @@ export function AppShell() {
                   {showRecycleFlow && (
                     <div>
                       <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                        Recycling flow
+                        {t('Recycling flow')}
                       </p>
                       <div className="space-y-1">
                         <NavList items={recycleFlowItems} user={user} onNavigate={() => setMobileOpen(false)} />
@@ -649,7 +651,7 @@ export function AppShell() {
                   {showProdFlow && (
                     <div>
                       <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                        Production flow
+                        {t('Production flow')}
                       </p>
                       <div className="space-y-1">
                         <NavList items={productionNav} user={user} onNavigate={() => setMobileOpen(false)} />
@@ -660,7 +662,7 @@ export function AppShell() {
                   {showOps && (
                     <div>
                       <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                        Operations
+                        {t('Operations')}
                       </p>
                       <div className="space-y-1">
                         <NavList items={opsItems} user={user} onNavigate={() => setMobileOpen(false)} />
@@ -674,7 +676,7 @@ export function AppShell() {
             {salesStockNav.some((i) => canAccessNavItem(user, i)) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                  Sales &amp; stock
+                  {t('Sales & stock')}
                 </p>
                 <NavList items={salesStockNav} user={user} onNavigate={() => setMobileOpen(false)} />
               </div>
@@ -683,7 +685,7 @@ export function AppShell() {
             {financeItems.some((i) => canAccessNavItem(user, i)) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                  Finance
+                  {t('Finance')}
                 </p>
                 <NavList items={financeItems} user={user} onNavigate={() => setMobileOpen(false)} />
               </div>
@@ -692,7 +694,7 @@ export function AppShell() {
             {peopleNav.some((i) => canAccessNavItem(user, i)) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                  People &amp; payroll
+                  {t('People & payroll')}
                 </p>
                 <NavList items={peopleNav} user={user} onNavigate={() => setMobileOpen(false)} />
               </div>
@@ -701,7 +703,7 @@ export function AppShell() {
             {intelligenceItemsWithReport.some((i) => canAccessNavItem(user, i)) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                  Intelligence
+                  {t('Intelligence')}
                 </p>
                 <NavList items={intelligenceItemsWithReport} user={user} onNavigate={() => setMobileOpen(false)} />
               </div>
@@ -709,7 +711,7 @@ export function AppShell() {
 
             <div>
               <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
-                System
+                {t('System')}
               </p>
               <NavList
                 items={systemNav.filter((item) => !(item.to === '/billing' && user?.organization?.parentId))}
@@ -741,7 +743,7 @@ export function AppShell() {
           }}
         >
           <LogOut className="size-4" />
-          Sign out
+          {t('Sign out')}
         </button>
       </div>
     </div>
@@ -781,12 +783,12 @@ export function AppShell() {
              {/* <BrandMark size={32} className="lg:hidden" /> */}
               <div>
                 <p className="text-sm font-semibold tracking-tight">
-                  {user?.organization?.factoryType === 'GROUP' ? 'Group control' : 'Factory floor control'}
+                  {t(user?.organization?.factoryType === 'GROUP' ? 'Group control' : 'Factory floor control')}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
                   {user?.organization?.factoryType === 'GROUP'
-                    ? `${user.organization.name} · All sub-factories`
-                    : 'Batch-first operations · NGN · Africa/Lagos'}
+                    ? `${user.organization.name} · ${t('All sub-factories')}`
+                    : t('Batch-first operations · NGN · Africa/Lagos')}
                 </p>
               </div>
             </div>
@@ -799,7 +801,7 @@ export function AppShell() {
                   title="Turn on browser & PWA notifications"
                 >
                   <BellRing className="size-3.5" />
-                  <span className="hidden sm:inline">Enable alerts</span>
+                  <span className="hidden sm:inline">{t('Enable alerts')}</span>
                 </button>
               )}
               {!isInstalled && isInstallable && (
@@ -810,7 +812,7 @@ export function AppShell() {
                   title="Install Factory Manager"
                 >
                   <Download className="size-3.5 text-violet-600 dark:text-violet-400" />
-                  <span className="hidden sm:inline">Install App</span>
+                  <span className="hidden sm:inline">{t('Install App')}</span>
                 </button>
               )}
               {canSeeAlerts && openCount > 0 && (
@@ -824,12 +826,12 @@ export function AppShell() {
                   onClick={() => navigate('/alerts')}
                 >
                   <Bell className="size-3.5" />
-                  {openCount} alert{openCount === 1 ? '' : 's'}
+                  {t(openCount === 1 ? '{count} alert' : '{count} alerts', { count: openCount })}
                 </button>
               )}
               <div className="hidden items-center gap-2 rounded-full bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-strong)] sm:flex">
                 <GitBranch className="size-3.5" />
-                Traceable batches
+                {t('Traceable batches')}
               </div>
             </div>
           </div>
