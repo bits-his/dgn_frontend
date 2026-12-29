@@ -40,6 +40,7 @@ const PAY_LABEL: Record<string, string> = {
   DAILY: 'Daily',
   HOURLY: 'Hourly',
   PIECE_RATE: 'Per piece',
+  PER_KG: 'Per kg',
 }
 
 function initials(first?: string, last?: string) {

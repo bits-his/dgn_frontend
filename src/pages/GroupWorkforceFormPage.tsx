@@ -35,6 +35,7 @@ const PAY_TYPES = [
   { value: 'DAILY', label: 'Daily wage' },
   { value: 'HOURLY', label: 'Per hour' },
   { value: 'PIECE_RATE', label: 'Per piece' },
+  { value: 'PER_KG', label: 'Per kg' },
 ]
 
 const EMPLOYMENT_TYPES = [
@@ -222,7 +223,13 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
             </label>
             <label className="space-y-1">
               <Label className="text-[11px] font-medium">Role</Label>
-              <Select value={roleType} onValueChange={setRoleType}>
+              <Select
+                value={roleType}
+                onValueChange={(nextRole) => {
+                  setRoleType(nextRole)
+                  if (nextRole === 'PROD_SUPERVISOR') setPayType('PER_KG')
+                }}
+              >
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
@@ -275,7 +282,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
               </Select>
             </label>
             <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Rate</Label>
+              <Label className="text-[11px] font-medium">{payType === 'PER_KG' ? 'Rate per kg (₦)' : 'Rate'}</Label>
               <Input
                 type="number"
                 min="0"

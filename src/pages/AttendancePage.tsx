@@ -34,6 +34,7 @@ type SheetRow = {
   hoursWorked: number
   overtimeHours: number
   piecesProduced: number
+  kgHandled: number
   shiftId: number | null
 }
 
@@ -45,6 +46,7 @@ type DraftEntry = {
   hoursWorked?: string | number
   overtimeHours?: string | number
   piecesProduced?: string | number
+  kgHandled?: string | number
 }
 
 type Sheet = {  businessDate: string
@@ -179,6 +181,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
       hoursWorked: edit?.hoursWorked ?? row.hoursWorked ?? '',
       overtimeHours: edit?.overtimeHours ?? row.overtimeHours ?? '',
       piecesProduced: edit?.piecesProduced ?? row.piecesProduced ?? '',
+      kgHandled: edit?.kgHandled ?? row.kgHandled ?? '',
     }
   }
 
@@ -199,6 +202,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
       hoursWorked: working && hourly ? (String(current.hoursWorked ?? '') !== '' ? current.hoursWorked : status === 'HALF_DAY' ? 4 : 8) : 0,
       overtimeHours: working ? (current.overtimeHours ?? '') : 0,
       piecesProduced: working ? (current.piecesProduced ?? '') : 0,
+      kgHandled: working ? (current.kgHandled ?? '') : 0,
     })
   }
 
@@ -222,6 +226,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
           hoursWorked: Number(entry.hoursWorked ?? 0),
           overtimeHours: Number(entry.overtimeHours ?? 0),
           piecesProduced: Number(entry.piecesProduced ?? 0),
+          kgHandled: Number(entry.kgHandled ?? 0),
         }))
 
       const { data } = await api.post('/labour/attendance', { date, shiftId, entries })
@@ -253,6 +258,10 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
 
   const sheetHasHourly = useMemo(
     () => (sheet.data?.rows ?? []).some((row) => row.payType === 'HOURLY'),
+    [sheet.data],
+  )
+  const sheetHasPerKg = useMemo(
+    () => (sheet.data?.rows ?? []).some((row) => row.payType === 'PER_KG'),
     [sheet.data],
   )
 
@@ -321,6 +330,30 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
             },
           ]
         : []),
+      ...(sheetHasPerKg
+        ? [
+            {
+              id: 'kg',
+              header: 'Kg',
+              cell: ({ row }: { row: { original: SheetRow } }) => {
+                const entry = effective(row.original)
+                if (row.original.payType !== 'PER_KG') return '—'
+                const editable = entry.status !== 'ABSENT' && entry.status !== 'LEAVE'
+                if (!editable) return '—'
+                return (
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    className="h-8 w-20 text-xs"
+                    disabled={!canManage}
+                    value={String(entry.kgHandled ?? '')}
+                    onChange={(e) => patch(row.original, { kgHandled: e.target.value })}
+                  />
+                )
+              },
+            },
+          ]
+        : []),
       {
         id: 'ot',
         header: 'Overtime (hrs)',
@@ -348,7 +381,7 @@ function AttendanceSheet({ canManage }: { canManage: boolean }) {
         cell: ({ row }) => (draft[row.original.employeeId] ? 'Changed' : row.original.recorded ? 'Saved' : 'Not marked'),
       },
     ],
-    [canManage, sheet.data, draft, sheetHasHourly],
+    [canManage, sheet.data, draft, sheetHasHourly, sheetHasPerKg],
   )
 
   const t = sheet.data?.totals

@@ -121,17 +121,31 @@ const PAY_TYPE_LABEL: Record<string, string> = {
   DAILY: 'Daily wage',
   HOURLY: 'Per hour',
   PIECE_RATE: 'Per piece',
+  PER_KG: 'Per kg',
 }
 
 function isSalaryPayType(payType: string) {
   return payType === 'MONTHLY' || payType === 'WEEKLY' || payType === 'BIWEEKLY'
 }
 
+function payRateLabel(payType: string) {
+  if (isSalaryPayType(payType)) return 'Salary (₦)'
+  if (payType === 'PER_KG') return 'Rate per kg (₦)'
+  if (payType === 'HOURLY') return 'Rate per hour (₦)'
+  if (payType === 'PIECE_RATE' || payType === 'PIECE') return 'Rate per piece (₦)'
+  return 'Rate (₦)'
+}
+
 function payRatePlaceholder(payType: string) {
   if (payType === 'MONTHLY') return 'e.g. 150000'
   if (payType === 'WEEKLY') return 'e.g. 25000'
   if (payType === 'BIWEEKLY') return 'e.g. 50000'
+  if (payType === 'PER_KG') return 'e.g. 5'
   return 'e.g. 3500'
+}
+
+function payTypeForRole(roleType: string, currentPayType: string) {
+  return String(roleType || '').toUpperCase() === 'PROD_SUPERVISOR' ? 'PER_KG' : currentPayType
 }
 
 function money(n: number) {
@@ -2060,7 +2074,12 @@ export function NewEmployeeForm({
                 value={form.roleType}
                 onValueChange={(val) => {
                   const match = ROLE_OPTIONS.find((r) => r.code === val)
-                  setForm((prev) => ({ ...prev, roleType: val, designation: match?.label || val }))
+                  setForm((prev) => ({
+                    ...prev,
+                    roleType: val,
+                    designation: match?.label || val,
+                    payType: payTypeForRole(val, prev.payType),
+                  }))
                 }}
               >
                 <SelectTrigger className="h-8 text-xs">
@@ -2113,7 +2132,7 @@ export function NewEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
+            {payRateLabel(form.payType)}
           </Label>
           <Input
             className="h-8 text-xs"
@@ -2304,7 +2323,12 @@ function EditEmployeeForm({
                 value={form.roleType}
                 onValueChange={(val) => {
                   const match = ROLE_OPTIONS.find((r) => r.code === val)
-                  setForm((prev) => ({ ...prev, roleType: val, designation: match?.label || val }))
+                  setForm((prev) => ({
+                    ...prev,
+                    roleType: val,
+                    designation: match?.label || val,
+                    payType: payTypeForRole(val, prev.payType),
+                  }))
                 }}
               >
                 <SelectTrigger className="h-8 text-xs">
@@ -2357,7 +2381,7 @@ function EditEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
+            {payRateLabel(form.payType)}
           </Label>
           <Input
             className="h-8 text-xs font-semibold"
