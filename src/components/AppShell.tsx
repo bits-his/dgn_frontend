@@ -552,6 +552,8 @@ export function AppShell() {
                 { to: '/group/inventory', label: 'Factory stock', icon: Warehouse },
                 { to: '/group/sales', label: 'Sales & balances', icon: Truck },
                 { to: '/group/expenses', label: 'Expenses & approvals', icon: Receipt },
+                { to: '/group/directory/staff', label: 'Staff', icon: Users },
+                { to: '/group/directory/operators', label: 'Operators', icon: HardHat },
                 { to: '/group/people', label: 'Payroll & attendance', icon: ClipboardCheck },
                 { to: '/group/alerts', label: 'Alerts', icon: Bell },
                 { to: '/group/reports', label: 'Reports', icon: BarChart2 },

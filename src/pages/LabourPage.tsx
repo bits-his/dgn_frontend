@@ -117,9 +117,21 @@ export type Employee = {
 const PAY_TYPE_LABEL: Record<string, string> = {
   MONTHLY: 'Monthly salary',
   WEEKLY: 'Weekly wage',
+  BIWEEKLY: 'Bi-weekly wage',
   DAILY: 'Daily wage',
   HOURLY: 'Per hour',
   PIECE_RATE: 'Per piece',
+}
+
+function isSalaryPayType(payType: string) {
+  return payType === 'MONTHLY' || payType === 'WEEKLY' || payType === 'BIWEEKLY'
+}
+
+function payRatePlaceholder(payType: string) {
+  if (payType === 'MONTHLY') return 'e.g. 150000'
+  if (payType === 'WEEKLY') return 'e.g. 25000'
+  if (payType === 'BIWEEKLY') return 'e.g. 50000'
+  return 'e.g. 3500'
 }
 
 function money(n: number) {
@@ -2101,7 +2113,7 @@ export function NewEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {form.payType === 'MONTHLY' || form.payType === 'WEEKLY' ? 'Salary (₦)' : 'Rate (₦)'}
+            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
           </Label>
           <Input
             className="h-8 text-xs"
@@ -2109,7 +2121,7 @@ export function NewEmployeeForm({
             inputMode="decimal"
             value={form.payRate}
             onChange={set('payRate')}
-            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000' : form.payType === 'WEEKLY' ? 'e.g. 25000' : 'e.g. 3500'}
+            placeholder={payRatePlaceholder(form.payType)}
           />
         </div>
         <div>
@@ -2345,7 +2357,7 @@ function EditEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {form.payType === 'MONTHLY' || form.payType === 'WEEKLY' ? 'Salary (₦)' : 'Rate (₦)'}
+            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
           </Label>
           <Input
             className="h-8 text-xs font-semibold"
@@ -2353,7 +2365,7 @@ function EditEmployeeForm({
             inputMode="decimal"
             value={form.payRate}
             onChange={set('payRate')}
-            placeholder={form.payType === 'MONTHLY' ? 'e.g. 150000' : form.payType === 'WEEKLY' ? 'e.g. 25000' : 'e.g. 3500'}
+            placeholder={payRatePlaceholder(form.payType)}
           />
         </div>
         <div>

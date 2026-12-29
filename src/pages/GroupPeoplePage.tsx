@@ -7,12 +7,21 @@ import { cn } from '@/lib/utils'
 
 type PeopleData = {
   factories: Array<{ id: number; name: string; factoryType: string }>
-  totals: { employees: number; presentToday: number; absentToday: number; wageBill: number }
+  totals: {
+    employees: number
+    staff: number
+    operators: number
+    presentToday: number
+    absentToday: number
+    wageBill: number
+  }
   byFactory: Array<{
     id: number
     name: string
     factoryType: string
     employees: number
+    staff: number
+    operators: number
     presentToday: number
     absentToday: number
     latestWageBill: number
@@ -80,8 +89,10 @@ export function GroupPeoplePage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3">
               <Tile label="Active employees" value={String(d.totals.employees)} />
+              <Tile label="Staff" value={String(d.totals.staff ?? 0)} />
+              <Tile label="Operators" value={String(d.totals.operators ?? 0)} />
               <Tile label="Present today" value={String(d.totals.presentToday)} tone="good" />
               <Tile label="Absent today" value={String(d.totals.absentToday)} tone={d.totals.absentToday > 0 ? 'warn' : 'neutral'} />
               <Tile label="Recent wage bill" value={formatMoney(d.totals.wageBill, 'NGN', { maximumFractionDigits: 0 })} />
@@ -96,6 +107,8 @@ export function GroupPeoplePage() {
                   <thead className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-4 py-2">Factory</th>
+                      <th className="px-3 py-2 text-right">Staff</th>
+                      <th className="px-3 py-2 text-right">Operators</th>
                       <th className="px-3 py-2 text-right">Employees</th>
                       <th className="px-3 py-2 text-right">Present</th>
                       <th className="px-3 py-2 text-right">Absent</th>
@@ -106,6 +119,8 @@ export function GroupPeoplePage() {
                     {d.byFactory.map((f) => (
                       <tr key={f.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-2.5 font-semibold text-slate-900">{f.name}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{f.staff ?? 0}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{f.operators ?? 0}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{f.employees}</td>
                         <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-emerald-700">{f.presentToday}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-amber-700">{f.absentToday}</td>

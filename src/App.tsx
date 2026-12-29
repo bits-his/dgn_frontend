@@ -119,6 +119,8 @@ const GroupReportsPage = lazy(() => import('@/pages/GroupReportsPage').then((m) 
 const GroupOrdersPage = lazy(() => import('@/pages/GroupOrdersPage').then((m) => ({ default: m.GroupOrdersPage })))
 const GroupStaffPage = lazy(() => import('@/pages/GroupStaffPage').then((m) => ({ default: m.GroupStaffPage })))
 const GroupStaffFormPage = lazy(() => import('@/pages/GroupStaffFormPage').then((m) => ({ default: m.GroupStaffFormPage })))
+const GroupWorkforcePage = lazy(() => import('@/pages/GroupWorkforcePage').then((m) => ({ default: m.GroupWorkforcePage })))
+const GroupWorkforceFormPage = lazy(() => import('@/pages/GroupWorkforceFormPage').then((m) => ({ default: m.GroupWorkforceFormPage })))
 import { InterCompanyPage } from '@/pages/InterCompanyPage'
 import { TollingPage } from '@/pages/TollingPage'
 import { TollingInvoicePage } from '@/pages/TollingInvoicePage'
@@ -286,6 +288,15 @@ function App() {
                 <Route path="/group/alerts" element={<GroupAlertsPage />} />
                 <Route path="/group/reports" element={<GroupReportsPage />} />
                 <Route path="/group/orders" element={<GroupOrdersPage />} />
+                <Route path="/group/directory/staff" element={<GroupWorkforcePage directory="staff" />} />
+                <Route path="/group/directory/staff/new" element={<GroupWorkforceFormPage directory="staff" />} />
+                <Route path="/group/directory/staff/:orgId/:id" element={<GroupWorkforceFormPage directory="staff" />} />
+                <Route path="/group/directory/operators" element={<GroupWorkforcePage directory="operators" />} />
+                <Route path="/group/directory/operators/new" element={<GroupWorkforceFormPage directory="operators" />} />
+                <Route
+                  path="/group/directory/operators/:orgId/:id"
+                  element={<GroupWorkforceFormPage directory="operators" />}
+                />
                 <Route path="/group/staff" element={<GroupStaffPage />} />
                 <Route path="/group/staff/new" element={<GroupStaffFormPage />} />
                 <Route path="/group/staff/:id" element={<GroupStaffFormPage />} />

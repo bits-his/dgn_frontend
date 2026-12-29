@@ -24,6 +24,7 @@ import type { Employee, OutletOption, ShiftOption, OperatorTeam } from '@/pages/
 const PAY_TYPES = [
   { value: 'MONTHLY', label: 'Monthly salary' },
   { value: 'WEEKLY', label: 'Weekly wage' },
+  { value: 'BIWEEKLY', label: 'Bi-weekly wage' },
   { value: 'DAILY', label: 'Daily wage' },
   { value: 'HOURLY', label: 'Per hour' },
   { value: 'PIECE', label: 'Per piece' },
