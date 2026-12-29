@@ -121,17 +121,31 @@ const PAY_TYPE_LABEL: Record<string, string> = {
   DAILY: 'Daily wage',
   HOURLY: 'Per hour',
   PIECE_RATE: 'Per piece',
+  PER_KG: 'Per kg',
 }
 
 function isSalaryPayType(payType: string) {
   return payType === 'MONTHLY' || payType === 'WEEKLY' || payType === 'BIWEEKLY'
 }
 
+function payRateLabel(payType: string) {
+  if (isSalaryPayType(payType)) return 'Salary (₦)'
+  if (payType === 'PER_KG') return 'Rate per kg (₦)'
+  if (payType === 'HOURLY') return 'Rate per hour (₦)'
+  if (payType === 'PIECE_RATE' || payType === 'PIECE') return 'Rate per piece (₦)'
+  return 'Rate (₦)'
+}
+
 function payRatePlaceholder(payType: string) {
   if (payType === 'MONTHLY') return 'e.g. 150000'
   if (payType === 'WEEKLY') return 'e.g. 25000'
   if (payType === 'BIWEEKLY') return 'e.g. 50000'
+  if (payType === 'PER_KG') return 'e.g. 5'
   return 'e.g. 3500'
+}
+
+function payTypeForRole(roleType: string, currentPayType: string) {
+  return String(roleType || '').toUpperCase() === 'PROD_SUPERVISOR' ? 'PER_KG' : currentPayType
 }
 
 function money(n: number) {
@@ -740,7 +754,9 @@ function Workforce({
                 {isOperators ? 'Edit operator' : 'Edit staff member'} · {editStaff.name}
               </DialogTitle>
               <DialogDescription>
-                Update name, wage rate, and shifts. Wages are calculated on Payroll from attendance.
+                {isOperators
+                  ? 'Update name, wage rate, shifts, and factory when this site has sub-factories.'
+                  : 'Update name, wage rate, and shifts. Wages are calculated on Payroll from attendance.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -2060,7 +2076,12 @@ export function NewEmployeeForm({
                 value={form.roleType}
                 onValueChange={(val) => {
                   const match = ROLE_OPTIONS.find((r) => r.code === val)
-                  setForm((prev) => ({ ...prev, roleType: val, designation: match?.label || val }))
+                  setForm((prev) => ({
+                    ...prev,
+                    roleType: val,
+                    designation: match?.label || val,
+                    payType: payTypeForRole(val, prev.payType),
+                  }))
                 }}
               >
                 <SelectTrigger className="h-8 text-xs">
@@ -2113,7 +2134,7 @@ export function NewEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
+            {payRateLabel(form.payType)}
           </Label>
           <Input
             className="h-8 text-xs"
@@ -2195,10 +2216,21 @@ function EditEmployeeForm({
   onSaved: () => void
 }) {
   const isOperators = kind === 'operators'
+  const user = useAuthStore((s) => s.user)
+  const currentOrgId = Number(user?.organization?.id || 0)
+  const parentId = Number(user?.organization?.parentId || 0)
+  const siblingFactories = (user?.accessibleFactories || []).filter(
+    (factory) =>
+      factory.factoryType !== 'GROUP' &&
+      parentId > 0 &&
+      Number(factory.parentId) === parentId,
+  )
+  const canMoveFactory = isOperators && Boolean(user?.isGroupAdmin) && siblingFactories.length > 1
   const nameParts = (employee.name || '').trim().split(' ')
   const defaultFirst = employee.firstname || nameParts[0] || ''
   const defaultLast = employee.lastname || nameParts.slice(1).join(' ') || ''
 
+  const [factoryId, setFactoryId] = useState(String(currentOrgId || ''))
   const [form, setForm] = useState({
     firstname: defaultFirst,
     lastname: defaultLast,
@@ -2250,6 +2282,12 @@ function EditEmployeeForm({
         isActive: form.isActive,
         shiftIds,
       })
+      const nextFactoryId = Number(factoryId)
+      if (canMoveFactory && nextFactoryId > 0 && nextFactoryId !== currentOrgId) {
+        await api.patch(`/group/employees/${currentOrgId}/${employee.id}`, {
+          organizationId: nextFactoryId,
+        })
+      }
       onSaved()
     } catch (err: unknown) {
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -2278,6 +2316,23 @@ function EditEmployeeForm({
           <Label className="text-xs mb-1 block">Phone</Label>
           <Input className="h-8 text-xs" value={form.phone} onChange={set('phone')} />
         </div>
+        {canMoveFactory ? (
+          <div>
+            <Label className="text-xs mb-1 block">Factory</Label>
+            <Select value={factoryId} onValueChange={setFactoryId}>
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue placeholder="Select factory" />
+              </SelectTrigger>
+              <SelectContent>
+                {siblingFactories.map((factory) => (
+                  <SelectItem key={factory.id} value={String(factory.id)}>
+                    {factory.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
         {!isOperators && (
             <div>
               <Label className="text-xs mb-1 block">Department</Label>
@@ -2304,7 +2359,12 @@ function EditEmployeeForm({
                 value={form.roleType}
                 onValueChange={(val) => {
                   const match = ROLE_OPTIONS.find((r) => r.code === val)
-                  setForm((prev) => ({ ...prev, roleType: val, designation: match?.label || val }))
+                  setForm((prev) => ({
+                    ...prev,
+                    roleType: val,
+                    designation: match?.label || val,
+                    payType: payTypeForRole(val, prev.payType),
+                  }))
                 }}
               >
                 <SelectTrigger className="h-8 text-xs">
@@ -2357,7 +2417,7 @@ function EditEmployeeForm({
         </div>
         <div>
           <Label className="text-xs mb-1 block">
-            {isSalaryPayType(form.payType) ? 'Salary (₦)' : 'Rate (₦)'}
+            {payRateLabel(form.payType)}
           </Label>
           <Input
             className="h-8 text-xs font-semibold"

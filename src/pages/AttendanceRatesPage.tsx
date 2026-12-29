@@ -29,6 +29,7 @@ const PAY_TYPES = [
   ['MONTHLY', 'Monthly salary'],
   ['HOURLY', 'Per hour'],
   ['PIECE_RATE', 'Per piece'],
+  ['PER_KG', 'Per kg'],
 ]
 
 export function AttendanceRatesPage() {

@@ -35,6 +35,7 @@ const PAY_TYPES = [
   { value: 'DAILY', label: 'Daily wage' },
   { value: 'HOURLY', label: 'Per hour' },
   { value: 'PIECE_RATE', label: 'Per piece' },
+  { value: 'PER_KG', label: 'Per kg' },
 ]
 
 const EMPLOYMENT_TYPES = [
@@ -74,6 +75,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
   })
 
   const factories = metaQuery.data?.factories || []
+  const childFactories = factories.filter((f) => f.factoryType !== 'GROUP')
   const [organizationId, setOrganizationId] = useState(preselectedOrgId)
   const [firstname, setFirstname] = useState('')
   const [lastname, setLastname] = useState('')
@@ -102,10 +104,20 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
   }, [isEdit, personQuery.data, hydrated, isOperators])
 
   useEffect(() => {
-    if (!isEdit && !organizationId && factories.length > 0) {
-      setOrganizationId(String(factories[0].id))
+    if (isEdit) return
+    const selected = factories.find((f) => String(f.id) === organizationId)
+    if ((!organizationId || selected?.factoryType === 'GROUP') && childFactories.length > 0) {
+      setOrganizationId(String(childFactories[0].id))
     }
-  }, [isEdit, factories, organizationId])
+  }, [isEdit, factories, childFactories, organizationId])
+
+  const currentFactory = factories.find((f) => String(f.id) === organizationId) || null
+  const pickerFactories = isEdit
+    ? [
+        ...(currentFactory?.factoryType === 'GROUP' ? [currentFactory] : []),
+        ...childFactories,
+      ]
+    : childFactories
 
   const save = useMutation({
     mutationFn: async () => {
@@ -154,8 +166,12 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
       }
       description={
         isOperators
-          ? 'Assign them to a sub-factory. Role can be Operator or Helper.'
-          : 'Assign them to a sub-factory. Operator and Helper roles stay on the Operators list.'
+          ? isEdit
+            ? 'Change their sub-factory, role, or pay. Role can be Operator or Helper.'
+            : 'Assign them to a sub-factory. Role can be Operator or Helper.'
+          : isEdit
+            ? 'Change their sub-factory, role, or pay. Operator and Helper roles stay on the Operators list.'
+            : 'Assign them to a sub-factory. Operator and Helper roles stay on the Operators list.'
       }
     >
       <form
@@ -172,21 +188,23 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
       >
         <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
           <p className="text-xs font-semibold text-slate-900">Sub-factory</p>
+          {isEdit && currentFactory?.factoryType === 'GROUP' ? (
+            <p className="text-[11px] text-slate-500">This person is still on the group. Choose a sub-factory to move them.</p>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
-            {factories.map((f) => (
+            {pickerFactories.map((f) => (
               <button
                 key={f.id}
                 type="button"
-                disabled={isEdit}
                 onClick={() => setOrganizationId(String(f.id))}
                 className={cn(
-                  'rounded-lg border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed',
+                  'rounded-lg border px-2.5 py-1 text-xs font-semibold transition',
                   String(f.id) === organizationId
                     ? 'border-slate-900 bg-slate-900 text-white'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
                 )}
               >
-                {f.name}
+                {f.factoryType === 'GROUP' ? `${f.name} (Group)` : f.name}
               </button>
             ))}
           </div>
@@ -222,7 +240,13 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
             </label>
             <label className="space-y-1">
               <Label className="text-[11px] font-medium">Role</Label>
-              <Select value={roleType} onValueChange={setRoleType}>
+              <Select
+                value={roleType}
+                onValueChange={(nextRole) => {
+                  setRoleType(nextRole)
+                  if (nextRole === 'PROD_SUPERVISOR') setPayType('PER_KG')
+                }}
+              >
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
@@ -275,7 +299,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
               </Select>
             </label>
             <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Rate</Label>
+              <Label className="text-[11px] font-medium">{payType === 'PER_KG' ? 'Rate per kg (₦)' : 'Rate'}</Label>
               <Input
                 type="number"
                 min="0"

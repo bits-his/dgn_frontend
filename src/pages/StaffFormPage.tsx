@@ -27,7 +27,8 @@ const PAY_TYPES = [
   { value: 'BIWEEKLY', label: 'Bi-weekly wage' },
   { value: 'DAILY', label: 'Daily wage' },
   { value: 'HOURLY', label: 'Per hour' },
-  { value: 'PIECE', label: 'Per piece' },
+  { value: 'PIECE_RATE', label: 'Per piece' },
+  { value: 'PER_KG', label: 'Per kg' },
 ]
 
 const EMPLOYMENT_TYPES = [
@@ -144,7 +145,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         ? String(existing.employmentType).toUpperCase()
         : 'PERMANENT',
     )
-    setPayType(existing.payType || 'MONTHLY')
+    setPayType(existing.payType === 'PIECE' ? 'PIECE_RATE' : existing.payType || 'MONTHLY')
     setPayRate(String(existing.payRate ?? 0))
     setOvertimeRate(String(existing.overtimeRate ?? 0))
     setShiftIds(existing.shiftIds || (existing.defaultShiftId ? [existing.defaultShiftId] : []))
@@ -195,6 +196,7 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
 
   const handleRoleChange = (nextRole: string) => {
     setRoleType(nextRole)
+    if (nextRole === 'PROD_SUPERVISOR') setPayType('PER_KG')
     const defaults = (ROLE_DEFAULT_MENU_ACCESS[nextRole] || []).filter((key) =>
       menuItems.some((item) => item.key === key),
     )
@@ -483,7 +485,9 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-[11px] font-medium text-slate-700">Pay rate (₦)</Label>
+                <Label className="text-[11px] font-medium text-slate-700">
+                  {payType === 'PER_KG' ? 'Rate per kg (₦)' : 'Pay rate (₦)'}
+                </Label>
                 <Input className="h-8 text-xs text-slate-900 tabular-nums" type="number" min="0" step="any" value={payRate} onChange={(e) => setPayRate(e.target.value)} />
               </div>
               <div className="space-y-1">

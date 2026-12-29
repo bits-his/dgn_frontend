@@ -37,6 +37,7 @@ type PreviewLine = {
   hoursWorked: number
   overtimeHours: number
   piecesProduced: number
+  kgHandled?: number
   basePay: number
   overtimePay: number
   deductions: number
@@ -110,6 +111,7 @@ type RunLine = {
   hoursWorked: number
   overtimeHours: number
   piecesProduced: number
+  kgHandled?: number
   basePay: number
   overtimePay: number
   bonus: number
@@ -130,6 +132,7 @@ const PAY_TYPE_LABEL: Record<string, string> = {
   DAILY: 'Daily',
   HOURLY: 'Hourly',
   PIECE_RATE: 'Per piece',
+  PER_KG: 'Per kg',
 }
 
 function money(n: number) {
@@ -445,8 +448,10 @@ function PayrollPreview({ onCreated }: { onCreated: () => void }) {
           return (
             <div className="text-xs text-zinc-700 space-y-0.5">
               <p>{fmt(l.daysWorked)} day{l.daysWorked !== 1 ? 's' : ''}{l.daysAbsent > 0 ? `, ${fmt(l.daysAbsent)} absent` : ''}</p>
+              {l.payType === 'PER_KG' ? <p className="text-[11px] text-zinc-500">{fmt(l.kgHandled || 0)} kg</p> : null}
               <p className="text-[11px] text-zinc-400">
                 {PAY_TYPE_LABEL[l.payType] ?? l.payType} · {money(l.payRate)}
+                {l.payType === 'PER_KG' ? '/kg' : ''}
               </p>
             </div>
           )
@@ -800,6 +805,7 @@ function RunDetailView({
             <div className="text-xs text-zinc-700">
               <p>
                 {fmt(l.daysWorked)} days{l.daysAbsent > 0 ? `, ${fmt(l.daysAbsent)} absent` : ''} · {fmt(l.hoursWorked)} hrs
+                {l.payType === 'PER_KG' ? ` · ${fmt(l.kgHandled || 0)} kg` : ''}
               </p>
               {l.overtimeHours > 0 && (
                 <p className="text-[11px] text-zinc-500">OT: {fmt(l.overtimeHours)} hrs</p>
