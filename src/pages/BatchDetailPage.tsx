@@ -12,6 +12,7 @@ import { ArrowRight, ChevronDown, ChevronUp, Pencil, Wrench } from 'lucide-react
 import { PhotoGallery } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
 import type { PhotoMeta } from '@/lib/photoLocation'
+import { useAuthStore } from '@/stores/auth-store'
 
 function money(n: number | null | undefined) {
   if (n == null || !Number.isFinite(Number(n))) return '—'
@@ -195,6 +196,8 @@ type ProcessRunRow = {
 export function BatchDetailPage() {
   const { batchNumber = '' } = useParams()
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const crushedSalesOn = Boolean(user?.organization?.allowCrushedMaterialSale)
   const [stockAuditOpen, setStockAuditOpen] = useState(true)
 
   const detail = useQuery({
@@ -941,11 +944,20 @@ export function BatchDetailPage() {
     const remaining = Number(batch.qtyRemaining || 0) > 0
     const nextAction =
       batch.batchType === 'CRUSH' && remaining && !hasRecrushing ? (
-        <Button size="sm" className="h-8 text-xs font-semibold" asChild>
-          <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
-            Process washing →
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {crushedSalesOn ? (
+            <Button size="sm" variant="outline" className="h-8 text-xs font-semibold" asChild>
+              <Link to={`/pellet-sales/new?tab=crushed&batch=${encodeURIComponent(batch.batchNumber)}`}>
+                Sell crushed
+              </Link>
+            </Button>
+          ) : null}
+          <Button size="sm" className="h-8 text-xs font-semibold" asChild>
+            <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
+              Process washing →
+            </Link>
+          </Button>
+        </div>
       ) : batch.batchType === 'WASH' && remaining ? (
         <Button size="sm" className="h-8 text-xs font-semibold" asChild>
           <Link to={`/process/recrushing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>

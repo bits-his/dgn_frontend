@@ -156,6 +156,19 @@ function ProductionRunRedirect() {
   return <Navigate to="/production" replace />
 }
 
+function CrushedSaleNewRedirect() {
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  if (!params.get('tab')) params.set('tab', 'crushed')
+  const query = params.toString()
+  return <Navigate to={`/pellet-sales/new${query ? `?${query}` : ''}`} replace />
+}
+
+function CrushedSaleDetailRedirect() {
+  const { saleNumber } = useParams()
+  return <Navigate to={`/pellet-sales/${saleNumber}`} replace />
+}
+
 function PlanEditRedirect() {
   const { id } = useParams()
   return <Navigate to={`/platform/billing/plans/${id}`} replace />
@@ -325,6 +338,9 @@ function App() {
                 <Route path="/pellet-sales" element={<SalesPage />} />
                 <Route path="/pellet-sales/new" element={<NewSalePage />} />
                 <Route path="/pellet-sales/:saleNumber" element={<SaleDetailPage />} />
+                <Route path="/crushed-sales" element={<Navigate to="/pellet-sales" replace />} />
+                <Route path="/crushed-sales/new" element={<CrushedSaleNewRedirect />} />
+                <Route path="/crushed-sales/:saleNumber" element={<CrushedSaleDetailRedirect />} />
                 <Route path="/sales" element={<SalesPage />} />
                 <Route path="/sales/new" element={<NewSalePage />} />
                 <Route path="/sales/:saleNumber" element={<SaleDetailPage />} />

@@ -142,7 +142,7 @@ export function AnnouncementsPage() {
                   <SelectContent>
                     <SelectItem value="ALL">All staff</SelectItem>
                     <SelectItem value="ADMIN,FACTORY_MANAGER">Managers & admins</SelectItem>
-                    <SelectItem value="OPERATOR,WORKER">Floor operators</SelectItem>
+                    <SelectItem value="OPERATOR,HELPER,WORKER">Floor operators</SelectItem>
                     <SelectItem value="SALES_OFFICER,OUTLET_SELLER">Sales team</SelectItem>
                   </SelectContent>
                 </Select>

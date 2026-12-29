@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
-import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
@@ -145,19 +144,9 @@ function fmt(n: number, digits = 1) {
 export function RecycleStorePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const user = useAuthStore((s) => s.user)
-  const canSellDirect = Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
   const [search, setSearch] = useState('')
   const [successBanner, setSuccessBanner] = useState('')
   const [errorBanner, setErrorBanner] = useState('')
-
-  const [sellRow, setSellRow] = useState<RecycleColorRow | null>(null)
-  const [sellQty, setSellQty] = useState('')
-  const [sellPrice, setSellPrice] = useState('')
-  const [sellBuyer, setSellBuyer] = useState('')
-  const [sellNotes, setSellNotes] = useState('')
-  const [sellError, setSellError] = useState('')
-  const [selling, setSelling] = useState(false)
 
   const [transferBatch, setTransferBatch] = useState<RecycleColorRow | null>(null)
   const [transferDest, setTransferDest] = useState<'material_store' | 'recycling'>('material_store')
@@ -243,54 +232,6 @@ export function RecycleStorePage() {
     setTransferDest('material_store')
     setTransferQty(String(row.colorQty))
     setTransferError('')
-  }
-
-  const openSellModal = (row: RecycleColorRow) => {
-    setSellRow(row)
-    setSellQty(String(row.colorQty))
-    setSellPrice('')
-    setSellBuyer('')
-    setSellNotes('')
-    setSellError('')
-  }
-
-  const handleSell = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!sellRow) return
-    const qty = Number(sellQty)
-    if (!(qty > 0)) {
-      setSellError('Enter how many kg to sell.')
-      return
-    }
-    if (qty > sellRow.colorQty + 0.001) {
-      setSellError(`Only ${fmt(sellRow.colorQty, 1)} kg available for this color.`)
-      return
-    }
-    setSelling(true)
-    setSellError('')
-    try {
-      const { data } = await api.post(
-        `/recycle-store/${encodeURIComponent(sellRow.batchNumber)}/sell`,
-        {
-          qty,
-          unitPrice: Number(sellPrice) || 0,
-          buyerName: sellBuyer.trim() || 'Cash buyer',
-          colorCode: sellRow.colorCode || undefined,
-          notes: sellNotes.trim() || undefined,
-        },
-      )
-      setSuccessBanner(data.message || `Sold ${fmt(qty, 1)} kg from ${sellRow.batchNumber}.`)
-      setSellRow(null)
-      await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
-      await queryClient.invalidateQueries({ queryKey: ['inventory'] })
-    } catch (err: unknown) {
-      setSellError(
-        (err as { response?: { data?: { err?: string } } })?.response?.data?.err ||
-          'Could not record sale.',
-      )
-    } finally {
-      setSelling(false)
-    }
   }
 
   const openWriteOffModal = (row: RecycleColorRow) => {
@@ -482,17 +423,6 @@ export function RecycleStorePage() {
         header: '',
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-1.5">
-            {canSellDirect ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 px-2.5 text-xs font-semibold border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-                onClick={() => openSellModal(row.original as RecycleColorRow)}
-              >
-                Sell
-              </Button>
-            ) : null}
             <Button
               type="button"
               size="sm"
@@ -621,68 +551,6 @@ export function RecycleStorePage() {
           )}
         </div>
       </div>
-
-      <Dialog
-        open={Boolean(sellRow)}
-        onOpenChange={(open) => {
-          if (!open && !selling) setSellRow(null)
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Sell recycled stock</DialogTitle>
-            <DialogDescription>
-              Sell directly from Recycle Store without moving through finished goods.
-            </DialogDescription>
-          </DialogHeader>
-          {sellRow ? (
-            <form onSubmit={handleSell} className="space-y-3">
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-zinc-500">Batch</span>
-                  <span className="font-mono font-semibold">{sellRow.batchNumber}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-500">Color / Stage</span>
-                  <span className="font-medium">{sellRow.colorLabel} · {sellRow.stage}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-500">Available</span>
-                  <span className="font-bold text-emerald-700">{fmt(sellRow.colorQty, 1)} kg</span>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">kg to sell</label>
-                  <Input type="number" min="0.01" step="any" value={sellQty} onChange={(e) => setSellQty(e.target.value)} required />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Price / kg (₦)</label>
-                  <Input type="number" min="0" step="any" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} placeholder="0" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Buyer name</label>
-                <Input value={sellBuyer} onChange={(e) => setSellBuyer(e.target.value)} placeholder="Cash buyer" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">Notes (optional)</label>
-                <Input value={sellNotes} onChange={(e) => setSellNotes(e.target.value)} />
-              </div>
-              {(Number(sellQty) || 0) * (Number(sellPrice) || 0) > 0 ? (
-                <p className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-900">
-                  Total: <strong>₦{((Number(sellQty) || 0) * (Number(sellPrice) || 0)).toLocaleString()}</strong>
-                </p>
-              ) : null}
-              {sellError ? <p className="text-xs text-red-600">{sellError}</p> : null}
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setSellRow(null)} disabled={selling}>Cancel</Button>
-                <Button type="submit" disabled={selling}>{selling ? 'Saving…' : 'Record sale'}</Button>
-              </div>
-            </form>
-          ) : null}
-        </DialogContent>
-      </Dialog>
 
       <Dialog
         open={Boolean(transferBatch)}

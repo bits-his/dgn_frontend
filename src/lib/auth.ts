@@ -62,6 +62,7 @@ export type AuthUser = {
     allowSalesDiscount?: boolean
     maxDiscountPercent?: number
     allowRawMaterialSale?: boolean
+    allowCrushedMaterialSale?: boolean
     enableWorkTargets?: boolean
     approvalMode?: 'ADMIN_OR_MANAGER' | 'MANAGER_THEN_ADMIN' | 'ADMIN_ONLY' | string
   } | null

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, CreditCard, Pencil, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -151,6 +151,11 @@ function methodLabel(method?: string | null) {
 
 export function SaleDetailPage() {
   const { saleNumber } = useParams()
+  const location = useLocation()
+  const salesListPath =
+    location.pathname.startsWith('/pellet-sales') || location.pathname.startsWith('/crushed-sales')
+      ? '/pellet-sales'
+      : '/sales'
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canSell = hasPermission(user, 'sales.create')
@@ -184,7 +189,7 @@ export function SaleDetailPage() {
     return (
       <Card>
         <p className="text-sm text-red-700">That sale could not be found.</p>
-        <Link className="dgn-btn dgn-btn-secondary mt-4" to="/sales">
+        <Link className="dgn-btn dgn-btn-secondary mt-4" to={salesListPath}>
           Back to sales
         </Link>
       </Card>
@@ -213,7 +218,7 @@ export function SaleDetailPage() {
       title={s.saleNumber}
       description={`${s.customer?.name || 'Customer'} · ${typeLabel}`}
       back={true}
-      backTo="/sales"
+      backTo={salesListPath}
       backLabel="Back"
       actions={
         !isTransfer ? (

@@ -71,6 +71,9 @@ export type DistributorRow = {
   region: string | null
   paymentTermsDays: number
   creditLimit: number
+  isMaterialCustomer?: boolean
+  materialCreditLimit?: number
+  materialCredit?: DistributorCredit | null
   advanceBalance?: number
   notes: string | null
   distributorKind?: 'INTERNAL' | 'EXTERNAL' | string | null
@@ -96,6 +99,8 @@ type FormState = {
   creditLimit: string
   paymentTermsDays: string
   notes: string
+  isMaterialCustomer: boolean
+  materialCreditLimit: string
 }
 
 const emptyForm: FormState = {
@@ -109,6 +114,8 @@ const emptyForm: FormState = {
   creditLimit: '',
   paymentTermsDays: '14',
   notes: '',
+  isMaterialCustomer: false,
+  materialCreditLimit: '0',
 }
 
 export function kindLabel(kind?: string | null) {
@@ -146,13 +153,14 @@ export function DistributorsPage() {
   const user = useAuthStore((s) => s.user)
   const canEdit = hasPermission(user, 'sales.create') || hasPermission(user, 'masters.manage')
   const canSell = hasPermission(user, 'sales.create')
+  const crushedSalesOn = Boolean(user?.organization?.allowCrushedMaterialSale)
   const qc = useQueryClient()
   const [form, setForm] = useState<FormState>(emptyForm)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [showInactive, setShowInactive] = useState(false)
-  const [filter, setFilter] = useState<'all' | 'internal' | 'external' | 'shop' | 'owing' | 'limit'>(
+  const [filter, setFilter] = useState<'all' | 'internal' | 'external' | 'shop' | 'owing' | 'limit' | 'material'>(
     'all',
   )
   const [addOpen, setAddOpen] = useState(false)
@@ -182,8 +190,21 @@ export function DistributorsPage() {
       ) {
         return false
       }
-      if (filter === 'owing' && !(row.credit.outstanding > 0.001)) return false
-      if (filter === 'limit' && !row.credit.atLimit) return false
+      if (filter === 'owing') {
+        const due =
+          crushedSalesOn && row.isMaterialCustomer
+            ? Number(row.materialCredit?.outstanding || 0)
+            : Number(row.credit.outstanding || 0)
+        if (!(due > 0.001)) return false
+      }
+      if (filter === 'limit') {
+        const atLimit =
+          crushedSalesOn && row.isMaterialCustomer
+            ? Boolean(row.materialCredit?.atLimit)
+            : Boolean(row.credit.atLimit)
+        if (!atLimit) return false
+      }
+      if (filter === 'material' && !row.isMaterialCustomer) return false
       if (!q) return true
       return (
         row.name.toLowerCase().includes(q) ||
@@ -200,42 +221,48 @@ export function DistributorsPage() {
       if (aShop !== bShop) return aShop - bShop
       return a.name.localeCompare(b.name)
     })
-  }, [distributors.data, query, showInactive, filter])
+  }, [distributors.data, query, showInactive, filter, crushedSalesOn])
 
   const totals = useMemo(() => {
-    const rows = distributors.data || []
+    const rows = filtered
     const active = rows.filter((r) => r.isActive !== false)
     const shops = active.filter((r) => String(r.distributorKind || '').toUpperCase() === 'SHOP')
+    const isMaterial = (r: DistributorRow) => crushedSalesOn && Boolean(r.isMaterialCustomer)
     return {
       count: rows.length,
       active: active.length,
       shops: shops.length,
-      outstanding: active.reduce((sum, r) => sum + (r.credit.outstanding || 0), 0),
-      revenue: active.reduce(
-        (sum, r) =>
-          sum +
-          (String(r.distributorKind || '').toUpperCase() === 'SHOP'
-            ? Number(r.outletStock?.generated || 0)
-            : Number(r.credit.revenue || 0)),
-        0,
-      ),
-      collected: active.reduce((sum, r) => sum + (r.credit.collected || 0), 0),
+      outstanding: active.reduce((sum, r) => {
+        if (String(r.distributorKind || '').toUpperCase() === 'SHOP') {
+          return sum + Number(r.outletStock?.creditOutstanding || 0)
+        }
+        if (isMaterial(r)) return sum + Number(r.materialCredit?.outstanding || 0)
+        return sum + Number(r.credit.outstanding || 0)
+      }, 0),
+      revenue: active.reduce((sum, r) => {
+        if (String(r.distributorKind || '').toUpperCase() === 'SHOP') {
+          return sum + Number(r.outletStock?.generated || 0)
+        }
+        if (isMaterial(r)) return sum + Number(r.materialCredit?.revenue || 0)
+        return sum + Number(r.credit.revenue || 0)
+      }, 0),
+      collected: active.reduce((sum, r) => {
+        if (isMaterial(r)) return sum + Number(r.materialCredit?.collected || 0)
+        return sum + Number(r.credit.collected || 0)
+      }, 0),
       advance: active.reduce(
         (sum, r) => sum + Number(r.credit.advanceBalance ?? r.advanceBalance ?? 0),
         0,
       ),
-      saleCount: active.reduce(
-        (sum, r) =>
-          sum +
-          Number(
-            String(r.distributorKind || '').toUpperCase() === 'SHOP'
-              ? r.outletStock?.saleCount || 0
-              : r.credit.saleCount || 0,
-          ),
-        0,
-      ),
+      saleCount: active.reduce((sum, r) => {
+        if (String(r.distributorKind || '').toUpperCase() === 'SHOP') {
+          return sum + Number(r.outletStock?.saleCount || 0)
+        }
+        if (isMaterial(r)) return sum + Number(r.materialCredit?.saleCount || 0)
+        return sum + Number(r.credit.saleCount || 0)
+      }, 0),
     }
-  }, [distributors.data])
+  }, [filtered, crushedSalesOn])
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -247,16 +274,29 @@ export function DistributorsPage() {
         address: form.address.trim() || null,
         distributorKind: form.distributorKind,
         minOrderQty: form.distributorKind === 'SHOP' ? 0 : Number(form.minOrderQty),
-        creditLimit: form.distributorKind === 'SHOP' ? 0 : Number(form.creditLimit),
+        creditLimit: form.distributorKind === 'SHOP' || form.isMaterialCustomer ? 0 : Number(form.creditLimit),
         paymentTermsDays: form.distributorKind === 'SHOP' ? 0 : Number(form.paymentTermsDays || 14),
         notes: form.notes.trim() || null,
+        isMaterialCustomer: crushedSalesOn ? form.isMaterialCustomer : false,
+        materialCreditLimit: crushedSalesOn && form.isMaterialCustomer ? Number(form.materialCreditLimit || 0) : 0,
       }
       if (!payload.name) throw new Error('Name is required')
       if (form.distributorKind !== 'SHOP') {
         if (!(payload.minOrderQty >= 0) || form.minOrderQty.trim() === '') {
-          throw new Error('Set the minimum quantity they can take on a sale.')
+          throw new Error(
+            form.isMaterialCustomer
+              ? 'Set the minimum kg they can take on a crushed sale.'
+              : 'Set the minimum quantity they can take on a sale.',
+          )
         }
-        if (!(payload.creditLimit >= 0) || form.creditLimit.trim() === '') {
+        if (form.isMaterialCustomer) {
+          if (!(payload.materialCreditLimit >= 0) || form.materialCreditLimit.trim() === '') {
+            throw new Error('Set a material credit limit. Use 0 if they must always pay in full.')
+          }
+          if (!(payload.minOrderQty >= 0) || form.minOrderQty.trim() === '') {
+            throw new Error('Set the minimum kg they can take on a crushed sale.')
+          }
+        } else if (!(payload.creditLimit >= 0) || form.creditLimit.trim() === '') {
           throw new Error('Set a credit limit. Use 0 if they must always pay in full.')
         }
       }
@@ -325,6 +365,11 @@ export function DistributorsPage() {
                     Inactive
                   </span>
                 ) : null}
+                {crushedSalesOn && r.isMaterialCustomer ? (
+                  <span className="rounded bg-amber-50 px-1.5 text-[10px] font-semibold text-amber-800">
+                    Material
+                  </span>
+                ) : null}
               </div>
             </div>
           )
@@ -346,7 +391,9 @@ export function DistributorsPage() {
           const isShop = String(row.original.distributorKind || '').toUpperCase() === 'SHOP'
           const amt = isShop
             ? Number(row.original.outletStock?.creditOutstanding || 0)
-            : Number(row.original.credit.outstanding || 0)
+            : crushedSalesOn && row.original.isMaterialCustomer
+              ? Number(row.original.materialCredit?.outstanding || 0)
+              : Number(row.original.credit.outstanding || 0)
           return (
             <span
               className={`text-xs font-semibold tabular-nums ${
@@ -415,6 +462,24 @@ export function DistributorsPage() {
             }
             return <span className="text-xs text-zinc-500">Active</span>
           }
+          if (crushedSalesOn && row.original.isMaterialCustomer) {
+            const mc = row.original.materialCredit
+            if (!mc || mc.creditLimit <= 0) {
+              return (
+                <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
+                  Cash only
+                </span>
+              )
+            }
+            return (
+              <div className="min-w-[88px]">
+                <CreditBar percent={mc.utilizationPercent} atLimit={mc.atLimit} />
+                <span className="mt-0.5 block text-[10px] text-zinc-500">
+                  Material {money(mc.available)} left
+                </span>
+              </div>
+            )
+          }
           if (c.creditLimit <= 0 && row.original.isActive !== false) {
             return (
               <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
@@ -456,7 +521,13 @@ export function DistributorsPage() {
                 size="sm"
                 className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap"
               >
-                <Link to={`/sales/new?distributor=${encodeURIComponent(row.original.code)}`}>
+                <Link
+                  to={
+                    crushedSalesOn && row.original.isMaterialCustomer
+                      ? `/pellet-sales/new?tab=crushed&customer=${row.original.id}`
+                      : `/sales/new?distributor=${encodeURIComponent(row.original.code)}`
+                  }
+                >
                   {String(row.original.distributorKind || '').toUpperCase() === 'SHOP'
                     ? 'Issue'
                     : 'Sell'}
@@ -475,7 +546,7 @@ export function DistributorsPage() {
         ),
       },
     ],
-    [canSell]
+    [canSell, crushedSalesOn]
   )
 
   if (isOutletScoped(user)) {
@@ -587,7 +658,7 @@ export function DistributorsPage() {
               <Select
                 value={filter}
                 onValueChange={(val) =>
-                  setFilter(val as 'all' | 'internal' | 'external' | 'shop' | 'owing' | 'limit')
+                  setFilter(val as 'all' | 'internal' | 'external' | 'shop' | 'owing' | 'limit' | 'material')
                 }
               >
                 <SelectTrigger className="w-full h-8 text-xs font-semibold">
@@ -600,6 +671,9 @@ export function DistributorsPage() {
                     <SelectItem value="shop">Market shops</SelectItem>
                   )}
                   <SelectItem value="external">External dealers</SelectItem>
+                  {crushedSalesOn ? (
+                    <SelectItem value="material">Material customers</SelectItem>
+                  ) : null}
                   <SelectItem value="owing">Owing factory</SelectItem>
                   <SelectItem value="limit">At credit limit</SelectItem>
                 </SelectContent>
@@ -640,7 +714,9 @@ export function DistributorsPage() {
               const isShop = String(row.distributorKind || '').toUpperCase() === 'SHOP'
               const due = isShop
                 ? Number(row.outletStock?.creditOutstanding || 0)
-                : Number(row.credit.outstanding || 0)
+                : crushedSalesOn && row.isMaterialCustomer
+                  ? Number(row.materialCredit?.outstanding || 0)
+                  : Number(row.credit.outstanding || 0)
               return (
                 <div key={row.id} className="rounded-lg border border-zinc-200 bg-white px-2.5 py-2 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
@@ -653,6 +729,7 @@ export function DistributorsPage() {
                       </Link>
                       <p className="text-[10px] text-zinc-500">
                         <span className="font-mono">{row.code}</span> · {kindLabel(row.distributorKind)}
+                        {crushedSalesOn && row.isMaterialCustomer ? ' · Material' : ''}
                         {row.region ? ` · ${row.region}` : ''}
                       </p>
                     </div>
@@ -667,7 +744,13 @@ export function DistributorsPage() {
                   <div className="flex items-center justify-end gap-1.5">
                     {canSell && row.isActive !== false && (
                       <Button asChild size="sm" className="h-7 px-2.5 text-[11px] font-semibold">
-                        <Link to={`/sales/new?distributor=${encodeURIComponent(row.code)}`}>
+                        <Link
+                          to={
+                            crushedSalesOn && row.isMaterialCustomer
+                              ? `/pellet-sales/new?tab=crushed&customer=${row.id}`
+                              : `/sales/new?distributor=${encodeURIComponent(row.code)}`
+                          }
+                        >
                           {isShop ? 'Issue' : 'Sell'}
                         </Link>
                       </Button>
@@ -697,8 +780,9 @@ export function DistributorsPage() {
             <DialogHeader>
               <DialogTitle>Add distributor</DialogTitle>
               <DialogDescription>
-                Code is issued automatically. Set the credit limit in naira — that is the most they may
-                owe at any time.
+                {form.isMaterialCustomer
+                  ? 'Code is issued automatically. Set the material credit limit in naira — that is the most they may owe on crushed sales.'
+                  : 'Code is issued automatically. Set the credit limit in naira — that is the most they may owe at any time.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -709,6 +793,23 @@ export function DistributorsPage() {
                 saveMutation.mutate()
               }}
             >
+              {crushedSalesOn ? (
+                <label className="flex items-center gap-2 sm:col-span-2 text-xs font-medium text-zinc-800">
+                  <input
+                    type="checkbox"
+                    checked={form.isMaterialCustomer}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        isMaterialCustomer: e.target.checked,
+                        distributorKind: e.target.checked && f.distributorKind === 'SHOP' ? 'EXTERNAL' : f.distributorKind,
+                      }))
+                    }
+                  />
+                  Material customer
+                </label>
+              ) : null}
+
               <div className="space-y-1">
                 <Label className="text-xs">Business name</Label>
                 <Input
@@ -767,7 +868,7 @@ export function DistributorsPage() {
                   <SelectContent>
                     <SelectItem value="EXTERNAL">External dealer</SelectItem>
                     <SelectItem value="INTERNAL">Internal distributor</SelectItem>
-                    {user?.organization?.enableMarketShops !== false && (
+                    {user?.organization?.enableMarketShops !== false && !form.isMaterialCustomer && (
                       <SelectItem value="SHOP">Market shop</SelectItem>
                     )}
                   </SelectContent>
@@ -777,7 +878,9 @@ export function DistributorsPage() {
               {form.distributorKind !== 'SHOP' && (
                 <>
               <div className="space-y-1">
-                <Label className="text-xs">Minimum quantity</Label>
+                <Label className="text-xs">
+                  {form.isMaterialCustomer ? 'Minimum quantity (kg)' : 'Minimum quantity'}
+                </Label>
                 <Input
                   className="h-8 text-xs"
                   type="number"
@@ -786,20 +889,36 @@ export function DistributorsPage() {
                   value={form.minOrderQty}
                   onChange={(e) => setForm((f) => ({ ...f, minOrderQty: e.target.value }))}
                   required
-                  placeholder="50"
+                  placeholder={form.isMaterialCustomer ? '50' : '50'}
                 />
+                {form.isMaterialCustomer ? (
+                  <p className="text-[10px] text-zinc-500">Crushed sales are counted in kilograms.</p>
+                ) : null}
               </div>
 
-              <div className="space-y-1">
-                <Label className="text-xs">Credit limit (₦)</Label>
-                <NairaAmountInput
-                  value={form.creditLimit}
-                  onChange={(value) => setForm((f) => ({ ...f, creditLimit: value }))}
-                  required
-                  placeholder="2,000,000"
-                />
-                <p className="text-[10px] text-zinc-500">0 means pay in full on every sale</p>
-              </div>
+              {form.isMaterialCustomer ? (
+                <div className="space-y-1">
+                  <Label className="text-xs">Material credit limit (₦)</Label>
+                  <NairaAmountInput
+                    value={form.materialCreditLimit}
+                    onChange={(value) => setForm((f) => ({ ...f, materialCreditLimit: value }))}
+                    required
+                    placeholder="0"
+                  />
+                  <p className="text-[10px] text-zinc-500">0 means pay in full on crushed sales</p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <Label className="text-xs">Credit limit (₦)</Label>
+                  <NairaAmountInput
+                    value={form.creditLimit}
+                    onChange={(value) => setForm((f) => ({ ...f, creditLimit: value }))}
+                    required
+                    placeholder="2,000,000"
+                  />
+                  <p className="text-[10px] text-zinc-500">0 means pay in full on every sale</p>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <Label className="text-xs">Payment terms (days)</Label>

@@ -24,6 +24,7 @@ type Worker = {
 
 const PAY_TYPES = [
   ['DAILY', 'Daily wage'],
+  ['WEEKLY', 'Weekly wage'],
   ['MONTHLY', 'Monthly salary'],
   ['HOURLY', 'Per hour'],
   ['PIECE_RATE', 'Per piece'],

@@ -613,10 +613,20 @@ export function AppShell() {
               const recycleFlowItems: NavItem[] = [
                 ...processingNav,
                 ...recyclingNav,
-                ...(user?.organization?.factoryType === 'RECYCLING' ||
-                (user?.organization?.factoryType === 'WASH_ONLY' &&
-                  Boolean(user?.organization?.allowRawMaterialSale))
-                  ? [{ to: '/pellet-sales', label: 'Pellet / raw sales', icon: Truck }]
+                ...((user?.organization?.factoryType === 'RECYCLING' ||
+                  user?.organization?.factoryType === 'WASH_ONLY') &&
+                (Boolean(user?.organization?.allowRawMaterialSale) ||
+                  Boolean(user?.organization?.allowCrushedMaterialSale))
+                  ? [
+                      {
+                        to: '/pellet-sales',
+                        label: user?.organization?.allowRawMaterialSale
+                          ? 'Pellet / raw sales'
+                          : 'Crushed sales',
+                        icon: Truck,
+                        permission: 'sales.view',
+                      },
+                    ]
                   : []),
               ]
               const showRecycleFlow = recycleFlowItems.some((i) => canAccessNavItem(user, i))
@@ -671,12 +681,39 @@ export function AppShell() {
               )
             })()}
 
-            {salesStockNav.some((i) => canAccessNavItem(user, i)) && (
+            {(salesStockNav.some((i) => canAccessNavItem(user, i)) ||
+              ((Boolean(user?.organization?.allowRawMaterialSale) ||
+                Boolean(user?.organization?.allowCrushedMaterialSale)) &&
+                user?.organization?.factoryType !== 'RECYCLING' &&
+                user?.organization?.factoryType !== 'WASH_ONLY' &&
+                hasPermission(user, 'sales.view'))) && (
               <div>
                 <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
                   Sales &amp; stock
                 </p>
-                <NavList items={salesStockNav} user={user} onNavigate={() => setMobileOpen(false)} />
+                <NavList
+                  items={[
+                    ...salesStockNav,
+                    ...((Boolean(user?.organization?.allowRawMaterialSale) ||
+                      Boolean(user?.organization?.allowCrushedMaterialSale)) &&
+                    user?.organization?.factoryType !== 'RECYCLING' &&
+                    user?.organization?.factoryType !== 'WASH_ONLY'
+                      ? [
+                          {
+                            to: '/pellet-sales',
+                            label: user?.organization?.allowRawMaterialSale
+                              ? 'Pellet / raw sales'
+                              : 'Crushed sales',
+                            icon: Truck,
+                            permission: 'sales.view',
+                            menuKey: 'sales',
+                          },
+                        ]
+                      : []),
+                  ]}
+                  user={user}
+                  onNavigate={() => setMobileOpen(false)}
+                />
               </div>
             )}
 
