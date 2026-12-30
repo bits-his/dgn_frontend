@@ -244,6 +244,7 @@ function Workforce({
   const [manageTeams, setManageTeams] = useState(false)
   const [assignTeamFor, setAssignTeamFor] = useState<Employee | null>(null)
   const [teamFilter, setTeamFilter] = useState<string>('all')
+  const [roleFilter, setRoleFilter] = useState<'all' | 'OPERATOR' | 'HELPER'>('all')
 
   const authUser = useAuthStore((s) => s.user)
   const showOperatorTargets = isOperators && Boolean(authUser?.organization?.enableWorkTargets)
@@ -353,11 +354,33 @@ function Workforce({
     return row.defaultShiftName || 'No shift'
   }
 
+  const baseRows = useMemo(
+    () => (employees.data?.rows ?? []).filter((e) => (isOperators ? isFloorOperator(e) : !isFloorOperator(e))),
+    [employees.data?.rows, isOperators],
+  )
+
+  const operatorRoleOf = (e: Employee): 'OPERATOR' | 'HELPER' => {
+    const r = String(e.roleType || e.designation || '').trim().toUpperCase()
+    return r === 'HELPER' ? 'HELPER' : 'OPERATOR'
+  }
+
+  const operatorStats = useMemo(() => {
+    let operators = 0
+    let helpers = 0
+    let active = 0
+    for (const e of baseRows) {
+      if (operatorRoleOf(e) === 'HELPER') helpers++
+      else operators++
+      if (e.isActive) active++
+    }
+    return { total: baseRows.length, operators, helpers, active }
+  }, [baseRows])
+
   const filtered = useMemo(() => {
-    const list = (employees.data?.rows ?? []).filter((e) =>
-      isOperators ? isFloorOperator(e) : !isFloorOperator(e),
-    )
-    let result = list
+    let result = baseRows
+    if (isOperators && roleFilter !== 'all') {
+      result = result.filter((e) => operatorRoleOf(e) === roleFilter)
+    }
     if (teamsEnabled && teamFilter !== 'all') {
       if (teamFilter === 'none') {
         result = result.filter((e) => !e.teamId)
@@ -391,31 +414,40 @@ function Workforce({
       if (diff !== 0) return diff
       return a.name.localeCompare(b.name)
     })
-  }, [employees.data?.rows, search, isOperators, teamFilter, teamsEnabled])
+  }, [baseRows, search, isOperators, teamFilter, teamsEnabled, roleFilter])
 
   const showMarketShops = authUser?.organization?.enableMarketShops !== false
 
   const columns = useMemo<ColumnDef<Employee>[]>(
     () => {
-      const adminRoles = new Set(['ADMIN', 'FACTORY_MANAGER', 'MANAGEMENT', 'CEO'])
       const all: ColumnDef<Employee>[] = [
       {
         accessorKey: 'name',
         header: isOperators ? 'Operator' : 'Staff Member',
         cell: ({ row }) => {
           const e = row.original
-          const isAdminRow =
-            adminRoles.has(String(e.access?.roleCode || e.roleType || '').toUpperCase()) ||
-            String(e.department || '').toLowerCase() === 'administration'
+          const effectiveRole = String(e.access?.roleCode || e.roleType || '').toUpperCase()
+          const isAdminRow = effectiveRole === 'ADMIN'
           return (
             <div className="flex flex-wrap items-center gap-1.5">
               {isOperators ? (
-                <Link
-                  to={`/operators/${e.id}`}
-                  className="font-semibold text-xs text-zinc-900 hover:underline"
-                >
-                  {e.name}
-                </Link>
+                <>
+                  <Link
+                    to={`/operators/${e.id}`}
+                    className="font-semibold text-xs text-zinc-900 hover:underline"
+                  >
+                    {e.name}
+                  </Link>
+                  <span
+                    className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+                      operatorRoleOf(e) === 'HELPER'
+                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                        : 'border-sky-200 bg-sky-50 text-sky-800'
+                    }`}
+                  >
+                    {operatorRoleOf(e) === 'HELPER' ? 'Helper' : 'Operator'}
+                  </span>
+                </>
               ) : (
                 <p className="font-semibold text-xs text-zinc-900">{e.name}</p>
               )}
@@ -659,7 +691,7 @@ function Workforce({
   )
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {/* Search & filters bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 flex-wrap">
@@ -672,6 +704,18 @@ function Workforce({
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          {isOperators && (
+            <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as 'all' | 'OPERATOR' | 'HELPER')}>
+              <SelectTrigger className="h-8 text-xs w-36 bg-white">
+                <SelectValue placeholder="All roles" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All roles ({operatorStats.total})</SelectItem>
+                <SelectItem value="OPERATOR" className="text-xs">Operators ({operatorStats.operators})</SelectItem>
+                <SelectItem value="HELPER" className="text-xs">Helpers ({operatorStats.helpers})</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
           {teamsEnabled && teams.length > 0 && (
             <Select value={teamFilter} onValueChange={setTeamFilter}>
               <SelectTrigger className="h-8 text-xs w-40">
@@ -692,23 +736,11 @@ function Workforce({
             </Select>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {teamsEnabled && canManage && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 px-3 text-xs font-semibold gap-1.5"
-              onClick={() => setManageTeams(true)}
-            >
-              <Users className="size-3.5" />
-              Manage teams
-            </Button>
-          )}
+        {!isOperators && (
           <div className="text-xs text-zinc-500">
-            {filtered.length} {isOperators ? 'operator' : 'staff member'}
-            {filtered.length === 1 ? '' : 's'}
+            {filtered.length} staff member{filtered.length === 1 ? '' : 's'}
           </div>
-        </div>
+        )}
       </div>
 
       {/* CustomTable1 with card removed around it */}

@@ -325,10 +325,11 @@ export function isFloorOperator(row: {
 }) {
   const role = String(row.roleType || '').trim().toUpperCase()
   if (role === 'WORKER') return false
+  if (isOperatorDirectoryRole(row.roleType, row.designation)) return true
   const kind = String(row.directoryKind || '').trim().toLowerCase()
   if (kind === 'operators') return true
   if (kind === 'staff') return false
-  return isOperatorDirectoryRole(row.roleType, row.designation)
+  return false
 }
 
 export function rolesForDirectory(

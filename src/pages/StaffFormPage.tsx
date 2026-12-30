@@ -61,6 +61,10 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
     enableMarketShops: user?.organization?.enableMarketShops !== false,
   })
   const teamsEnabled = Boolean(user?.organization?.enableTeams)
+  const accessibleFactories = (user?.accessibleFactories || []).filter((f) => f.factoryType !== 'GROUP')
+  const canMoveFactory = isEdit && accessibleFactories.length > 1
+  const currentOrgId = String(user?.organization?.id || '')
+  const [targetFactoryId, setTargetFactoryId] = useState(currentOrgId)
 
   const employeesQuery = useQuery({
     queryKey: ['staff-form-meta'],
@@ -262,6 +266,9 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
 
     setSaving(true)
     try {
+      const movingFactory =
+        canMoveFactory && targetFactoryId && Number(targetFactoryId) !== Number(user?.organization?.id)
+
       const payload = {
         firstname: firstname.trim(),
         lastname: lastname.trim(),
@@ -277,7 +284,8 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
         shiftIds,
         defaultShiftId: shiftIds[0] || null,
         isActive,
-        ...(teamsEnabled ? { teamId: teamId !== 'none' ? Number(teamId) : null } : {}),
+        ...(teamsEnabled && !movingFactory ? { teamId: teamId !== 'none' ? Number(teamId) : null } : {}),
+        ...(movingFactory ? { organizationId: Number(targetFactoryId) } : {}),
       }
 
       let savedId = id ? Number(id) : 0
@@ -286,6 +294,17 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
       } else {
         const { data } = await api.post('/labour/employees', payload)
         savedId = Number(data?.data?.id || data?.id)
+      }
+
+      if (movingFactory) {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ['employees'] }),
+          qc.invalidateQueries({ queryKey: ['staff-form-meta'] }),
+          qc.invalidateQueries({ queryKey: ['group-staff'] }),
+          qc.invalidateQueries({ queryKey: ['group-workforce'] }),
+        ])
+        navigate(listTo)
+        return
       }
 
       // Save team assignment when Teams is enabled on the factory
@@ -401,6 +420,30 @@ export function StaffFormPage({ directory = 'staff' }: { directory?: 'staff' | '
                 <Label className="text-[11px] font-medium text-slate-700">Phone</Label>
                 <Input className="h-8 text-xs text-slate-900" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </div>
+              {canMoveFactory ? (
+                <div className="space-y-1 sm:col-span-2 lg:col-span-5 border-t border-slate-100 pt-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <Label className="text-[11px] font-medium text-slate-700">Assigned factory</Label>
+                      <p className="text-[10px] text-slate-500">
+                        Move this {isOperators ? 'operator' : 'staff member'} to another factory you manage. Shifts and team will reset on transfer.
+                      </p>
+                    </div>
+                    <Select value={targetFactoryId || currentOrgId} onValueChange={setTargetFactoryId}>
+                      <SelectTrigger className="h-8 w-full sm:w-64 text-xs">
+                        <SelectValue placeholder="Choose factory…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accessibleFactories.map((f) => (
+                          <SelectItem key={f.id} value={String(f.id)} className="text-xs">
+                            {f.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              ) : null}
               <div className="space-y-1">
                 <Label className="text-[11px] font-medium text-slate-700">Department</Label>
                 <Select value={department} onValueChange={setDepartment}>

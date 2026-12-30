@@ -1,5 +1,5 @@
 // Factory Manager PWA Service Worker
-const CACHE_NAME = 'factory-manager-v1';
+const CACHE_NAME = 'factory-manager-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -128,14 +128,16 @@ self.addEventListener('fetch', (event) => {
           return networkRes;
         }).catch(() => null);
 
-        return cached || fetchPromise;
+        return cached || fetchPromise.then((res) => res || new Response('', { status: 504, statusText: 'Offline' }));
       })
     );
     return;
   }
 
-  // All other requests: direct fetch
-  event.respondWith(fetch(req));
+  // All other requests: direct fetch with safe offline fallback
+  event.respondWith(
+    fetch(req).catch(() => new Response('', { status: 504, statusText: 'Offline' }))
+  );
 });
 
 // Allow app to trigger update immediately
