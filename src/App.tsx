@@ -71,8 +71,7 @@ import { InventoryPage } from '@/pages/InventoryPage'
 import { StockLedgerPage } from '@/pages/StockLedgerPage'
 import { ProductStockMovementsPage } from '@/pages/ProductStockMovementsPage'
 // Quality control is not in use.
-// import { QcPage } from '@/pages/QcPage'
-// import { QcTrendsPage } from '@/pages/QcTrendsPage'
+// QC feature removed — historical DB models retained for batch-delete safety
 import { SalesPage } from '@/pages/SalesPage'
 import { NewSalePage } from '@/pages/NewSalePage'
 import { SaleDetailPage } from '@/pages/SaleDetailPage'
@@ -114,6 +113,8 @@ const GroupInventoryPage = lazy(() => import('@/pages/GroupInventoryPage').then(
 const GroupSalesPage = lazy(() => import('@/pages/GroupSalesPage').then((m) => ({ default: m.GroupSalesPage })))
 const GroupExpensesPage = lazy(() => import('@/pages/GroupExpensesPage').then((m) => ({ default: m.GroupExpensesPage })))
 const GroupPeoplePage = lazy(() => import('@/pages/GroupPeoplePage').then((m) => ({ default: m.GroupPeoplePage })))
+const GroupAttendanceDetailPage = lazy(() => import('@/pages/GroupAttendanceDetailPage').then((m) => ({ default: m.GroupAttendanceDetailPage })))
+const GroupPayrollDetailPage = lazy(() => import('@/pages/GroupPayrollDetailPage').then((m) => ({ default: m.GroupPayrollDetailPage })))
 const GroupAlertsPage = lazy(() => import('@/pages/GroupAlertsPage').then((m) => ({ default: m.GroupAlertsPage })))
 const GroupReportsPage = lazy(() => import('@/pages/GroupReportsPage').then((m) => ({ default: m.GroupReportsPage })))
 const GroupOrdersPage = lazy(() => import('@/pages/GroupOrdersPage').then((m) => ({ default: m.GroupOrdersPage })))
@@ -268,8 +269,6 @@ function App() {
                 <Route path="/platform/security" element={<PlatformSecurityPage />} />
               </Route>
               <Route path="/tolling/:id/invoice" element={<TollingInvoicePage />} />
-              <Route path="/sales/:saleNumber/invoice" element={<SaleInvoicePage />} />
-              <Route path="/sales/:saleNumber/receipt" element={<SaleReceiptPage />} />
               <Route path="/shop/sales/:saleNumber/invoice" element={<ShopSaleInvoicePage />} />
               <Route path="/shop/sales/:saleNumber/receipt" element={<ShopSaleReceiptPage />} />
               <Route element={<FactoryMenuGate />}>
@@ -285,12 +284,11 @@ function App() {
                 <Route path="/group/sales" element={<GroupSalesPage />} />
                 <Route path="/group/expenses" element={<GroupExpensesPage />} />
                 <Route path="/group/people" element={<GroupPeoplePage />} />
+                <Route path="/group/people/:orgId/attendance" element={<GroupAttendanceDetailPage />} />
+                <Route path="/group/people/:orgId/payroll" element={<GroupPayrollDetailPage />} />
                 <Route path="/group/alerts" element={<GroupAlertsPage />} />
                 <Route path="/group/reports" element={<GroupReportsPage />} />
                 <Route path="/group/orders" element={<GroupOrdersPage />} />
-                <Route path="/group/directory/staff" element={<GroupWorkforcePage directory="staff" />} />
-                <Route path="/group/directory/staff/new" element={<GroupWorkforceFormPage directory="staff" />} />
-                <Route path="/group/directory/staff/:orgId/:id" element={<GroupWorkforceFormPage directory="staff" />} />
                 <Route path="/group/directory/operators" element={<GroupWorkforcePage directory="operators" />} />
                 <Route path="/group/directory/operators/new" element={<GroupWorkforceFormPage directory="operators" />} />
                 <Route
@@ -342,18 +340,18 @@ function App() {
                   path="/inventory/products/:productId"
                   element={<ProductStockMovementsPage />}
                 />
-                {/* Quality control is not in use.
-                <Route path="/qc" element={<QcPage />} />
-                <Route path="/qc/trends" element={<QcTrendsPage />} />
-                */}
                 <Route path="/pellet-sales" element={<SalesPage />} />
                 <Route path="/pellet-sales/new" element={<NewSalePage />} />
+                <Route path="/pellet-sales/:saleNumber/invoice" element={<SaleInvoicePage />} />
+                <Route path="/pellet-sales/:saleNumber/receipt" element={<SaleReceiptPage />} />
                 <Route path="/pellet-sales/:saleNumber" element={<SaleDetailPage />} />
                 <Route path="/crushed-sales" element={<Navigate to="/pellet-sales" replace />} />
                 <Route path="/crushed-sales/new" element={<CrushedSaleNewRedirect />} />
                 <Route path="/crushed-sales/:saleNumber" element={<CrushedSaleDetailRedirect />} />
                 <Route path="/sales" element={<SalesPage />} />
                 <Route path="/sales/new" element={<NewSalePage />} />
+                <Route path="/sales/:saleNumber/invoice" element={<SaleInvoicePage />} />
+                <Route path="/sales/:saleNumber/receipt" element={<SaleReceiptPage />} />
                 <Route path="/sales/:saleNumber" element={<SaleDetailPage />} />
                 <Route path="/pricing" element={<ProductPricingPage />} />
                 <Route path="/distributors" element={<DistributorsPage />} />

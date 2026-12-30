@@ -228,9 +228,9 @@ function SaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
         : []
 
   return (
-    <div className="min-h-svh bg-[var(--bg)] print:bg-white">
-      <div className="dgn-print-hide mx-auto flex max-w-[210mm] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-0">
-        <Link className="dgn-btn dgn-btn-ghost" to={`/sales/${s.saleNumber}`}>
+    <div className="bg-[var(--bg)] px-3 py-4 sm:px-6 print:bg-white print:p-0">
+      <div className="dgn-print-hide mx-auto flex max-w-[210mm] flex-wrap items-center justify-between gap-3 pb-4">
+        <Link className="dgn-btn dgn-btn-ghost" to={window.location.pathname.startsWith('/pellet-sales') ? `/pellet-sales/${s.saleNumber}` : `/sales/${s.saleNumber}`}>
           <ArrowLeft className="h-4 w-4" /> Back to sale
         </Link>
         <button type="button" className="dgn-btn dgn-btn-primary" onClick={() => window.print()}>
@@ -238,7 +238,7 @@ function SaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
         </button>
       </div>
 
-      <article className="dgn-doc mx-auto mb-10 max-w-[210mm] bg-white shadow-sm print:mb-0 print:max-w-none print:shadow-none">
+      <article className="dgn-doc mx-auto mb-8 max-w-[210mm] rounded-xl border border-zinc-200/80 bg-white shadow-xs print:mb-0 print:max-w-none print:rounded-none print:border-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-6 border-b border-zinc-300 pb-5">
           <FactoryMark />
           <div className="text-right">

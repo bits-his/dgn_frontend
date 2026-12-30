@@ -243,7 +243,7 @@ export function SaleDetailPage() {
               asChild
             >
               <Link
-                to={`/sales/${s.saleNumber}/invoice`}
+                to={`${salesListPath}/${s.saleNumber}/invoice`}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Printer className="size-3.5 shrink-0" />
@@ -258,7 +258,7 @@ export function SaleDetailPage() {
                 asChild
               >
                 <Link
-                  to={`/sales/${s.saleNumber}/receipt`}
+                  to={`${salesListPath}/${s.saleNumber}/receipt`}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Printer className="size-3.5 shrink-0" />
@@ -318,169 +318,175 @@ export function SaleDetailPage() {
           ) : null}
         </Card>
 
-        {!isTransfer ? (
-          <Card className="!p-3 sm:!p-3.5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold">{t('Payments')}</h2>
-                <p className="text-[11px] text-zinc-600">
-                  {unpaid
-                    ? `${money(s.balanceDue)} owed · ${money(s.amountPaid)} collected`
-                    : `${money(s.amountPaid)} collected`}
+        <div className={isTransfer ? 'space-y-3' : 'grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-start'}>
+          <div className={isTransfer ? '' : 'space-y-3 lg:col-span-7'}>
+            <Card className="!p-3 sm:!p-3.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-sm font-semibold">
+                  {t(
+                    isTransfer
+                      ? 'Stock issued'
+                      : saleType === 'OPENING_BALANCE'
+                        ? 'Opening balance'
+                        : 'Goods',
+                  )}
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  {s.lines.length > 0
+                    ? `${s.lines.length} line${s.lines.length === 1 ? '' : 's'}`
+                    : saleType === 'OPENING_BALANCE'
+                      ? 'Money balance only'
+                      : 'No lines'}
                 </p>
               </div>
-              {canSell && unpaid ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7 px-2.5 text-[11px] font-semibold gap-1"
-                  onClick={() => setPayOpen(true)}
-                >
-                  <CreditCard className="size-3.5" />
-                  {t('Record payment')}
-                </Button>
-              ) : null}
-            </div>
-            {payments.length > 0 ? (
               <div className="mt-2 divide-y divide-zinc-100">
-                {payments.map((row) => (
-                  <div
-                    key={String(row.id)}
-                    className="flex items-center justify-between gap-2 py-1.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium text-zinc-900">
-                        {methodLabel(row.paymentMethod)} · {money(row.amount)}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">
-                        {formatWhen(row.receivedAt || row.recordedAt)}
-                        {row.reference ? ` · ${row.reference}` : ''}
+                {s.lines.length === 0 && Number(s.totalAmount) > 0.001 ? (
+                  <div className="flex items-start justify-between gap-2 py-1.5 text-xs">
+                    <p className="min-w-0 font-medium text-zinc-900">
+                      {saleType === 'OPENING_BALANCE'
+                        ? 'Opening receivable'
+                        : 'Invoice balance'}
+                    </p>
+                    <p className="shrink-0 font-semibold tabular-nums">
+                      {money(s.totalAmount)}
+                    </p>
+                  </div>
+                ) : null}
+                {s.lines.map((line) => {
+                  const returnable = line.qty - line.qtyReturned
+                  return (
+                    <div
+                      key={line.id}
+                      className="flex items-center justify-between gap-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-zinc-900">
+                          {line.productName || '—'}
+                        </p>
+                        <p className="text-[11px] text-zinc-500">
+                          {line.batchNumber ? `${line.batchNumber} · ` : ''}
+                          {qtyDozenLabel(line.qty, line.uom, line.unitsPerDozen)}
+                          {!isTransfer
+                            ? ` · ${
+                                isPieceUom(line.uom)
+                                  ? `${money(
+                                      dozenPriceFromUnit(
+                                        line.unitPrice,
+                                        perDozenOf(line.unitsPerDozen),
+                                      ),
+                                    )}/dz`
+                                  : money(line.unitPrice)
+                              }`
+                            : ''}
+                          {line.qtyReturned > 0
+                            ? ` · ${qtyDozenLabel(line.qtyReturned, line.uom, line.unitsPerDozen)} returned`
+                            : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        {!isTransfer ? (
+                          <p className="font-semibold tabular-nums text-zinc-900">{money(line.lineTotal)}</p>
+                        ) : null}
+                        {canSell && !isTransfer && returnable > 0.001 ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-[11px] font-semibold gap-1 border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100 hover:text-amber-900"
+                            onClick={() => setReturningLine(line)}
+                          >
+                            <RotateCcw className="size-3" />
+                            {t('Return')}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </Card>
+
+            {!isTransfer && s.returns.length > 0 ? (
+              <Card className="!p-3 sm:!p-3.5">
+                <h2 className="text-sm font-semibold">{t('Returns')}</h2>
+                <div className="mt-2 divide-y divide-zinc-100">
+                  {s.returns.map((ret) => (
+                    <div
+                      key={ret.id}
+                      className="flex items-start justify-between gap-2 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-zinc-900">
+                          {REASON_COPY[ret.reason] ?? ret.reason}
+                        </p>
+                        <p className="text-[10px] text-zinc-500">
+                          {qtyDozenLabel(ret.qty, ret.uom)} · {ret.condition.toLowerCase()}
+                        </p>
+                      </div>
+                      <p className="shrink-0 font-semibold tabular-nums">
+                        {money(ret.refundAmount)}
                       </p>
                     </div>
-                    <Link
-                      to={`/sales/${s.saleNumber}/receipt?p=${encodeURIComponent(String(row.id))}`}
-                      className="shrink-0 text-[11px] font-semibold text-[var(--accent-strong)]"
-                    >
-                      Receipt
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-2 text-[11px] text-zinc-500">No payments yet.</p>
-            )}
-          </Card>
-        ) : null}
-
-        <Card className="!p-3 sm:!p-3.5">
-          <h2 className="text-sm font-semibold">
-            {t(
-              isTransfer
-                ? 'Stock issued'
-                : saleType === 'OPENING_BALANCE'
-                  ? 'Opening balance'
-                  : 'Goods',
-            )}
-          </h2>
-          <p className="text-[11px] text-zinc-500">
-            {s.lines.length > 0
-              ? `${s.lines.length} line${s.lines.length === 1 ? '' : 's'}`
-              : saleType === 'OPENING_BALANCE'
-                ? 'Money balance only — no product lines'
-                : 'No lines'}
-          </p>
-          <div className="mt-2 divide-y divide-zinc-100">
-            {s.lines.length === 0 && Number(s.totalAmount) > 0.001 ? (
-              <div className="flex items-start justify-between gap-2 py-1.5 text-xs">
-                <p className="min-w-0 font-medium text-zinc-900">
-                  {saleType === 'OPENING_BALANCE'
-                    ? 'Opening receivable'
-                    : 'Invoice balance'}
-                </p>
-                <p className="shrink-0 font-semibold tabular-nums">
-                  {money(s.totalAmount)}
-                </p>
-              </div>
-            ) : null}
-            {s.lines.map((line) => {
-              const returnable = line.qty - line.qtyReturned
-              return (
-                <div
-                  key={line.id}
-                  className="flex items-start justify-between gap-2 py-1.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-zinc-900">
-                      {line.productName || '—'}
-                    </p>
-                    <p className="text-[10px] text-zinc-500">
-                      {line.batchNumber ? `${line.batchNumber} · ` : ''}
-                      {qtyDozenLabel(line.qty, line.uom, line.unitsPerDozen)}
-                      {!isTransfer
-                        ? ` · ${
-                            isPieceUom(line.uom)
-                              ? `${money(
-                                  dozenPriceFromUnit(
-                                    line.unitPrice,
-                                    perDozenOf(line.unitsPerDozen),
-                                  ),
-                                )}/dz`
-                              : money(line.unitPrice)
-                          }`
-                        : ''}
-                      {line.qtyReturned > 0
-                        ? ` · ${qtyDozenLabel(line.qtyReturned, line.uom, line.unitsPerDozen)} returned`
-                        : ''}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {!isTransfer ? (
-                      <p className="font-semibold tabular-nums">{money(line.lineTotal)}</p>
-                    ) : null}
-                    {canSell && !isTransfer && returnable > 0.001 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="mt-1.5 h-7 px-2.5 text-[11px] font-semibold gap-1 border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100 hover:text-amber-900"
-                        onClick={() => setReturningLine(line)}
-                      >
-                        <RotateCcw className="size-3" />
-                        {t('Return')}
-                      </Button>
-                    ) : null}
-                  </div>
+                  ))}
                 </div>
-              )
-            })}
+              </Card>
+            ) : null}
           </div>
-        </Card>
 
-        {!isTransfer && s.returns.length > 0 ? (
-          <Card className="!p-3 sm:!p-3.5">
-            <h2 className="text-sm font-semibold">{t('Returns')}</h2>
-            <div className="mt-2 divide-y divide-zinc-100">
-              {s.returns.map((ret) => (
-                <div
-                  key={ret.id}
-                  className="flex items-start justify-between gap-2 py-1.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-zinc-900">
-                      {REASON_COPY[ret.reason] ?? ret.reason}
-                    </p>
-                    <p className="text-[10px] text-zinc-500">
-                      {qtyDozenLabel(ret.qty, ret.uom)} · {ret.condition.toLowerCase()}
-                    </p>
-                  </div>
-                  <p className="shrink-0 font-semibold tabular-nums">
-                    {money(ret.refundAmount)}
+          {!isTransfer ? (
+            <Card className="!p-3 sm:!p-3.5 lg:col-span-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold">{t('Payments')}</h2>
+                  <p className="text-[11px] text-zinc-600">
+                    {unpaid
+                      ? `${money(s.balanceDue)} owed · ${money(s.amountPaid)} collected`
+                      : `${money(s.amountPaid)} collected`}
                   </p>
                 </div>
-              ))}
-            </div>
-          </Card>
-        ) : null}
+                {canSell && unpaid ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px] font-semibold gap-1"
+                    onClick={() => setPayOpen(true)}
+                  >
+                    <CreditCard className="size-3.5" />
+                    {t('Record payment')}
+                  </Button>
+                ) : null}
+              </div>
+              {payments.length > 0 ? (
+                <div className="mt-2 divide-y divide-zinc-100">
+                  {payments.map((row) => (
+                    <div
+                      key={String(row.id)}
+                      className="flex items-center justify-between gap-2 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-zinc-900">
+                          {methodLabel(row.paymentMethod)} · {money(row.amount)}
+                        </p>
+                        <p className="text-[10px] text-zinc-500">
+                          {formatWhen(row.receivedAt || row.recordedAt)}
+                          {row.reference ? ` · ${row.reference}` : ''}
+                        </p>
+                      </div>
+                      <Link
+                        to={`${salesListPath}/${s.saleNumber}/receipt?p=${encodeURIComponent(String(row.id))}`}
+                        className="shrink-0 text-[11px] font-semibold text-[var(--accent-strong)]"
+                      >
+                        Receipt
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-[11px] text-zinc-500">No payments yet.</p>
+              )}
+            </Card>
+          ) : null}
+        </div>
 
       {returningLine && (
         <ReturnDialog

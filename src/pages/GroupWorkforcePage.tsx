@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ROLE_OPTIONS, rolesForDirectory } from '@/lib/menuAccess'
-import { cn } from '@/lib/utils'
 
 type WorkforceMember = {
   id: number
@@ -23,7 +22,7 @@ type WorkforceMember = {
   payType: string
   payRate: number
   isActive: boolean
-  access?: { email?: string | null } | null
+  access?: { userId?: number; email?: string | null } | null
 }
 
 type WorkforceData = {
@@ -54,7 +53,7 @@ function money(n: number) {
 export function GroupWorkforcePage({ directory = 'staff' }: { directory?: 'staff' | 'operators' }) {
   const qc = useQueryClient()
   const isOperators = directory === 'operators'
-  const listPath = isOperators ? '/group/directory/operators' : '/group/directory/staff'
+  const listPath = isOperators ? '/group/directory/operators' : '/group/staff'
   const [filterOrgId, setFilterOrgId] = useState('all')
   const [roleFilter, setRoleFilter] = useState('all')
   const [search, setSearch] = useState('')
@@ -129,58 +128,51 @@ export function GroupWorkforcePage({ directory = 'staff' }: { directory?: 'staff
           : 'Staff workforce across every sub-factory. Operators and helpers are listed under Operators.'
       }
       actions={
-        <Button size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold" asChild>
-          <Link to={addHref}>
-            <Plus className="size-3.5" />
-            {isOperators ? 'Add operator' : 'Add staff'}
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Select value={filterOrgId} onValueChange={setFilterOrgId}>
+            <SelectTrigger className="h-8 w-[160px] sm:w-[200px] bg-white text-xs font-medium">
+              <SelectValue placeholder="All factories" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">
+                All factories ({counts.total})
+              </SelectItem>
+              {factories
+                .filter((f) => f.factoryType !== 'GROUP')
+                .map((f) => (
+                  <SelectItem key={f.id} value={String(f.id)} className="text-xs">
+                    {f.name} ({counts.byFactory.get(f.id) || 0})
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          {!isOperators && (
+            <Button size="sm" variant="outline" className="h-8 shrink-0 px-3 text-xs font-semibold" asChild>
+              <Link to="/group/staff">Logins &amp; access</Link>
+            </Button>
+          )}
+          <Button size="sm" className="h-8 shrink-0 gap-1.5 px-3 text-xs font-semibold" asChild>
+            <Link to={addHref}>
+              <Plus className="size-3.5" />
+              {isOperators ? 'Add operator' : 'Add staff'}
+            </Link>
+          </Button>
+        </div>
       }
     >
-      <div className="space-y-3">
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setFilterOrgId('all')}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-              filterOrgId === 'all'
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-            )}
-          >
-            All factories <span className="ml-1 opacity-75 tabular-nums">{counts.total}</span>
-          </button>
-          {factories.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilterOrgId(String(f.id))}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                filterOrgId === String(f.id)
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              {f.factoryType === 'GROUP' ? `${f.name} (Group)` : f.name}{' '}
-              <span className="ml-1 opacity-75 tabular-nums">{counts.byFactory.get(f.id) || 0}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-3 gap-1.5">
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Total</p>
-            <p className="text-sm font-bold tabular-nums text-slate-900">{counts.total}</p>
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-3 divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Total</span>
+            <span className="text-sm font-bold tabular-nums text-slate-900">{counts.total}</span>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Active</p>
-            <p className="text-sm font-bold tabular-nums text-emerald-700">{counts.active}</p>
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Active</span>
+            <span className="text-sm font-bold tabular-nums text-emerald-700">{counts.active}</span>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Inactive</p>
-            <p className="text-sm font-bold tabular-nums text-slate-500">{counts.inactive}</p>
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Inactive</span>
+            <span className="text-sm font-bold tabular-nums text-slate-500">{counts.inactive}</span>
           </div>
         </div>
 
@@ -252,6 +244,11 @@ export function GroupWorkforcePage({ directory = 'staff' }: { directory?: 'staff
                         </p>
                       </div>
                       <div className="flex items-center gap-1">
+                        {u.access?.userId && (
+                          <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" asChild>
+                            <Link to={`/group/staff/${u.access.userId}`}>Access</Link>
+                          </Button>
+                        )}
                         <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" asChild>
                           <Link to={`${listPath}/${u.organizationId}/${u.id}`}>Edit</Link>
                         </Button>
@@ -337,6 +334,11 @@ export function GroupWorkforcePage({ directory = 'staff' }: { directory?: 'staff
                           <span className={`size-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                           {u.isActive ? 'Active' : 'Inactive'}
                         </span>
+                        {u.access?.userId && (
+                          <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]" asChild>
+                            <Link to={`/group/staff/${u.access.userId}`}>Access</Link>
+                          </Button>
+                        )}
                         <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]" asChild>
                           <Link to={`${listPath}/${u.organizationId}/${u.id}`}>Edit</Link>
                         </Button>

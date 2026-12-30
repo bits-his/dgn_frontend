@@ -290,6 +290,22 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
 /** Kept empty so explicit page-access checkboxes match the sidebar exactly. */
 export const MENU_KEY_ALIASES: Record<string, string[]> = {}
 
+export const EMPLOYMENT_TYPE_OPTIONS = [
+  { value: 'PERMANENT', label: 'Permanent' },
+  { value: 'CASUAL', label: 'Casual' },
+  { value: 'CONTRACT', label: 'Contract' },
+] as const
+
+export const PAY_TYPE_OPTIONS = [
+  { value: 'MONTHLY', label: 'Monthly salary' },
+  { value: 'WEEKLY', label: 'Weekly wage' },
+  { value: 'BIWEEKLY', label: 'Bi-weekly wage' },
+  { value: 'DAILY', label: 'Daily wage' },
+  { value: 'HOURLY', label: 'Per hour' },
+  { value: 'PIECE_RATE', label: 'Per piece' },
+  { value: 'PER_KG', label: 'Per kg' },
+] as const
+
 export const OPERATOR_DIRECTORY_ROLES = ['OPERATOR', 'HELPER'] as const
 export const STAFF_DIRECTORY_HIDDEN_ROLES = ['OPERATOR', 'HELPER'] as const
 

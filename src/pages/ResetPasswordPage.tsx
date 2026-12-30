@@ -41,7 +41,7 @@ export function ResetPasswordPage() {
         cacheFactoryBrand(next)
         setFactory(next)
       })
-      .catch(() => {})
+      .catch((err) => { console.warn("[ResetPasswordPage]", err?.message || err) })
     return () => {
       cancelled = true
     }

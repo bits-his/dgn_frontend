@@ -108,7 +108,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
     loadTranslations()
       .then(() => setLanguageState(code))
-      .catch(() => {})
+      .catch((err) => { console.warn("[LanguageContext]", err?.message || err) })
   }, [])
 
   const t = useCallback(

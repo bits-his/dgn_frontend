@@ -9,8 +9,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CheckOption } from '@/components/ui/toggle-card'
-import { rolesForDirectory } from '@/lib/menuAccess'
-import { cn } from '@/lib/utils'
+import {
+  DEPARTMENT_OPTIONS,
+  EMPLOYMENT_TYPE_OPTIONS,
+  PAY_TYPE_OPTIONS,
+  rolesForDirectory,
+} from '@/lib/menuAccess'
 
 type FactoryOption = { id: number; name: string; factoryType: string }
 
@@ -20,6 +24,7 @@ type ExistingPerson = {
   firstname: string
   lastname: string
   phone: string | null
+  department?: string | null
   roleType: string
   employmentType: string
   payType: string
@@ -28,27 +33,11 @@ type ExistingPerson = {
   factoryName: string
 }
 
-const PAY_TYPES = [
-  { value: 'MONTHLY', label: 'Monthly salary' },
-  { value: 'WEEKLY', label: 'Weekly wage' },
-  { value: 'BIWEEKLY', label: 'Bi-weekly wage' },
-  { value: 'DAILY', label: 'Daily wage' },
-  { value: 'HOURLY', label: 'Per hour' },
-  { value: 'PIECE_RATE', label: 'Per piece' },
-  { value: 'PER_KG', label: 'Per kg' },
-]
-
-const EMPLOYMENT_TYPES = [
-  { value: 'PERMANENT', label: 'Permanent' },
-  { value: 'CASUAL', label: 'Casual' },
-  { value: 'CONTRACT', label: 'Contract' },
-]
-
 export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 'staff' | 'operators' }) {
   const { orgId, id } = useParams()
   const isEdit = Boolean(orgId && id)
   const isOperators = directory === 'operators'
-  const listTo = isOperators ? '/group/directory/operators' : '/group/directory/staff'
+  const listTo = isOperators ? '/group/directory/operators' : '/group/staff'
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [params] = useSearchParams()
@@ -80,6 +69,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
   const [firstname, setFirstname] = useState('')
   const [lastname, setLastname] = useState('')
   const [phone, setPhone] = useState('')
+  const [department, setDepartment] = useState('')
   const [roleType, setRoleType] = useState(isOperators ? 'OPERATOR' : 'WORKER')
   const [employmentType, setEmploymentType] = useState('PERMANENT')
   const [payType, setPayType] = useState(isOperators ? 'DAILY' : 'MONTHLY')
@@ -95,6 +85,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
     setFirstname(row.firstname || '')
     setLastname(row.lastname || '')
     setPhone(row.phone || '')
+    setDepartment(row.department || '')
     setRoleType(row.roleType || (isOperators ? 'OPERATOR' : 'WORKER'))
     setEmploymentType(row.employmentType || 'PERMANENT')
     setPayType(row.payType || (isOperators ? 'DAILY' : 'MONTHLY'))
@@ -126,6 +117,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
         firstname,
         lastname,
         phone,
+        department: department || undefined,
         roleType,
         designation: roleType,
         directoryKind: isOperators ? 'operators' : 'staff',
@@ -186,35 +178,11 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
           save.mutate()
         }}
       >
-        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-xs font-semibold text-slate-900">Sub-factory</p>
-          {isEdit && currentFactory?.factoryType === 'GROUP' ? (
-            <p className="text-[11px] text-slate-500">This person is still on the group. Choose a sub-factory to move them.</p>
-          ) : null}
-          <div className="flex flex-wrap gap-1.5">
-            {pickerFactories.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setOrganizationId(String(f.id))}
-                className={cn(
-                  'rounded-lg border px-2.5 py-1 text-xs font-semibold transition',
-                  String(f.id) === organizationId
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                )}
-              >
-                {f.factoryType === 'GROUP' ? `${f.name} (Group)` : f.name}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3">
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
               <User className="size-3.5 text-slate-600" />
-              Profile
+              Profile &amp; assignment
             </div>
             {isEdit && (
               <CheckOption
@@ -225,21 +193,58 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
               />
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {isEdit && currentFactory?.factoryType === 'GROUP' ? (
+            <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+              This person is currently attached to the group. Choose a sub-factory below to move them.
+            </p>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1">
+              <Label className="text-xs font-medium">Sub-factory</Label>
+              <Select value={organizationId} onValueChange={setOrganizationId}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Choose sub-factory" />
+                </SelectTrigger>
+                <SelectContent>
+                  {pickerFactories
+                    .filter((f) => f.factoryType !== 'GROUP' || String(f.id) === organizationId)
+                    .map((f) => (
+                      <SelectItem key={f.id} value={String(f.id)}>
+                        {f.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
             <label className="space-y-1">
-              <Label className="text-[11px] font-medium">First name</Label>
-              <Input required value={firstname} onChange={(e) => setFirstname(e.target.value)} className="h-8 text-xs" />
+              <Label className="text-xs font-medium">First name</Label>
+              <Input required value={firstname} onChange={(e) => setFirstname(e.target.value)} className="h-9 text-xs" />
             </label>
             <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Surname</Label>
-              <Input required value={lastname} onChange={(e) => setLastname(e.target.value)} className="h-8 text-xs" />
+              <Label className="text-xs font-medium">Surname</Label>
+              <Input required value={lastname} onChange={(e) => setLastname(e.target.value)} className="h-9 text-xs" />
             </label>
             <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Phone</Label>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="h-8 text-xs" />
+              <Label className="text-xs font-medium">Phone</Label>
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="h-9 text-xs" placeholder="0803 000 0000" />
             </label>
-            <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Role</Label>
+            <div className="space-y-1">
+              <Label className="text-xs font-medium">Department</Label>
+              <Select value={department} onValueChange={setDepartment}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select department" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DEPARTMENT_OPTIONS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-medium">Role</Label>
               <Select
                 value={roleType}
                 onValueChange={(nextRole) => {
@@ -247,7 +252,7 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
                   if (nextRole === 'PROD_SUPERVISOR') setPayType('PER_KG')
                 }}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -258,55 +263,55 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
                   ))}
                 </SelectContent>
               </Select>
-            </label>
+            </div>
           </div>
         </section>
 
-        <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3">
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
             <Wallet className="size-3.5 text-slate-600" />
-            Pay
+            Pay &amp; employment
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Employment</Label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label className="text-xs font-medium">Employment</Label>
               <Select value={employmentType} onValueChange={setEmploymentType}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {EMPLOYMENT_TYPES.map((t) => (
+                  {EMPLOYMENT_TYPE_OPTIONS.map((t) => (
                     <SelectItem key={t.value} value={t.value}>
                       {t.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </label>
-            <label className="space-y-1">
-              <Label className="text-[11px] font-medium">Pay type</Label>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-medium">Pay type</Label>
               <Select value={payType} onValueChange={setPayType}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger className="h-9 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PAY_TYPES.map((t) => (
+                  {PAY_TYPE_OPTIONS.map((t) => (
                     <SelectItem key={t.value} value={t.value}>
                       {t.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </label>
+            </div>
             <label className="space-y-1">
-              <Label className="text-[11px] font-medium">{payType === 'PER_KG' ? 'Rate per kg (₦)' : 'Rate'}</Label>
+              <Label className="text-xs font-medium">{payType === 'PER_KG' ? 'Rate per kg (₦)' : 'Rate (₦)'}</Label>
               <Input
                 type="number"
                 min="0"
                 step="0.01"
                 value={payRate}
                 onChange={(e) => setPayRate(e.target.value)}
-                className="h-8 text-xs"
+                className="h-9 text-xs tabular-nums"
               />
             </label>
           </div>
@@ -314,12 +319,12 @@ export function GroupWorkforceFormPage({ directory = 'staff' }: { directory?: 's
 
         {error ? <p className="text-xs font-medium text-red-600">{error}</p> : null}
 
-        <div className="flex items-center gap-2">
-          <Button type="submit" size="sm" className="h-8 px-3 text-xs font-semibold" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : isEdit ? 'Save changes' : isOperators ? 'Add operator' : 'Add staff'}
-          </Button>
-          <Button type="button" size="sm" variant="outline" className="h-8 px-3 text-xs" onClick={() => navigate(listTo)}>
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" size="sm" variant="outline" className="h-9 px-4 text-xs" onClick={() => navigate(listTo)}>
             Cancel
+          </Button>
+          <Button type="submit" size="sm" className="h-9 px-5 text-xs font-semibold" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : isEdit ? 'Save changes' : isOperators ? 'Add operator' : 'Add staff'}
           </Button>
         </div>
       </form>

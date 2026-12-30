@@ -17,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
 
 type FactoryReportRow = {
   id: number
@@ -142,38 +141,6 @@ export function GroupReportsPage() {
           </Select>
           <p className="text-[11px] text-slate-500">{bounds.from} to {bounds.to}</p>
         </div>
-
-        {visibleFactories.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedOrgId('all')}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                selectedOrgId === 'all'
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              All factories
-            </button>
-            {visibleFactories.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setSelectedOrgId(String(f.id))}
-                className={cn(
-                  'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                  selectedOrgId === String(f.id)
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                )}
-              >
-                {f.name}
-              </button>
-            ))}
-          </div>
-        )}
 
         {q.isLoading ? (
           <div className="space-y-2">

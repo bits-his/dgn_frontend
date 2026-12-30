@@ -47,5 +47,5 @@ export function reportClientError(input: {
       ...(token ? { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
-  }).catch(() => {})
+  }).catch((err) => { console.warn("[reportError]", err?.message || err) })
 }

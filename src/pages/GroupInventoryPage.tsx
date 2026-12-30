@@ -111,39 +111,23 @@ export function GroupInventoryPage() {
     <PageLayout
       title="Factory stock"
       description="Live raw materials and finished goods across all sub-factories."
+      actions={
+        <Select value={orgId} onValueChange={setOrgId}>
+          <SelectTrigger className="h-8 w-[180px] sm:w-[210px] bg-white text-xs font-medium">
+            <SelectValue placeholder="All factories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" className="text-xs">All factories</SelectItem>
+            {factories.map((f) => (
+              <SelectItem key={f.id} value={String(f.id)} className="text-xs">
+                {f.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
     >
-      <div className="space-y-3.5">
-        {/* Factory selector buttons on top */}
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setOrgId('all')}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-              orgId === 'all'
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-            )}
-          >
-            All factories
-          </button>
-          {factories.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setOrgId(String(f.id))}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                orgId === String(f.id)
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              {f.name}
-            </button>
-          ))}
-        </div>
-
+      <div className="space-y-3">
         {/* Raw vs Finished goods tabs + Type Select + Search */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <Tabs

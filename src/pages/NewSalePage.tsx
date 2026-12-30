@@ -8,6 +8,8 @@ import {
   AlertTriangle,
   FileText,
   ChevronDown,
+  Recycle,
+  Layers,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
@@ -23,6 +25,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { CreditBar } from '@/pages/DistributorsPage'
+import { RecycledSaleForm } from '@/pages/sales/RecycledSaleForm'
+import { CrushedSaleForm } from '@/pages/sales/CrushedSaleForm'
+import { money, type SaleCustomer as Customer } from '@/pages/sales/shared'
 import {
   dozenCount,
   dozenPriceFromUnit,
@@ -77,28 +82,7 @@ type ProductSaleInput = {
   tierIndex?: string
 }
 
-type Customer = {
-  id: number
-  name: string
-  code: string | null
-  customerType: string | null
-  contactPerson: string | null
-  phone: string | null
-  minOrderQty?: number
-  priceTier?: string
-  creditLimit?: number
-  paymentTermsDays?: number
-  distributorKind?: string | null
-  isMaterialCustomer?: boolean
-  materialCreditLimit?: number
-  materialCredit?: {
-    creditLimit: number
-    outstanding: number
-    available: number
-    utilizationPercent: number
-    atLimit: boolean
-  } | null
-}
+// Customer type imported from ./sales/shared
 
 type DistributorCreditView = {
   creditLimit: number
@@ -114,9 +98,7 @@ type DistributorCreditView = {
   paymentTermsDays?: number
 }
 
-function money(n: number) {
-  return `₦${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-}
+// money() imported from ./sales/shared
 
 function round3(n: number) {
   return +Number(n || 0).toFixed(3)
@@ -656,24 +638,24 @@ export function NewSalePage() {
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
             {!transferDone && (
               <Button size="sm" className="h-8 font-semibold gap-1.5" asChild>
-                <Link to={`/sales/${result.saleNumber}/invoice`}>
+                <Link to={`${materialSalesPath}/${result.saleNumber}/invoice`}>
                   <Printer className="size-3.5" /> Print invoice
                 </Link>
               </Button>
             )}
             {!transferDone && result.amountPaid > 0.001 && (
               <Button variant="outline" size="sm" className="h-8 font-semibold gap-1.5" asChild>
-                <Link to={`/sales/${result.saleNumber}/receipt`}>
+                <Link to={`${materialSalesPath}/${result.saleNumber}/receipt`}>
                   <Printer className="size-3.5" /> Print receipt
                 </Link>
               </Button>
             )}
             <Button variant="outline" size="sm" className="h-8 font-semibold gap-1.5" asChild>
-              <Link to={`/sales/${result.saleNumber}`}>
+              <Link to={`${materialSalesPath}/${result.saleNumber}`}>
                 <FileText className="size-3.5" /> {transferDone ? 'Open transfer' : 'Open sale'}
               </Link>
             </Button>
-            <Button variant="ghost" size="sm" className="h-8 font-semibold" onClick={() => navigate('/sales')}>
+            <Button variant="ghost" size="sm" className="h-8 font-semibold" onClick={() => navigate(materialSalesPath)}>
               All sales
             </Button>
           </div>
@@ -696,30 +678,39 @@ export function NewSalePage() {
       backLabel="Back to sales"
       onBack={() => navigate(materialSalesPath)}
     >
-      {!isShopIssue && isPelletRoute && (allowRawMaterialSale || allowCrushedMaterialSale) ? (
-        <div className="mb-4 inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-100 p-1">
-          {allowRawMaterialSale ? (
+      {!isShopIssue && isPelletRoute && allowRawMaterialSale && allowCrushedMaterialSale ? (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-1.5">
+          <div className="grid w-full sm:w-auto grid-cols-2 gap-1">
             <button
               type="button"
               onClick={() => setSaleTab('recycled')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                saleTab === 'recycled' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
+              className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                saleTab === 'recycled'
+                  ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80'
+                  : 'text-zinc-500 hover:bg-white/60 hover:text-zinc-900'
               }`}
             >
-              Recycled stock
+              <Recycle className={`size-3.5 ${saleTab === 'recycled' ? 'text-emerald-600' : 'text-zinc-400'}`} />
+              <span>Pellet / Recycled</span>
             </button>
-          ) : null}
-          {allowCrushedMaterialSale ? (
             <button
               type="button"
               onClick={() => setSaleTab('crushed')}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                saleTab === 'crushed' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
+              className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                saleTab === 'crushed'
+                  ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200/80'
+                  : 'text-zinc-500 hover:bg-white/60 hover:text-zinc-900'
               }`}
             >
-              Crushed stock
+              <Layers className={`size-3.5 ${saleTab === 'crushed' ? 'text-amber-600' : 'text-zinc-400'}`} />
+              <span>Crushed stock</span>
             </button>
-          ) : null}
+          </div>
+          <p className="hidden sm:block pr-2 text-[11px] text-zinc-500">
+            {saleTab === 'recycled'
+              ? 'Sell finished pellets from recycle store'
+              : 'Sell crushed flakes to material customers'}
+          </p>
         </div>
       ) : null}
 
@@ -728,9 +719,13 @@ export function NewSalePage() {
           Pellet, raw, and crushed sales are turned off for this factory.
         </p>
       ) : saleTab === 'crushed' && allowCrushedMaterialSale && !isShopIssue ? (
-        <CrushedSaleForm />
+        <CrushedSaleForm
+          onSuccess={(info) => setResult(info)}
+        />
       ) : saleTab === 'recycled' && allowRawMaterialSale && !isShopIssue ? (
-        <RecycledSaleForm />
+        <RecycledSaleForm
+          onSuccess={(info) => setResult(info)}
+        />
       ) : isPelletRoute ? (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
           No pellet, raw, or crushed sale type is available for this factory.
@@ -786,7 +781,7 @@ export function NewSalePage() {
               </p>
               <p className="mt-1 text-xs text-zinc-500">
                 {products.length === 0
-                  ? 'Finished goods must be inspected and accepted by quality control before they can be sold.'
+                  ? 'Produce finished goods to make them available for sale.'
                   : 'Try searching with a different keyword.'}
               </p>
             </div>
@@ -995,12 +990,19 @@ export function NewSalePage() {
           </div>
         </div>
 
-        {/* Right Column: Checkout & Customer Information — first on mobile so customers are reachable */}
-        <div className="order-1 lg:order-2 lg:col-span-5 xl:col-span-4 space-y-4">
-          <div className="rounded-2xl border border-zinc-200/80 bg-white p-4 sm:p-5 shadow-xs space-y-4 lg:sticky lg:top-20">
-            <h2 className="text-sm font-semibold text-zinc-900 border-b border-zinc-100 pb-2.5">
-              {isShopIssue ? 'Shop & transfer' : 'Customer & Checkout'}
-            </h2>
+        {/* Right Column: Checkout & Customer Information — sticky on desktop */}
+        <div className="order-1 lg:order-2 lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 lg:self-start">
+          <div className="rounded-2xl border border-zinc-200/90 bg-white p-4 sm:p-5 shadow-sm space-y-4 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+              <h2 className="text-sm font-semibold text-zinc-900">
+                {isShopIssue ? 'Shop & transfer' : 'Customer & Checkout'}
+              </h2>
+              {activeLines.length > 0 && (
+                <span className="inline-flex items-center rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                  {activeLines.length} item{activeLines.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
             {isShopIssue && (
               <p className="rounded-xl border border-sky-200/80 bg-sky-50/80 px-3 py-2 text-[11px] leading-relaxed text-sky-900">
                 This is a <strong>stock transfer</strong> to the market shop — no price, invoice, or payment.
@@ -1152,32 +1154,33 @@ export function NewSalePage() {
                 </div>
                 ) : null}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-zinc-700">
-                      Paid Now (₦)
-                    </label>
-                    {computed.total > 0 && (
-                      <button
-                        type="button"
-                        className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
-                        onClick={() => {
-                          const due = Math.max(0, +(computed.total - (Number(advanceApplied) || 0)).toFixed(2))
-                          setAmountPaid(due > 0 ? String(due) : '')
-                        }}
-                      >
-                        Full
-                      </button>
-                    )}
+                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                    Paid Now (₦)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="0"
+                      value={amountPaid}
+                      onChange={(e) => setAmountPaid(e.target.value)}
+                      className="h-8 text-xs tabular-nums"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={computed.total <= 0}
+                      className="h-8 shrink-0 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
+                      onClick={() => {
+                        const due = Math.max(0, +(computed.total - (Number(advanceApplied) || 0)).toFixed(2))
+                        setAmountPaid(due > 0 ? String(due) : '')
+                      }}
+                    >
+                      Full
+                    </Button>
                   </div>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="0"
-                    value={amountPaid}
-                    onChange={(e) => setAmountPaid(e.target.value)}
-                    className="h-8 text-xs tabular-nums"
-                  />
                   <p className="mt-1 text-[10px] text-zinc-400">Cash / transfer collected today</p>
                 </div>
               </div>
@@ -1357,795 +1360,3 @@ export function NewSalePage() {
   )
 }
 
-function RecycledSaleForm() {
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const [search, setSearch] = useState('')
-  const [inputs, setInputs] = useState<Record<string, { qty: string; price: string }>>({})
-  const [selectedCustomer, setSelectedCustomer] = useState('')
-  const [paidNow, setPaidNow] = useState('')
-  const [notes, setNotes] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState('')
-  const [ok, setOk] = useState('')
-
-  const lotsQuery = useQuery({
-    queryKey: ['recycle-store'],
-    queryFn: async () => {
-      const { data } = await api.get('/recycle-store')
-      return (Array.isArray(data?.data) ? data.data : []) as Array<{
-        id: number
-        batchNumber: string
-        batchType: string
-        sortColor?: string | null
-        availableKg?: number | string | null
-        qtyRemaining?: number | string | null
-        costPerKg?: number | string | null
-        colorItems?: Array<{
-          id?: number
-          color: string
-          qtyAvailable?: number | string | null
-          qtyDried?: number | string | null
-          qtyWashed?: number | string | null
-          qtyCrushed?: number | string | null
-        }>
-      }>
-    },
-  })
-
-  const customersQuery = useQuery({
-    queryKey: ['distributors'],
-    queryFn: async () => {
-      const { data } = await api.get('/distributors')
-      return (Array.isArray(data?.data) ? data.data : []) as Customer[]
-    },
-  })
-
-  const lotRows = useMemo(() => {
-    const out: Array<{
-      key: string
-      batchId: number
-      batchNumber: string
-      batchType: string
-      colorCode: string | null
-      colorLabel: string
-      availableKg: number
-      costPerKg: number | null
-    }> = []
-    for (const b of lotsQuery.data || []) {
-      const batchAvail = Number(b.availableKg ?? b.qtyRemaining ?? 0)
-      if (!(batchAvail > 0.001)) continue
-      const costPerKg =
-        b.costPerKg != null && Number.isFinite(Number(b.costPerKg)) ? Number(b.costPerKg) : null
-      const items = (b.colorItems || []).filter((c) => {
-        const q = Number(c.qtyAvailable ?? c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0)
-        return c.color && q > 0.001
-      })
-      if (items.length > 0) {
-        for (const c of items) {
-          const q = Number(c.qtyAvailable ?? c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0)
-          out.push({
-            key: `${b.id}-${c.color}`,
-            batchId: b.id,
-            batchNumber: b.batchNumber,
-            batchType: b.batchType,
-            colorCode: c.color,
-            colorLabel: c.color,
-            availableKg: +q.toFixed(3),
-            costPerKg,
-          })
-        }
-      } else {
-        out.push({
-          key: `${b.id}-all`,
-          batchId: b.id,
-          batchNumber: b.batchNumber,
-          batchType: b.batchType,
-          colorCode: b.sortColor || null,
-          colorLabel: b.sortColor || 'Mixed',
-          availableKg: +batchAvail.toFixed(3),
-          costPerKg,
-        })
-      }
-    }
-    const q = search.trim().toLowerCase()
-    if (!q) return out
-    return out.filter(
-      (r) =>
-        r.colorLabel.toLowerCase().includes(q) ||
-        r.batchNumber.toLowerCase().includes(q),
-    )
-  }, [lotsQuery.data, search])
-
-  const customers = customersQuery.data || []
-  const selected = customers.find((c) => String(c.id) === selectedCustomer)
-
-  const activeItems = useMemo(() => {
-    const list: Array<{
-      row: (typeof lotRows)[number]
-      qty: number
-      price: number
-    }> = []
-    for (const row of lotRows) {
-      const inp = inputs[row.key]
-      const q = Number(inp?.qty || 0)
-      if (q > 0) {
-        list.push({ row, qty: q, price: Number(inp?.price || 0) })
-      }
-    }
-    return list
-  }, [lotRows, inputs])
-
-  const totalKg = +activeItems.reduce((s, i) => s + i.qty, 0).toFixed(3)
-  const grossValue = +activeItems.reduce((s, i) => s + i.qty * i.price, 0).toFixed(2)
-  const totalCost = +activeItems.reduce((s, i) => s + i.qty * (i.row.costPerKg || 0), 0).toFixed(2)
-  const estMargin = +(grossValue - totalCost).toFixed(2)
-  const marginPct = grossValue > 0 ? +((estMargin / grossValue) * 100).toFixed(1) : 0
-  const paidAmount = Math.max(0, Number(paidNow || 0))
-  const balanceDue = Math.max(0, +(grossValue - paidAmount).toFixed(2))
-
-  const hasCustomer = Boolean(selectedCustomer)
-  const resolvedBuyerName = selected?.name || ''
-  const qtyExceeded = activeItems.some((item) => item.qty > item.row.availableKg + 0.001)
-
-  const setLineField = (key: string, field: 'qty' | 'price', val: string) => {
-    setErr('')
-    setOk('')
-    setInputs((prev) => ({
-      ...prev,
-      [key]: { qty: prev[key]?.qty || '', price: prev[key]?.price || '', [field]: val },
-    }))
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setErr('')
-    setOk('')
-    if (!hasCustomer) return setErr('Select a customer first.')
-    if (!activeItems.length) return setErr('Enter kg on at least one lot.')
-    for (const item of activeItems) {
-      if (item.qty > item.row.availableKg + 0.001) {
-        return setErr(`Only ${item.row.availableKg} kg available for ${item.row.colorLabel}.`)
-      }
-    }
-    setSaving(true)
-    try {
-      const creditNote = balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
-      let remainingPaid = paidAmount
-      for (const item of activeItems) {
-        const lineTotal = +(item.qty * item.price).toFixed(2)
-        const linePaid = +Math.min(remainingPaid, lineTotal).toFixed(2)
-        remainingPaid = +Math.max(0, remainingPaid - linePaid).toFixed(2)
-        await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, {
-          qty: item.qty,
-          unitPrice: item.price,
-          buyerName: resolvedBuyerName,
-          customerId: Number(selectedCustomer),
-          colorCode: item.row.colorCode || undefined,
-          amountPaid: linePaid,
-          paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
-          notes: `${notes.trim()}${creditNote}`.trim() || undefined,
-        })
-      }
-      setOk(`Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`)
-      setInputs({})
-      setPaidNow('')
-      setNotes('')
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['recycle-store'] }),
-        queryClient.invalidateQueries({ queryKey: ['inter-company-orders'] }),
-        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
-        queryClient.invalidateQueries({ queryKey: ['sales'] }),
-        queryClient.invalidateQueries({ queryKey: ['receivables'] }),
-        queryClient.invalidateQueries({ queryKey: ['distributors'] }),
-      ])
-    } catch (error: unknown) {
-      setErr(
-        (error as { response?: { data?: { err?: string } } })?.response?.data?.err ||
-          'Could not record sale.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="grid gap-5 grid-cols-1 lg:grid-cols-12">
-      {/* Left: Available pellets (same card layout as Finished Goods) */}
-      <div className="lg:col-span-7 xl:col-span-8 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 shadow-xs">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900">Available Pellets</h2>
-            <p className="text-xs text-zinc-500">Enter kg and price per kg on any colour to sell.</p>
-          </div>
-          <div className="relative w-full sm:w-56">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-zinc-400" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search colour…"
-              className="h-8.5 pl-8 text-xs"
-            />
-          </div>
-        </div>
-
-        {lotsQuery.isLoading ? (
-          <div className="rounded-xl border border-zinc-200 bg-white p-6 text-xs text-zinc-500">
-            Loading store stock…
-          </div>
-        ) : lotRows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-8 text-center text-xs text-zinc-500">
-            No stock available in Recycle Store.
-          </div>
-        ) : (
-          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
-            {lotRows.map((l) => {
-              const inp = inputs[l.key] || { qty: '', price: '' }
-              const hasQty = Number(inp.qty || 0) > 0
-              const isExceeded = Number(inp.qty || 0) > l.availableKg + 0.001
-              return (
-                <div
-                  key={l.key}
-                  className={`rounded-xl border bg-white p-3.5 shadow-xs transition ${
-                    isExceeded
-                      ? 'border-red-400 ring-1 ring-red-400/20'
-                      : hasQty
-                        ? 'border-emerald-500 ring-1 ring-emerald-500/20'
-                        : 'border-zinc-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 border border-amber-200/70">
-                      {l.colorLabel}
-                    </span>
-                    <span className="font-mono text-[10px] text-zinc-400">{l.batchNumber}</span>
-                  </div>
-                  <div className="mt-2 flex items-baseline justify-between gap-2">
-                    <p className="text-xs text-zinc-600">
-                      Available: <strong className="font-mono text-zinc-900">{l.availableKg.toLocaleString()} kg</strong>
-                    </p>
-                    <p className="text-xs font-semibold tabular-nums text-zinc-800">
-                      {l.costPerKg != null
-                        ? `Cost ₦${l.costPerKg.toLocaleString()}/kg`
-                        : 'Cost —/kg'}
-                    </p>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-                      KG & PRICE
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setLineField(l.key, 'qty', String(l.availableKg))}
-                      className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                    >
-                      Max
-                    </button>
-                  </div>
-                  <div className="mt-1.5 grid grid-cols-2 gap-2">
-                    <Input
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder="0"
-                      value={inp.qty}
-                      onChange={(e) => setLineField(l.key, 'qty', e.target.value)}
-                      className={`h-9 text-xs font-mono ${isExceeded ? 'border-red-400 bg-red-50/50' : ''}`}
-                    />
-                    <Input
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder="₦ / kg"
-                      value={inp.price}
-                      onChange={(e) => setLineField(l.key, 'price', e.target.value)}
-                      className="h-9 text-xs font-mono"
-                    />
-                  </div>
-                  {isExceeded ? (
-                    <p className="mt-1.5 text-[11px] font-semibold text-red-700">
-                      Exceeds available ({l.availableKg.toLocaleString()} kg)
-                    </p>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Right: Customer & Checkout (matches Finished Goods) */}
-      <div className="lg:col-span-5 xl:col-span-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs h-fit space-y-4">
-        <h2 className="text-sm font-semibold text-zinc-900">Customer & Checkout</h2>
-
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-zinc-700">Customer</label>
-          <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue placeholder="Select a customer…" />
-            </SelectTrigger>
-            <SelectContent>
-              {customers.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-700">Paid Now (₦)</label>
-          <Input
-            type="number"
-            min="0"
-            step="any"
-            placeholder="0"
-            value={paidNow}
-            onChange={(e) => setPaidNow(e.target.value)}
-            className="h-9 text-xs font-mono"
-          />
-          <p className="text-[11px] text-zinc-400">Cash / transfer collected today. Leave 0 for credit.</p>
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-700">Remarks / Notes</label>
-          <Textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Delivery address, driver contact, truck plate…"
-            className="text-xs"
-          />
-        </div>
-
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 space-y-1.5 text-xs">
-          <div className="flex justify-between text-zinc-600">
-            <span>Gross value ({activeItems.length} item{activeItems.length === 1 ? '' : 's'} · {totalKg.toLocaleString()} kg)</span>
-            <span className="font-mono font-medium text-zinc-900">₦{grossValue.toLocaleString()}</span>
-          </div>
-          <div className="flex justify-between font-bold text-zinc-900 text-sm pt-1 border-t border-zinc-200">
-            <span>Net Payable</span>
-            <span className="font-mono">₦{grossValue.toLocaleString()}</span>
-          </div>
-          {grossValue > 0 && totalCost > 0 && (
-            <div className="flex justify-between text-zinc-600">
-              <span>Estimated Margin</span>
-              <span className={`font-mono font-semibold ${estMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
-                ₦{estMargin.toLocaleString()} ({marginPct}%)
-              </span>
-            </div>
-          )}
-          <div className="flex justify-between text-zinc-600 pt-1 border-t border-zinc-200/70">
-            <span>Cash paid now</span>
-            <span className="font-mono font-semibold text-emerald-700">₦{paidAmount.toLocaleString()}</span>
-          </div>
-          <div className="flex justify-between text-zinc-700 font-semibold">
-            <span>Balance Due</span>
-            <span className="font-mono">₦{balanceDue.toLocaleString()}</span>
-          </div>
-        </div>
-
-        {err && <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-700">{err}</p>}
-        {ok && <p className="rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">{ok}</p>}
-
-        <div className="grid grid-cols-3 gap-2">
-          <Button type="button" variant="outline" className="h-9 text-xs" onClick={() => navigate('/pellet-sales')}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            className="col-span-2 h-9 text-xs font-semibold"
-            disabled={saving || !activeItems.length || !hasCustomer || qtyExceeded}
-          >
-            {saving ? 'Saving…' : 'Record sale'}
-          </Button>
-        </div>
-        {!hasCustomer && (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Select a customer first.
-          </p>
-        )}
-        {qtyExceeded ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
-            Quantity is more than the available kg.
-          </p>
-        ) : null}
-      </div>
-    </form>
-  )
-}
-
-function CrushedSaleForm() {
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const [search, setSearch] = useState('')
-  const [inputs, setInputs] = useState<Record<string, { qty: string; price: string }>>({})
-  const [selectedCustomer, setSelectedCustomer] = useState(searchParams.get('customer') || '')
-  const [paidNow, setPaidNow] = useState('')
-  const [notes, setNotes] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState('')
-  const [ok, setOk] = useState('')
-  const initialBatch = searchParams.get('batch') || ''
-
-  const lotsQuery = useQuery({
-    queryKey: ['crushed-stock'],
-    queryFn: async () => {
-      const { data } = await api.get('/crushed-stock')
-      return (Array.isArray(data?.data) ? data.data : []) as Array<{
-        id: number
-        batchNumber: string
-        batchType: string
-        sortColor?: string | null
-        availableKg?: number | string | null
-        qtyRemaining?: number | string | null
-        costPerKg?: number | string | null
-        colorItems?: Array<{
-          id?: number
-          color: string
-          qtyAvailable?: number | string | null
-          qtyCrushed?: number | string | null
-        }>
-      }>
-    },
-  })
-
-  const customersQuery = useQuery({
-    queryKey: ['distributors'],
-    queryFn: async () => {
-      const { data } = await api.get('/distributors')
-      return (Array.isArray(data?.data) ? data.data : []) as Customer[]
-    },
-  })
-
-  const lotRows = useMemo(() => {
-    const out: Array<{
-      key: string
-      batchId: number
-      batchNumber: string
-      colorCode: string | null
-      colorLabel: string
-      availableKg: number
-      costPerKg: number | null
-    }> = []
-    for (const b of lotsQuery.data || []) {
-      const batchAvail = Number(b.availableKg ?? b.qtyRemaining ?? 0)
-      if (!(batchAvail > 0.001)) continue
-      const costPerKg =
-        b.costPerKg != null && Number.isFinite(Number(b.costPerKg)) ? Number(b.costPerKg) : null
-      const items = (b.colorItems || []).filter((c) => {
-        const q = Number(c.qtyAvailable ?? c.qtyCrushed ?? 0)
-        return c.color && q > 0.001
-      })
-      if (items.length > 0) {
-        for (const c of items) {
-          const q = Number(c.qtyAvailable ?? c.qtyCrushed ?? 0)
-          out.push({
-            key: `${b.id}-${c.color}`,
-            batchId: b.id,
-            batchNumber: b.batchNumber,
-            colorCode: c.color,
-            colorLabel: c.color,
-            availableKg: +q.toFixed(3),
-            costPerKg,
-          })
-        }
-      } else {
-        out.push({
-          key: `${b.id}-all`,
-          batchId: b.id,
-          batchNumber: b.batchNumber,
-          colorCode: b.sortColor || null,
-          colorLabel: b.sortColor || 'Mixed',
-          availableKg: +batchAvail.toFixed(3),
-          costPerKg,
-        })
-      }
-    }
-    const q = search.trim().toLowerCase()
-    const filtered = !q
-      ? out
-      : out.filter(
-          (r) =>
-            r.colorLabel.toLowerCase().includes(q) ||
-            r.batchNumber.toLowerCase().includes(q),
-        )
-    if (!initialBatch) return filtered
-    return filtered.sort((a, b) => {
-      const aMatch = a.batchNumber === initialBatch ? 0 : 1
-      const bMatch = b.batchNumber === initialBatch ? 0 : 1
-      return aMatch - bMatch
-    })
-  }, [lotsQuery.data, search, initialBatch])
-
-  const materialCustomers = (customersQuery.data || []).filter((c) => c.isMaterialCustomer)
-  const selected = materialCustomers.find((c) => String(c.id) === selectedCustomer)
-  const credit = selected?.materialCredit
-
-  const activeItems = useMemo(() => {
-    const list: Array<{ row: (typeof lotRows)[number]; qty: number; price: number }> = []
-    for (const row of lotRows) {
-      const inp = inputs[row.key]
-      const q = Number(inp?.qty || 0)
-      if (q > 0) list.push({ row, qty: q, price: Number(inp?.price || 0) })
-    }
-    return list
-  }, [lotRows, inputs])
-
-  const totalKg = +activeItems.reduce((s, i) => s + i.qty, 0).toFixed(3)
-  const grossValue = +activeItems.reduce((s, i) => s + i.qty * i.price, 0).toFixed(2)
-  const paidAmount = Math.max(0, Number(paidNow || 0))
-  const balanceDue = Math.max(0, +(grossValue - paidAmount).toFixed(2))
-  const minOrderKg = Number(selected?.minOrderQty || 0)
-  const belowMinKg = Boolean(selected) && minOrderKg > 0 && totalKg + 0.0001 < minOrderKg
-  const creditBlocked =
-    Boolean(selected) &&
-    balanceDue > 0.01 &&
-    Number(credit?.creditLimit || selected?.materialCreditLimit || 0) + 0.001 <
-      Number(credit?.outstanding || 0) + balanceDue
-
-  const hasCustomer = Boolean(selectedCustomer)
-  const resolvedBuyerName = selected?.name || ''
-  const qtyExceeded = activeItems.some((item) => item.qty > item.row.availableKg + 0.001)
-
-  const setLineField = (key: string, field: 'qty' | 'price', val: string) => {
-    setErr('')
-    setOk('')
-    setInputs((prev) => ({
-      ...prev,
-      [key]: { qty: prev[key]?.qty || '', price: prev[key]?.price || '', [field]: val },
-    }))
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setErr('')
-    setOk('')
-    if (!hasCustomer) return setErr('Select a customer first.')
-    if (!activeItems.length) return setErr('Enter kg on at least one lot.')
-    if (belowMinKg) {
-      return setErr(`This customer’s minimum is ${minOrderKg.toLocaleString()} kg. You currently have ${totalKg.toLocaleString()} kg.`)
-    }
-    if (creditBlocked) return setErr('This sale would exceed the material credit limit.')
-    for (const item of activeItems) {
-      if (item.qty > item.row.availableKg + 0.001) {
-        return setErr(`Only ${item.row.availableKg} kg available for ${item.row.colorLabel}.`)
-      }
-    }
-    setSaving(true)
-    try {
-      const creditNote = balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
-      let remainingPaid = paidAmount
-      let lastSaleNumber = ''
-      for (const item of activeItems) {
-        const lineTotal = +(item.qty * item.price).toFixed(2)
-        const linePaid = +Math.min(remainingPaid, lineTotal).toFixed(2)
-        remainingPaid = +Math.max(0, remainingPaid - linePaid).toFixed(2)
-        const { data } = await api.post(`/crushed-stock/${encodeURIComponent(item.row.batchNumber)}/sell`, {
-          qty: item.qty,
-          unitPrice: item.price,
-          buyerName: resolvedBuyerName,
-          customerId: Number(selectedCustomer),
-          colorCode: item.row.colorCode || undefined,
-          orderQtyKg: totalKg,
-          amountPaid: linePaid,
-          paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
-          notes: `${notes.trim()}${creditNote}`.trim() || undefined,
-        })
-        if (data?.saleNumber) lastSaleNumber = data.saleNumber
-      }
-      setOk(`Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`)
-      if (lastSaleNumber) navigate(`/pellet-sales/${lastSaleNumber}`)
-      setInputs({})
-      setPaidNow('')
-      setNotes('')
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['crushed-stock'] }),
-        queryClient.invalidateQueries({ queryKey: ['sales'] }),
-        queryClient.invalidateQueries({ queryKey: ['distributors'] }),
-        queryClient.invalidateQueries({ queryKey: ['receivables'] }),
-      ])
-    } catch (error: unknown) {
-      setErr(
-        (error as { response?: { data?: { err?: string } } })?.response?.data?.err ||
-          'Could not record sale.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="grid gap-5 grid-cols-1 lg:grid-cols-12">
-      <div className="lg:col-span-7 xl:col-span-8 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-xl border border-zinc-200/80 bg-white px-4 py-3 shadow-xs">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-900">Available crushed stock</h2>
-            <p className="text-xs text-zinc-500">Enter kg and price per kg on any colour to sell.</p>
-          </div>
-          <div className="relative w-full sm:w-56">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-zinc-400" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search colour or lot…"
-              className="h-8.5 pl-8 text-xs"
-            />
-          </div>
-        </div>
-
-        {lotsQuery.isLoading ? (
-          <div className="rounded-xl border border-zinc-200 bg-white p-6 text-xs text-zinc-500">
-            Loading crushed stock…
-          </div>
-        ) : lotRows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-8 text-center text-xs text-zinc-500">
-            No crushed stock available to sell.
-          </div>
-        ) : (
-          <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
-            {lotRows.map((l) => {
-              const inp = inputs[l.key] || { qty: '', price: '' }
-              const hasQty = Number(inp.qty || 0) > 0
-              const isExceeded = Number(inp.qty || 0) > l.availableKg + 0.001
-              return (
-                <div
-                  key={l.key}
-                  className={`rounded-xl border bg-white p-3.5 shadow-xs transition ${
-                    isExceeded
-                      ? 'border-red-400 ring-1 ring-red-400/20'
-                      : hasQty
-                        ? 'border-emerald-500 ring-1 ring-emerald-500/20'
-                        : 'border-zinc-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 border border-amber-200/70">
-                      {l.colorLabel}
-                    </span>
-                    <span className="font-mono text-[10px] text-zinc-400">{l.batchNumber}</span>
-                  </div>
-                  <div className="mt-2 flex items-baseline justify-between gap-2">
-                    <p className="text-xs text-zinc-600">
-                      Available: <strong className="font-mono text-zinc-900">{l.availableKg.toLocaleString()} kg</strong>
-                    </p>
-                    <p className="text-xs font-semibold tabular-nums text-zinc-800">
-                      {l.costPerKg != null
-                        ? `Cost ₦${l.costPerKg.toLocaleString()}/kg`
-                        : 'Cost —/kg'}
-                    </p>
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <Input
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder="kg"
-                      value={inp.qty}
-                      onChange={(e) => setLineField(l.key, 'qty', e.target.value)}
-                      className={`h-9 text-xs font-mono ${isExceeded ? 'border-red-400 bg-red-50/50' : ''}`}
-                    />
-                    <Input
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder="₦ / kg"
-                      value={inp.price}
-                      onChange={(e) => setLineField(l.key, 'price', e.target.value)}
-                      className="h-9 text-xs font-mono"
-                    />
-                  </div>
-                  {isExceeded ? (
-                    <p className="mt-1.5 text-[11px] font-semibold text-red-700">
-                      Exceeds available ({l.availableKg.toLocaleString()} kg)
-                    </p>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="lg:col-span-5 xl:col-span-4 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs h-fit space-y-4">
-        <h2 className="text-sm font-semibold text-zinc-900">Customer & checkout</h2>
-        <div className="space-y-2">
-          <label className="text-xs font-medium text-zinc-700">Customer</label>
-          <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue placeholder="Select a customer…" />
-            </SelectTrigger>
-            <SelectContent>
-              {materialCustomers.map((d) => (
-                <SelectItem key={d.id} value={String(d.id)}>
-                  {d.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {selected ? (
-          <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span>Material credit left</span>
-              <span className="font-mono font-semibold">{money(Number(credit?.available ?? selected.materialCreditLimit ?? 0))}</span>
-            </div>
-            <CreditBar
-              percent={Number(credit?.utilizationPercent || 0)}
-              atLimit={Boolean(credit?.atLimit) || creditBlocked}
-            />
-            {creditBlocked ? (
-              <p className="text-[11px] font-semibold text-red-700">This unpaid amount would exceed the material credit limit.</p>
-            ) : Number(credit?.creditLimit || selected.materialCreditLimit || 0) <= 0 ? (
-              <p className="text-[11px] text-zinc-500">Cash only. Collect the full amount.</p>
-            ) : null}
-            {minOrderKg > 0 ? (
-              <p className={`text-[11px] ${belowMinKg ? 'font-semibold text-red-700' : 'text-zinc-500'}`}>
-                Minimum {minOrderKg.toLocaleString()} kg
-                {belowMinKg ? ` · this sale is ${totalKg.toLocaleString()} kg` : ''}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-700">Paid Now (₦)</label>
-          <Input
-            type="number"
-            min="0"
-            step="any"
-            placeholder="0"
-            value={paidNow}
-            onChange={(e) => setPaidNow(e.target.value)}
-            className="h-9 text-xs font-mono"
-          />
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-zinc-700">Remarks / Notes</label>
-          <Textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="text-xs"
-          />
-        </div>
-
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 space-y-1.5 text-xs">
-          <div className="flex justify-between text-zinc-600">
-            <span>Total ({totalKg.toLocaleString()} kg)</span>
-            <span className="font-mono font-medium text-zinc-900">₦{grossValue.toLocaleString()}</span>
-          </div>
-          <div className="flex justify-between text-zinc-700 font-semibold">
-            <span>Balance Due</span>
-            <span className="font-mono">₦{balanceDue.toLocaleString()}</span>
-          </div>
-        </div>
-
-        {err && <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-xs text-red-700">{err}</p>}
-        {ok && <p className="rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">{ok}</p>}
-
-        <div className="grid grid-cols-3 gap-2">
-          <Button type="button" variant="outline" className="h-9 text-xs" onClick={() => navigate('/pellet-sales')}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            className="col-span-2 h-9 text-xs font-semibold"
-            disabled={saving || !activeItems.length || !hasCustomer || creditBlocked || belowMinKg || qtyExceeded}
-          >
-            {saving ? 'Saving…' : 'Record sale'}
-          </Button>
-        </div>
-        {qtyExceeded ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
-            Quantity is more than the available kg.
-          </p>
-        ) : null}
-      </div>
-    </form>
-  )
-}

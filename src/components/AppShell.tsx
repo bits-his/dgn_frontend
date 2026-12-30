@@ -555,13 +555,12 @@ export function AppShell() {
                 { to: '/group/inventory', label: 'Factory stock', icon: Warehouse },
                 { to: '/group/sales', label: 'Sales & balances', icon: Truck },
                 { to: '/group/expenses', label: 'Expenses & approvals', icon: Receipt },
-                { to: '/group/directory/staff', label: 'Staff', icon: Users },
+                { to: '/group/staff', label: 'Staff', icon: Users },
                 { to: '/group/directory/operators', label: 'Operators', icon: HardHat },
                 { to: '/group/people', label: 'Payroll & attendance', icon: ClipboardCheck },
                 { to: '/group/alerts', label: 'Alerts', icon: Bell },
                 { to: '/group/reports', label: 'Reports', icon: BarChart2 },
                 { to: '/group/orders', label: 'Factory orders', icon: ArrowLeftRight },
-                { to: '/group/staff', label: 'Staff & managers', icon: Users },
               ]}
               user={user}
               onNavigate={() => setMobileOpen(false)}
@@ -789,8 +788,8 @@ export function AppShell() {
   )
 
   return (
-    <div className="min-h-svh lg:grid lg:grid-cols-[280px_1fr]">
-      <aside className="sticky top-0 hidden h-svh overflow-hidden bg-[var(--bg-sidebar)] lg:block pt-safe">
+    <div className="min-h-svh lg:grid lg:grid-cols-[280px_1fr] print:block print:min-h-0">
+      <aside className="sticky top-0 hidden h-svh overflow-hidden bg-[var(--bg-sidebar)] lg:block pt-safe print:hidden">
         {sidebar}
       </aside>
 
@@ -808,8 +807,8 @@ export function AppShell() {
         </div>
       )}
 
-      <div className="min-w-0 pb-safe">
-        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-white/80 backdrop-blur-md pt-safe">
+      <div className="min-w-0 pb-safe print:pb-0">
+        <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-white/80 backdrop-blur-md pt-safe print:hidden">
           <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <button
@@ -820,14 +819,17 @@ export function AppShell() {
                 {mobileOpen ? <X className="size-5" /> : <Menu className="size-5" />}
               </button>
              {/* <BrandMark size={32} className="lg:hidden" /> */}
-              <div>
-                <p className="text-sm font-semibold tracking-tight">
-                  {t(user?.organization?.factoryType === 'GROUP' ? 'Group control' : 'Factory floor control')}
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold tracking-tight">
+                  {user?.organization?.name || t('Factory Manager')}
                 </p>
-                <p className="text-xs text-[var(--ink-muted)]">
+                <p className="truncate text-xs text-[var(--ink-muted)]">
                   {user?.organization?.factoryType === 'GROUP'
-                    ? `${user.organization.name} · ${t('All sub-factories')}`
-                    : t('Batch-first operations · NGN · Africa/Lagos')}
+                    ? `${t('Group control')} · ${t('All sub-factories')}`
+                    : String(user?.organization?.factoryType || 'FACTORY')
+                        .toLowerCase()
+                        .replace(/_/g, ' ')
+                        .replace(/\b\w/g, (c) => c.toUpperCase())}
                 </p>
               </div>
             </div>

@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ROLE_OPTIONS } from '@/lib/menuAccess'
-import { cn } from '@/lib/utils'
 
 type StaffMember = {
   id: number
@@ -97,67 +96,52 @@ export function GroupStaffPage() {
 
   return (
     <PageLayout
-      title="Staff & managers"
-      description="Manage logins and page access across every sub-factory."
+      title="Staff"
+      description="Manage staff, logins, and factory access across every sub-factory."
       actions={
-        <Button size="sm" className="h-8 gap-1.5 px-3 text-xs font-semibold" asChild>
-          <Link to={filterOrgId !== 'all' ? `/group/staff/new?factory=${filterOrgId}` : '/group/staff/new'}>
-            <Plus className="size-3.5" />
-            Add staff
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Select value={filterOrgId} onValueChange={setFilterOrgId}>
+            <SelectTrigger className="h-8 w-[160px] sm:w-[200px] bg-white text-xs font-medium">
+              <SelectValue placeholder="All factories" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">
+                All factories ({counts.total})
+              </SelectItem>
+              {factories.map((f) => (
+                <SelectItem key={f.id} value={String(f.id)} className="text-xs">
+                  {f.name} ({counts.byFactory.get(f.id) || 0})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button size="sm" className="h-8 shrink-0 gap-1.5 px-3 text-xs font-semibold" asChild>
+            <Link to={filterOrgId !== 'all' ? `/group/staff/new?factory=${filterOrgId}` : '/group/staff/new'}>
+              <Plus className="size-3.5" />
+              Add staff
+            </Link>
+          </Button>
+        </div>
       }
     >
-      <div className="space-y-3">
-        {/* Factory selector buttons on top */}
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setFilterOrgId('all')}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-              filterOrgId === 'all'
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-            )}
-          >
-            All factories <span className="ml-1 opacity-75 tabular-nums">{counts.total}</span>
-          </button>
-          {factories.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilterOrgId(String(f.id))}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                filterOrgId === String(f.id)
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              {f.name}{' '}
-              <span className="ml-1 opacity-75 tabular-nums">{counts.byFactory.get(f.id) || 0}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Compact stat row */}
-        <div className="grid grid-cols-4 gap-1.5">
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Total</p>
-            <p className="text-sm font-bold tabular-nums text-slate-900">{counts.total}</p>
+      <div className="space-y-2.5">
+        {/* Compact single divided KPI strip */}
+        <div className="grid grid-cols-4 divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Total</span>
+            <span className="text-sm font-bold tabular-nums text-slate-900">{counts.total}</span>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Managers</p>
-            <p className="text-sm font-bold tabular-nums text-indigo-700">{counts.managers}</p>
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Managers</span>
+            <span className="text-sm font-bold tabular-nums text-indigo-700">{counts.managers}</span>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Active</p>
-            <p className="text-sm font-bold tabular-nums text-emerald-700">{counts.active}</p>
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Active</span>
+            <span className="text-sm font-bold tabular-nums text-emerald-700">{counts.active}</span>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Inactive</p>
-            <p className="text-sm font-bold tabular-nums text-slate-500">{counts.inactive}</p>
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Inactive</span>
+            <span className="text-sm font-bold tabular-nums text-slate-500">{counts.inactive}</span>
           </div>
         </div>
 

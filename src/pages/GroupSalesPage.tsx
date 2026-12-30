@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/format'
 import { formatBusinessDate } from '@/lib/dates'
 import { PageLayout } from '@/components/PageLayout'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
 type SalesData = {
@@ -123,39 +124,23 @@ export function GroupSalesPage() {
     <PageLayout
       title="Sales & balances"
       description="All customer and sister-factory sales, receivables, and payables."
+      actions={
+        <Select value={orgId} onValueChange={setOrgId}>
+          <SelectTrigger className="h-8 w-[180px] sm:w-[210px] bg-white text-xs font-medium">
+            <SelectValue placeholder="All factories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" className="text-xs">All factories</SelectItem>
+            {factories.map((f) => (
+              <SelectItem key={f.id} value={String(f.id)} className="text-xs">
+                {f.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
     >
-      <div className="space-y-4">
-        {/* Factory selector buttons on top */}
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setOrgId('all')}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-              orgId === 'all'
-                ? 'border-slate-900 bg-slate-900 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-            )}
-          >
-            All factories
-          </button>
-          {factories.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setOrgId(String(f.id))}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                orgId === String(f.id)
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              {f.name}
-            </button>
-          ))}
-        </div>
-
+      <div className="space-y-3">
         {/* Summary KPIs */}
         {d && (
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

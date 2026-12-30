@@ -121,7 +121,7 @@ export async function disablePushNotifications(): Promise<void> {
     const reg = await navigator.serviceWorker.getRegistration()
     const sub = await reg?.pushManager.getSubscription()
     if (sub) {
-      await api.post('/notifications/unsubscribe', { endpoint: sub.endpoint }).catch(() => {})
+      await api.post('/notifications/unsubscribe', { endpoint: sub.endpoint }).catch((err) => { console.warn("[notifications]", err?.message || err) })
       await sub.unsubscribe()
     }
   } catch {

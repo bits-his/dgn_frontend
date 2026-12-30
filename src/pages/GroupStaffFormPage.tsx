@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw, ShieldCheck, User } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw, ShieldCheck, User, Wallet } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -9,8 +9,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CheckOption } from '@/components/ui/toggle-card'
-import { ROLE_DEFAULT_MENU_ACCESS, ROLE_OPTIONS, SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
-import { cn } from '@/lib/utils'
+import {
+  DEPARTMENT_OPTIONS,
+  EMPLOYMENT_TYPE_OPTIONS,
+  PAY_TYPE_OPTIONS,
+  ROLE_DEFAULT_MENU_ACCESS,
+  SIDEBAR_MENU_ACCESS,
+  rolesForDirectory,
+} from '@/lib/menuAccess'
 
 type GroupFactoryOption = {
   id: number
@@ -28,6 +34,11 @@ type ExistingStaff = {
   roleCode: string
   isActive: boolean
   organizationId: number
+  phone?: string
+  department?: string
+  employmentType?: string
+  payType?: string
+  payRate?: number
   additionalFactoryIds?: number[]
   factoryGrants?: Record<string, string[]>
   menuAccess: string[]
@@ -73,6 +84,11 @@ export function GroupStaffFormPage() {
   const [organizationId, setOrganizationId] = useState(preselectedOrgId)
   const [firstname, setFirstname] = useState('')
   const [lastname, setLastname] = useState('')
+  const [phone, setPhone] = useState('')
+  const [department, setDepartment] = useState('Administration')
+  const [employmentType, setEmploymentType] = useState('PERMANENT')
+  const [payType, setPayType] = useState('MONTHLY')
+  const [payRate, setPayRate] = useState('0')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState(() => (isEdit ? '' : generatePassword()))
   const [showPw, setShowPw] = useState(true)
@@ -91,6 +107,11 @@ export function GroupStaffFormPage() {
     setOrganizationId(String(u.organizationId))
     setFirstname(u.firstname || '')
     setLastname(u.lastname || '')
+    setPhone(u.phone || '')
+    setDepartment(u.department || 'Administration')
+    setEmploymentType(u.employmentType || 'PERMANENT')
+    setPayType(u.payType || 'MONTHLY')
+    setPayRate(String(u.payRate ?? 0))
     setEmail(u.email || '')
     setRoleCode(u.roleCode || 'STAFF')
     const homeFac = factories.find((f) => f.id === u.organizationId)
@@ -170,6 +191,11 @@ export function GroupStaffFormPage() {
           organizationId: Number(organizationId),
           firstname: firstname.trim(),
           lastname: lastname.trim(),
+          phone: phone.trim() || null,
+          department: department || null,
+          employmentType,
+          payType,
+          payRate: Number(payRate || 0),
           roleCode,
           isActive,
           menuAccess,
@@ -183,6 +209,11 @@ export function GroupStaffFormPage() {
         organizationId: Number(organizationId),
         firstname: firstname.trim(),
         lastname: lastname.trim(),
+        phone: phone.trim() || null,
+        department: department || null,
+        employmentType,
+        payType,
+        payRate: Number(payRate || 0),
         email: email.trim(),
         password,
         roleCode,
@@ -205,9 +236,9 @@ export function GroupStaffFormPage() {
     <PageLayout
       back
       backTo="/group/staff"
-      backLabel="Staff & managers"
-      title={isEdit ? `Edit ${firstname || 'staff'}` : 'Add staff or manager'}
-      description={isEdit ? 'Update factory assignment, role, page access, or reset password.' : 'Assign them to a factory, set their login, and pick the pages they can access.'}
+      backLabel="Staff"
+      title={isEdit ? `Edit ${firstname || 'staff'}` : 'Add staff'}
+      description={isEdit ? 'Update profile, pay, factory assignment, and page access.' : 'Create their staff record, login, pay, and factory access.'}
     >
       <form
         className="space-y-3"
@@ -221,27 +252,6 @@ export function GroupStaffFormPage() {
           save.mutate()
         }}
       >
-        <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-          <p className="text-xs font-semibold text-slate-900">Factory</p>
-          <div className="flex flex-wrap gap-1.5">
-            {factories.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setOrganizationId(String(f.id))}
-                className={cn(
-                  'rounded-lg border px-2.5 py-1 text-xs font-semibold transition',
-                  String(f.id) === organizationId
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                )}
-              >
-                {f.name}
-              </button>
-            ))}
-          </div>
-        </section>
-
         <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
@@ -257,7 +267,7 @@ export function GroupStaffFormPage() {
               />
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <label className="space-y-1">
               <Label className="text-[11px] font-medium">First name</Label>
               <Input required value={firstname} onChange={(e) => setFirstname(e.target.value)} className="h-8 text-xs" />
@@ -267,26 +277,45 @@ export function GroupStaffFormPage() {
               <Input value={lastname} onChange={(e) => setLastname(e.target.value)} className="h-8 text-xs" />
             </label>
             <label className="space-y-1">
+              <Label className="text-[11px] font-medium">Phone</Label>
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} className="h-8 text-xs" placeholder="0803 000 0000" />
+            </label>
+            <label className="space-y-1">
               <Label className="text-[11px] font-medium">Login email</Label>
               <Input required type="email" disabled={isEdit} value={email} onChange={(e) => setEmail(e.target.value)} className="h-8 text-xs disabled:opacity-60" />
             </label>
-            <label className="space-y-1">
+            <div className="space-y-1">
               <Label className="text-[11px] font-medium">Role</Label>
               <Select value={roleCode} onValueChange={setRoleCode}>
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLE_OPTIONS.filter(
-                    (r) => r.code !== 'OUTLET_SELLER' || selectedFactory?.enableMarketShops !== false,
-                  ).map((r) => (
+                  {rolesForDirectory('staff', {
+                    enableMarketShops: selectedFactory?.enableMarketShops !== false,
+                  }).map((r) => (
                     <SelectItem key={r.code} value={r.code}>
                       {r.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </label>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] font-medium">Department</Label>
+              <Select value={department} onValueChange={setDepartment}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select department" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DEPARTMENT_OPTIONS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="max-w-md space-y-1">
             <Label className="text-[11px] font-medium">
@@ -332,7 +361,7 @@ export function GroupStaffFormPage() {
                 className="h-8 px-2.5"
                 disabled={!password}
                 onClick={async () => {
-                  await navigator.clipboard.writeText(password).catch(() => {})
+                  await navigator.clipboard.writeText(password).catch((err) => { console.warn("[GroupStaffFormPage]", err?.message || err) })
                   setCopied(true)
                   setTimeout(() => setCopied(false), 1800)
                 }}
@@ -341,6 +370,81 @@ export function GroupStaffFormPage() {
                 {copied ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
               </Button>
             </div>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+            <Wallet className="size-3.5 text-slate-600" />
+            Pay &amp; employment
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label className="text-[11px] font-medium">Employment</Label>
+              <Select value={employmentType} onValueChange={setEmploymentType}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EMPLOYMENT_TYPE_OPTIONS.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] font-medium">Pay type</Label>
+              <Select value={payType} onValueChange={setPayType}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PAY_TYPE_OPTIONS.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <label className="space-y-1">
+              <Label className="text-[11px] font-medium">
+                {payType === 'PER_KG' ? 'Rate per kg (₦)' : 'Rate (₦)'}
+              </Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={payRate}
+                onChange={(e) => setPayRate(e.target.value)}
+                className="h-8 text-xs tabular-nums"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-slate-900">Home factory</p>
+              <p className="text-[11px] text-slate-500">
+                Primary factory for payroll, attendance, and default login.
+              </p>
+            </div>
+            <Select value={organizationId} onValueChange={setOrganizationId}>
+              <SelectTrigger className="h-8 w-full sm:w-[260px] text-xs font-medium">
+                <SelectValue placeholder="Choose factory" />
+              </SelectTrigger>
+              <SelectContent>
+                {factories.map((f) => (
+                  <SelectItem key={f.id} value={String(f.id)}>
+                    {f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </section>
 
