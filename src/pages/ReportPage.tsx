@@ -56,8 +56,10 @@ function monthStartKey() {
 }
 
 function yymmddToInput(key: string) {
-  if (!key || key.length !== 6) return ''
-  return `20${key.slice(0, 2)}-${key.slice(2, 4)}-${key.slice(4, 6)}`
+  const s = String(key || '').trim()
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
+  if (s.length !== 6) return ''
+  return `20${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`
 }
 
 function inputToYymmdd(val: string) {
@@ -67,10 +69,14 @@ function inputToYymmdd(val: string) {
 }
 
 function formatDate(yymmdd: string) {
-  if (!yymmdd || yymmdd.length !== 6) return yymmdd
+  const s = String(yymmdd || '').trim()
   const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-  const m = Number(yymmdd.slice(2, 4)) - 1
-  const d = Number(yymmdd.slice(4, 6))
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return `${Number(s.slice(8, 10))} ${months[Number(s.slice(5, 7)) - 1]}`
+  }
+  if (s.length !== 6) return yymmdd
+  const m = Number(s.slice(2, 4)) - 1
+  const d = Number(s.slice(4, 6))
   return `${d} ${months[m]}`
 }
 

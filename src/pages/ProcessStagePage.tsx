@@ -236,12 +236,19 @@ export function colorName(code?: string | null) {
 }
 
 export function formatBusinessDate(raw?: string | null) {
-  if (!raw || raw.length !== 6) return null
-  const yy = Number(raw.slice(0, 2))
-  const mm = Number(raw.slice(2, 4))
-  const dd = Number(raw.slice(4, 6))
-  if (!yy || !mm || !dd) return null
-  return new Date(2000 + yy, mm - 1, dd).toLocaleDateString(undefined, {
+  if (!raw) return null
+  const s = String(raw).trim()
+  let date: Date | null = null
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    date = new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)))
+  } else if (/^\d{6}$/.test(s)) {
+    const yy = Number(s.slice(0, 2))
+    const mm = Number(s.slice(2, 4))
+    const dd = Number(s.slice(4, 6))
+    if (yy && mm && dd) date = new Date(2000 + yy, mm - 1, dd)
+  }
+  if (!date || Number.isNaN(date.getTime())) return null
+  return date.toLocaleDateString(undefined, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
