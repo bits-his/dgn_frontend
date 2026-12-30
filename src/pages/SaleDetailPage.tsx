@@ -113,18 +113,19 @@ function money(n: number) {
 
 function formatBusinessDate(raw?: string | null) {
   if (!raw) return '—'
-  if (raw.length === 6 && /^\d{6}$/.test(raw)) {
-    const yy = Number(raw.slice(0, 2))
-    const mm = Number(raw.slice(2, 4))
-    const dd = Number(raw.slice(4, 6))
-    const date = new Date(2000 + yy, mm - 1, dd)
-    if (!Number.isNaN(date.getTime())) {
-      return date.toLocaleDateString(undefined, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
-    }
+  const s = String(raw).trim()
+  let date: Date | null = null
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    date = new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)))
+  } else if (/^\d{6}$/.test(s)) {
+    date = new Date(2000 + Number(s.slice(0, 2)), Number(s.slice(2, 4)) - 1, Number(s.slice(4, 6)))
+  }
+  if (date && !Number.isNaN(date.getTime())) {
+    return date.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
   }
   return raw
 }

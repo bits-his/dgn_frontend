@@ -47,10 +47,12 @@ export function isoToBiz(iso?: string | null) {
   return `${m[1].slice(2)}${m[2]}${m[3]}`
 }
 
-/** YYMMDD → YYYY-MM-DD */
+/** YYYY-MM-DD or YYMMDD → YYYY-MM-DD */
 export function bizToIso(biz?: string | null) {
-  if (!biz || String(biz).length !== 6) return null
-  const raw = String(biz)
+  if (!biz) return null
+  const raw = String(biz).trim()
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10)
+  if (raw.length !== 6) return null
   const yy = Number(raw.slice(0, 2))
   const mm = raw.slice(2, 4)
   const dd = raw.slice(4, 6)
@@ -129,8 +131,8 @@ export function dateRangeApiParams(state: DateRangeState): {
   to?: string
 } {
   const bounds = dateRangeIsoBounds(state)
-  const from = isoToBiz(bounds.from)
-  const to = isoToBiz(bounds.to)
+  const from = bounds.from
+  const to = bounds.to
   const preset = state.rangePreset === 'custom' && (!state.from || !state.to)
     ? 'this_month'
     : (state.rangePreset || 'this_month')

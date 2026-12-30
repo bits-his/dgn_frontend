@@ -141,9 +141,13 @@ function fmtMonth(m: string) {
   return `${months[mo] || m.slice(2, 4)} '${m.slice(0, 2)}`
 }
 function fmtDate(bd: string) {
-  if (!bd || bd.length !== 6) return bd
+  const s = String(bd || '').trim()
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${Number(bd.slice(4, 6))} ${months[Number(bd.slice(2, 4)) - 1]}`
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return `${Number(s.slice(8, 10))} ${months[Number(s.slice(5, 7)) - 1]}`
+  }
+  if (!s || s.length !== 6) return bd
+  return `${Number(s.slice(4, 6))} ${months[Number(s.slice(2, 4)) - 1]}`
 }
 
 function useNarrowScreen() {
