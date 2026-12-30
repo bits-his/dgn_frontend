@@ -93,6 +93,7 @@ function isCommercialSale(saleType?: string | null) {
 function saleTypeLabel(saleType?: string | null) {
   const t = saleTypeKey(saleType)
   if (t === 'OPENING_BALANCE') return 'Opening'
+  if (t === 'PRODUCTION_TRANSFER') return 'To Production'
   if (t === 'CASH') return 'Cash'
   if (t === 'CREDIT') return 'Credit'
   return (saleType || 'Sale').toLowerCase()
@@ -119,7 +120,9 @@ export function SalesPage() {
     location.pathname.startsWith('/crushed-sales') ||
     user?.organization?.factoryType === 'RECYCLING'
   const salesBasePath = isPelletSales ? '/pellet-sales' : '/sales'
-  const allowRawMaterialSale = Boolean(user?.organization?.allowRawMaterialSale)
+  const allowRawMaterialSale =
+    Boolean(user?.organization?.allowRawMaterialSale) ||
+    Boolean(user?.organization?.allowPelletSaleToProduction)
   const allowCrushedMaterialSale = Boolean(user?.organization?.allowCrushedMaterialSale)
   const [mainTab, setMainTab] = useState<MainTab>('sales')
   const [salesFilter, setSalesFilter] = useState<SalesFilter>('all')

@@ -30,7 +30,7 @@ import {
   pcsFromDozen,
   perDozenOf,
 } from '@/lib/units'
-import { SORT_COLORS } from '@/lib/sortColors'
+import { useSortColors } from '@/hooks/useSortColors'
 import { cn } from '@/lib/utils'
 
 const RM_STAGES = [
@@ -1030,6 +1030,7 @@ function InitialRmStockDialog({
 
   const stageCfg = RM_STAGES.find((s) => s.code === stage) || RM_STAGES[2]
   const amount = Number(qty) || 0
+  const { colors: sortColors } = useSortColors()
 
   const resetForm = () => {
     setMaterialId('')
@@ -1155,7 +1156,7 @@ function InitialRmStockDialog({
                   <SelectValue placeholder="Select colour…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {SORT_COLORS.map((c) => (
+                  {sortColors.map((c) => (
                     <SelectItem key={c.code} value={c.code}>
                       {c.name}
                     </SelectItem>

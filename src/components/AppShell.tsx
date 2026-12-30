@@ -619,13 +619,16 @@ export function AppShell() {
                 ...recyclingNav,
                 ...(user?.organization?.factoryType === 'RECYCLING' ||
                 Boolean(user?.organization?.allowRawMaterialSale) ||
+                Boolean(user?.organization?.allowPelletSaleToProduction) ||
                 Boolean(user?.organization?.allowCrushedMaterialSale)
                   ? [
                       {
                         to: '/pellet-sales',
-                        label: user?.organization?.allowRawMaterialSale
-                          ? 'Pellet / raw sales'
-                          : 'Crushed sales',
+                        label:
+                          user?.organization?.allowRawMaterialSale ||
+                          user?.organization?.allowPelletSaleToProduction
+                            ? 'Pellet / raw sales'
+                            : 'Crushed sales',
                         icon: Truck,
                         permission: 'sales.view',
                       },
@@ -686,6 +689,7 @@ export function AppShell() {
 
             {(salesStockNav.some((i) => canAccessNavItem(user, i)) ||
               ((Boolean(user?.organization?.allowRawMaterialSale) ||
+                Boolean(user?.organization?.allowPelletSaleToProduction) ||
                 Boolean(user?.organization?.allowCrushedMaterialSale)) &&
                 user?.organization?.factoryType !== 'RECYCLING' &&
                 user?.organization?.factoryType !== 'WASH_ONLY' &&
@@ -698,15 +702,18 @@ export function AppShell() {
                   items={[
                     ...salesStockNav,
                     ...((Boolean(user?.organization?.allowRawMaterialSale) ||
+                      Boolean(user?.organization?.allowPelletSaleToProduction) ||
                       Boolean(user?.organization?.allowCrushedMaterialSale)) &&
                     user?.organization?.factoryType !== 'RECYCLING' &&
                     user?.organization?.factoryType !== 'WASH_ONLY'
                       ? [
                           {
                             to: '/pellet-sales',
-                            label: user?.organization?.allowRawMaterialSale
-                              ? 'Pellet / raw sales'
-                              : 'Crushed sales',
+                            label:
+                              user?.organization?.allowRawMaterialSale ||
+                              user?.organization?.allowPelletSaleToProduction
+                                ? 'Pellet / raw sales'
+                                : 'Crushed sales',
                             icon: Truck,
                             permission: 'sales.view',
                             menuKey: 'sales',

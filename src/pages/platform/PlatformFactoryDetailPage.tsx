@@ -45,6 +45,7 @@ export function PlatformFactoryDetailPage() {
   const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
   const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
   const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
+  const [allowPelletSaleToProduction, setAllowPelletSaleToProduction] = useState(false)
   const [allowCrushedMaterialSale, setAllowCrushedMaterialSale] = useState(false)
   const [enableWorkTargets, setEnableWorkTargets] = useState(false)
   const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
@@ -78,6 +79,7 @@ export function PlatformFactoryDetailPage() {
     enableMarketShops: true,
     enableTeams: false,
     allowRawMaterialSale: true,
+    allowPelletSaleToProduction: false,
     allowCrushedMaterialSale: false,
   })
   const [logo, setLogo] = useState('')
@@ -114,6 +116,7 @@ export function PlatformFactoryDetailPage() {
     enableMarketShops: true,
     enableTeams: false,
         allowRawMaterialSale: true,
+        allowPelletSaleToProduction: false,
         allowCrushedMaterialSale: false,
       })
       setMessage('Sub-factory created.')
@@ -140,6 +143,7 @@ export function PlatformFactoryDetailPage() {
     setAllowSalesDiscount(Boolean(factory.allowSalesDiscount))
     setMaxDiscountPercent(String(factory.maxDiscountPercent ?? 0))
     setAllowRawMaterialSale(Boolean(factory.allowRawMaterialSale))
+    setAllowPelletSaleToProduction(Boolean(factory.allowPelletSaleToProduction))
     setAllowCrushedMaterialSale(Boolean(factory.allowCrushedMaterialSale))
     setEnableWorkTargets(Boolean(factory.enableWorkTargets))
     setApprovalMode(factory.approvalMode || 'ADMIN_OR_MANAGER')
@@ -175,6 +179,7 @@ export function PlatformFactoryDetailPage() {
         allowSalesDiscount,
         maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
         allowRawMaterialSale,
+        allowPelletSaleToProduction,
         allowCrushedMaterialSale,
         enableWorkTargets,
         approvalMode,
@@ -461,6 +466,7 @@ export function PlatformFactoryDetailPage() {
                         ['enableMarketShops', 'Market shops'],
                         ['enableTeams', 'Teams & multi-operator'],
                         ['allowRawMaterialSale', 'Raw / pellet sales'],
+                        ['allowPelletSaleToProduction', 'Sell pellets to production'],
                         ['allowCrushedMaterialSale', 'Sell crushed material'],
                       ] as const
                     ).map(([key, label]) => (
@@ -687,6 +693,12 @@ export function PlatformFactoryDetailPage() {
                   onChange={setAllowCrushedMaterialSale}
                   title="Sell crushed material"
                   description="Allow selling already crushed lots to material customers"
+                />
+                <ToggleCard
+                  checked={allowPelletSaleToProduction}
+                  onChange={setAllowPelletSaleToProduction}
+                  title="Sell pellets to production"
+                  description="Sell pellets to this factory's own Material Store from Pellet sales at a chosen price"
                 />
                 <ToggleCard
                   checked={enableWorkTargets}

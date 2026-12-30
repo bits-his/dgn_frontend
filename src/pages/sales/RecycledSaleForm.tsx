@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Check, X } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -20,6 +21,9 @@ export function RecycledSaleForm({
 }: {
   onSuccess: (info: { saleNumber: string; amountPaid: number }) => void
 }) {
+  const user = useAuthStore((s) => s.user)
+  const allowPelletSaleToProduction = Boolean(user?.organization?.allowPelletSaleToProduction)
+  const factoryName = user?.organization?.name || 'Factory'
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -120,7 +124,8 @@ export function RecycledSaleForm({
   }, [lotsQuery.data, search])
 
   const customers = customersQuery.data || []
-  const selected = customers.find((c) => String(c.id) === selectedCustomer)
+  const isProductionTarget = allowPelletSaleToProduction && selectedCustomer === '__PRODUCTION__'
+  const selected = isProductionTarget ? null : customers.find((c) => String(c.id) === selectedCustomer)
 
   const activeItems = useMemo(() => {
     const list: Array<{
@@ -143,11 +148,11 @@ export function RecycledSaleForm({
   const totalCost = +activeItems.reduce((s, i) => s + i.qty * (i.row.costPerKg || 0), 0).toFixed(2)
   const estMargin = +(grossValue - totalCost).toFixed(2)
   const marginPct = grossValue > 0 ? +((estMargin / grossValue) * 100).toFixed(1) : 0
-  const paidAmount = Math.max(0, Number(paidNow || 0))
-  const balanceDue = Math.max(0, +(grossValue - paidAmount).toFixed(2))
+  const paidAmount = isProductionTarget ? 0 : Math.max(0, Number(paidNow || 0))
+  const balanceDue = isProductionTarget ? 0 : Math.max(0, +(grossValue - paidAmount).toFixed(2))
 
   const hasCustomer = Boolean(selectedCustomer)
-  const resolvedBuyerName = selected?.name || ''
+  const resolvedBuyerName = isProductionTarget ? `${factoryName} Material Store` : (selected?.name || '')
   const qtyExceeded = activeItems.some((item) => item.qty > item.row.availableKg + 0.001)
   const missingPrice = activeItems.some((item) => !(item.price > 0))
 
@@ -164,7 +169,9 @@ export function RecycledSaleForm({
     e.preventDefault()
     setErr('')
     setOk('')
-    if (!hasCustomer) return setErr('Select a customer first.')
+    if (!hasCustomer) {
+      return setErr(allowPelletSaleToProduction ? 'Select a destination or customer first.' : 'Select a customer first.')
+    }
     if (!activeItems.length) return setErr('Enter kg on at least one lot.')
     for (const item of activeItems) {
       if (item.qty > item.row.availableKg + 0.001) {
@@ -176,31 +183,46 @@ export function RecycledSaleForm({
     }
     setSaving(true)
     try {
-      const creditNote = balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
+      const creditNote = !isProductionTarget && balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
       let remainingPaid = paidAmount
       let lastSaleNumber = ''
       for (const item of activeItems) {
         const lineTotal = +(item.qty * item.price).toFixed(2)
-        const linePaid = +Math.min(remainingPaid, lineTotal).toFixed(2)
-        remainingPaid = +Math.max(0, remainingPaid - linePaid).toFixed(2)
-        const { data } = await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, {
-          qty: item.qty,
-          unitPrice: item.price,
-          buyerName: resolvedBuyerName,
-          customerId: Number(selectedCustomer),
-          colorCode: item.row.colorCode || undefined,
-          amountPaid: linePaid,
-          paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
-          notes: `${notes.trim()}${creditNote}`.trim() || undefined,
-        })
+        const linePaid = isProductionTarget ? 0 : +Math.min(remainingPaid, lineTotal).toFixed(2)
+        remainingPaid = isProductionTarget ? 0 : +Math.max(0, remainingPaid - linePaid).toFixed(2)
+        const payload = isProductionTarget
+          ? {
+              destination: 'PRODUCTION',
+              qty: item.qty,
+              unitPrice: item.price,
+              colorCode: item.row.colorCode || undefined,
+              notes: notes.trim() || undefined,
+            }
+          : {
+              qty: item.qty,
+              unitPrice: item.price,
+              buyerName: resolvedBuyerName,
+              customerId: Number(selectedCustomer),
+              colorCode: item.row.colorCode || undefined,
+              amountPaid: linePaid,
+              paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
+              notes: `${notes.trim()}${creditNote}`.trim() || undefined,
+            }
+        const { data } = await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, payload)
         if (data?.saleNumber) lastSaleNumber = data.saleNumber
       }
-      setOk(`Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`)
+      setOk(
+        isProductionTarget
+          ? `Sent ${totalKg.toLocaleString()} kg to ${factoryName} Material Store.`
+          : `Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`,
+      )
       setInputs({})
       setPaidNow('')
       setNotes('')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['recycle-store'] }),
+        queryClient.invalidateQueries({ queryKey: ['production-store'] }),
+        queryClient.invalidateQueries({ queryKey: ['production-inputs'] }),
         queryClient.invalidateQueries({ queryKey: ['inter-company-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['inventory'] }),
         queryClient.invalidateQueries({ queryKey: ['sales'] }),
@@ -408,12 +430,21 @@ export function RecycledSaleForm({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-700">Customer <span className="text-red-500">*</span></label>
+            <label className="text-xs font-medium text-zinc-700">
+              {allowPelletSaleToProduction ? 'Destination / Customer' : 'Customer'} <span className="text-red-500">*</span>
+            </label>
             <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
               <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder="Select a customer…" />
+                <SelectValue
+                  placeholder={allowPelletSaleToProduction ? 'Select factory or customer…' : 'Select a customer…'}
+                />
               </SelectTrigger>
               <SelectContent>
+                {allowPelletSaleToProduction ? (
+                  <SelectItem value="__PRODUCTION__" className="font-medium text-emerald-700">
+                    {factoryName} · Material Store (Production)
+                  </SelectItem>
+                ) : null}
                 {customers.map((c) => (
                   <SelectItem key={c.id} value={String(c.id)}>
                     {c.name}
@@ -423,31 +454,37 @@ export function RecycledSaleForm({
             </Select>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-zinc-700">Paid Now (₦)</label>
-            <div className="flex items-center gap-1.5">
-              <Input
-                type="number"
-                min="0"
-                step="any"
-                placeholder="0"
-                value={paidNow}
-                onChange={(e) => setPaidNow(e.target.value)}
-                className="h-8.5 text-xs font-semibold tabular-nums"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={grossValue <= 0}
-                onClick={() => setPaidNow(String(grossValue))}
-                className="h-8.5 shrink-0 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
-              >
-                Full
-              </Button>
+          {isProductionTarget ? (
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2.5 text-[11px] leading-relaxed text-emerald-900">
+              Internal sale to <span className="font-semibold">{factoryName} Material Store</span> — enter kg and price per kg. Material Store &amp; Production will use this new price.
             </div>
-            <p className="text-[10px] text-zinc-400">Cash / transfer collected today. Leave 0 for credit.</p>
-          </div>
+          ) : (
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-zinc-700">Paid Now (₦)</label>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="0"
+                  value={paidNow}
+                  onChange={(e) => setPaidNow(e.target.value)}
+                  className="h-8.5 text-xs font-semibold tabular-nums"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={grossValue <= 0}
+                  onClick={() => setPaidNow(String(grossValue))}
+                  className="h-8.5 shrink-0 px-3 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
+                >
+                  Full
+                </Button>
+              </div>
+              <p className="text-[10px] text-zinc-400">Cash / transfer collected today. Leave 0 for credit.</p>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-700">Remarks / Notes</label>
@@ -466,7 +503,7 @@ export function RecycledSaleForm({
               <span className="tabular-nums font-medium text-zinc-900">₦{grossValue.toLocaleString()}</span>
             </div>
             <div className="flex justify-between font-bold text-zinc-900 border-t border-zinc-200/80 pt-2">
-              <span>Net Payable</span>
+              <span>{isProductionTarget ? 'Transfer Value' : 'Net Payable'}</span>
               <span className="tabular-nums text-sm">₦{grossValue.toLocaleString()}</span>
             </div>
             {grossValue > 0 && totalCost > 0 && (
@@ -477,16 +514,20 @@ export function RecycledSaleForm({
                 </span>
               </div>
             )}
-            <div className="flex justify-between font-semibold border-t border-zinc-200/80 pt-2">
-              <span className="text-zinc-700">Cash paid now</span>
-              <span className="tabular-nums text-teal-700">₦{paidAmount.toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between font-bold">
-              <span className="text-zinc-900">Balance Due</span>
-              <span className={`tabular-nums ${balanceDue > 0 ? 'text-rose-700' : 'text-zinc-800'}`}>
-                ₦{balanceDue.toLocaleString()}
-              </span>
-            </div>
+            {!isProductionTarget && (
+              <>
+                <div className="flex justify-between font-semibold border-t border-zinc-200/80 pt-2">
+                  <span className="text-zinc-700">Cash paid now</span>
+                  <span className="tabular-nums text-teal-700">₦{paidAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between font-bold">
+                  <span className="text-zinc-900">Balance Due</span>
+                  <span className={`tabular-nums ${balanceDue > 0 ? 'text-rose-700' : 'text-zinc-800'}`}>
+                    ₦{balanceDue.toLocaleString()}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
           {err && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700 font-medium">{err}</p>}
@@ -502,12 +543,12 @@ export function RecycledSaleForm({
                 className="flex-1 h-9 text-xs font-semibold"
                 disabled={saving || !activeItems.length || !hasCustomer || qtyExceeded || missingPrice}
               >
-                {saving ? 'Saving…' : 'Record sale'}
+                {saving ? 'Saving…' : isProductionTarget ? 'Send to production' : 'Record sale'}
               </Button>
             </div>
             {!hasCustomer && (
               <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
-                Select a customer first.
+                {allowPelletSaleToProduction ? 'Select a destination or customer first.' : 'Select a customer first.'}
               </p>
             )}
             {missingPrice ? (

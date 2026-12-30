@@ -218,7 +218,9 @@ export function NewSalePage() {
   const canGiveDiscount = isAdminUser || Boolean(user?.organization?.allowSalesDiscount)
   const multiPricing = Boolean(user?.organization?.enableMultiPricing)
   const allowRawMaterialSale =
-    Boolean(user?.organization?.allowRawMaterialSale) || Boolean(user?.isPlatformAdmin)
+    Boolean(user?.organization?.allowRawMaterialSale) ||
+    Boolean(user?.organization?.allowPelletSaleToProduction) ||
+    Boolean(user?.isPlatformAdmin)
   const allowCrushedMaterialSale = Boolean(user?.organization?.allowCrushedMaterialSale)
   const maxDiscountPercent = Number(user?.organization?.maxDiscountPercent || 0)
   const [searchParams] = useSearchParams()
