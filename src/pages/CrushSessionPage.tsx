@@ -167,7 +167,7 @@ export function CrushSessionStartPage() {
   return (
     <PageLayout
       title="Start crush"
-      description="Give this bat a name, then start with one scrap lot. You can add another lot later."
+      description="Give this batch a name, then start with one scrap lot. You can add another lot later."
       back
       backLabel="Crushing"
       onBack={() => navigate('/process/crushing')}
@@ -203,12 +203,12 @@ export function CrushSessionStartPage() {
         )}
 
         <Card>
-          <Field label="Bat name">
+          <Field label="Batch name">
             <input
               className="dgn-input"
               value={batName}
               onChange={(e) => setBatName(e.target.value)}
-              placeholder="bat-1a"
+              placeholder="batch-1a"
             />
           </Field>
           <div className="mt-3">
