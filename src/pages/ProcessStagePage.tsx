@@ -23,6 +23,7 @@ import {
 } from '@/components/StoreBatchLabelModal'
 import { useOperators } from '@/lib/useOperators'
 import { cn } from '@/lib/utils'
+import { CrushSessionStartPage } from '@/pages/CrushSessionPage'
 
 export const STAGE_META: Record<
   string,
@@ -83,7 +84,7 @@ export const STAGE_META: Record<
     eyebrow: 'Recycling stage',
     queueTitle: 'Crushed lots waiting to wash',
     emptyHint:
-      'No crushed lots waiting. Crush a lot first, or finish washing leftover colours on a partial run.',
+      'No crushed lots waiting. Crush kg on a bat first, or wash leftover crushed kg on the same bat.',
     showWashFields: true,
     showMachine: true,
     showTeam: false,
@@ -142,8 +143,8 @@ export const STAGE_META: Record<
   recycling: {
     title: 'Recycling',
     eyebrow: 'Pelletizing & Granulation',
-    queueTitle: 'Dried lots waiting for recycling',
-    emptyHint: 'No dried lots waiting. Complete drying first.',
+    queueTitle: 'Washed lots waiting for recycling',
+    emptyHint: 'No washed kg waiting. Wash crushed kg on the same bat first.',
     showMachine: true,
     machineLabel: 'Pelletizer / Recycling Machine',
     showTeam: false,
@@ -1079,7 +1080,7 @@ export function ProcessStageForm({
               color: line.color,
               qtyInput: line.qtyIn,
               qtyUsable: Number(line.qtyUsable || 0),
-              ...(isWashing ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
+              ...(isWashing || isRecycling ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
               ...(isWashing && sievingEnabled ? { method: line.method || 'WASHING' } : {}),
             }))
           : undefined,
@@ -1098,7 +1099,7 @@ export function ProcessStageForm({
               color: line.color,
               qtyInput: line.qtyIn,
               qtyUsable: Number(line.qtyUsable || 0),
-              ...(isWashing ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
+              ...(isWashing || isRecycling ? { qtyWaste: Number(line.qtyWaste || 0) } : {}),
               ...(isWashing && sievingEnabled ? { method: line.method || 'WASHING' } : {}),
             }))
           : undefined,
@@ -1165,7 +1166,10 @@ export function ProcessStageForm({
       // If recycling completed, auto-transfer output pellets to Production Store
       if (isRecycling) {
         try {
-          await api.post('/production/store/transfer', { batchNumber: resultingBatch })
+          await api.post('/production/store/transfer', {
+            batchNumber: resultingBatch,
+            qty: lotTotalUsable > 0 ? lotTotalUsable : undefined,
+          })
           await queryClient.invalidateQueries({ queryKey: ['production-store'] })
           await queryClient.invalidateQueries({ queryKey: ['production-store-pending'] })
           await queryClient.invalidateQueries({ queryKey: ['production-inputs'] })
@@ -2911,9 +2915,16 @@ export function ProcessStageForm({
 
 export function ProcessStagePage() {
   const { stage = 'sorting' } = useParams()
+  const openCrushing = Boolean(useAuthStore((s) => s.user)?.organization?.enableOpenCrushing)
   // Drying removed from workflow — wash → recycle store → material store.
   if (stage === 'drying') {
     return <Navigate to="/recycle-store" replace />
+  }
+  if (stage === 'crushing' && openCrushing) {
+    return <CrushSessionStartPage />
+  }
+  if ((stage === 'washing' || stage === 'recycling' || stage === 'recrushing') && openCrushing) {
+    return <Navigate to={`/process/${stage}`} replace />
   }
   return <ProcessStageForm stage={stage} />
 }

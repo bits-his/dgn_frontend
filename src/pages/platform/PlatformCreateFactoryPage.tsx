@@ -60,6 +60,7 @@ export function PlatformCreateFactoryPage() {
   const [scrapBuyMode, setScrapBuyMode] = useState('STANDARD')
   const [requireScrapGpsPhoto, setRequireScrapGpsPhoto] = useState(true)
   const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
+  const [enableOpenCrushing, setEnableOpenCrushing] = useState(false)
   const [enableSieving, setEnableSieving] = useState(false)
   const [enableSecondGrade, setEnableSecondGrade] = useState(true)
   const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
@@ -97,6 +98,7 @@ export function PlatformCreateFactoryPage() {
         scrapBuyMode,
         requireScrapGpsPhoto,
         enableBulkProcessing,
+        enableOpenCrushing,
         enableSieving,
         enableSecondGrade,
         skipRecycleTransfer,
@@ -323,6 +325,12 @@ export function PlatformCreateFactoryPage() {
               onChange={setEnableBulkProcessing}
               title="Bulk crushing / washing"
               description="Merge multiple scrap lots before processing"
+            />
+            <ToggleCard
+              checked={enableOpenCrushing}
+              onChange={setEnableOpenCrushing}
+              title="Open crushing"
+              description="Keep a crush open, add more scrap lots, wash and recycle the same bat, then close the bat"
             />
             <ToggleCard
               checked={enableSieving}

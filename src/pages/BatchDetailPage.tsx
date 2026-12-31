@@ -217,6 +217,8 @@ export function BatchDetailPage() {
           uom: string
           sortColor?: string | null
           notes?: string | null
+          crushHoldOpen?: boolean
+          crushSession?: { id: number; sessionNumber: string; status: string } | null
           material?: { name: string }
           location?: { name: string }
           product?: {
@@ -247,6 +249,7 @@ export function BatchDetailPage() {
             qtyWashWaste?: number | null
             qtyDried?: number | null
             qtyDryWaste?: number | null
+            qtyRecycled?: number | null
             status?: string
           }>
           createdAt?: string
@@ -942,6 +945,19 @@ export function BatchDetailPage() {
       ) : null
 
     const remaining = Number(batch.qtyRemaining || 0) > 0
+    const washLeft = (batch.colorItems || []).reduce(
+      (sum, item) =>
+        sum +
+        Math.max(
+          0,
+          Number(item.qtyCrushed || 0) - Number(item.qtyWashed || 0) - Number(item.qtyWashWaste || 0),
+        ),
+      0,
+    )
+    const recycleLeft = (batch.colorItems || []).reduce((sum, item) => {
+      if (item.qtyWashed == null) return sum
+      return sum + Math.max(0, Number(item.qtyWashed || 0) - Number(item.qtyRecycled || 0))
+    }, 0)
     const nextAction =
       batch.batchType === 'CRUSH' && remaining && !hasRecrushing ? (
         <div className="flex flex-wrap gap-2">
@@ -952,11 +968,17 @@ export function BatchDetailPage() {
               </Link>
             </Button>
           ) : null}
-          <Button size="sm" className="h-8 text-xs font-semibold" asChild>
-            <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
-              Process washing →
-            </Link>
-          </Button>
+          {washLeft > 0.001 || !(recycleLeft > 0.001) ? (
+            <Button size="sm" className="h-8 text-xs font-semibold" asChild>
+              <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
+                Process washing →
+              </Link>
+            </Button>
+          ) : (
+            <Button size="sm" className="h-8 text-xs font-semibold" asChild>
+              <Link to="/recycle-store">Recycle washed kg →</Link>
+            </Button>
+          )}
         </div>
       ) : batch.batchType === 'WASH' && remaining ? (
         <Button size="sm" className="h-8 text-xs font-semibold" asChild>
@@ -1291,6 +1313,16 @@ export function BatchDetailPage() {
               <Fact compact label="Waste" value={kg(wasteKg)} />
               <Fact compact label="Other cost" value={money(Number(otherExpenses))} />
               <Fact compact label="Total cost" value={money(displayTotal)} />
+              {batch.batchType === 'CRUSH' && crushingRun ? (
+                <>
+                  <Fact
+                    compact
+                    label={crushingRun.teamName ? 'Team' : 'Operator'}
+                    value={crushingRun.teamName || crushingRun.operatorName || '—'}
+                  />
+                  <Fact compact label="Machine" value={crushingRun.machineName || '—'} />
+                </>
+              ) : null}
             </div>
 
             {displayStageRows.length > 0 && (
@@ -1532,9 +1564,16 @@ export function BatchDetailPage() {
             className="bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-sm"
             asChild
           >
-            <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
-              Process Washing →
-            </Link>
+            {(batch.colorItems || []).some(
+              (item) =>
+                Number(item.qtyCrushed || 0) - Number(item.qtyWashed || 0) - Number(item.qtyWashWaste || 0) > 0.001,
+            ) ? (
+              <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
+                Process Washing →
+              </Link>
+            ) : (
+              <Link to="/recycle-store">Recycle washed kg →</Link>
+            )}
           </Button>
         ) : batch.batchType === 'WASH' && Number(batch.qtyRemaining || 0) > 0 ? (
           <Button
@@ -1767,7 +1806,7 @@ export function BatchDetailPage() {
               <h2 className="text-base font-semibold text-zinc-900">Colors &amp; Recycling Progression</h2>
               <p className="text-xs text-[var(--ink-muted)] mt-0.5">
                 {batch.batchType === 'CRUSH'
-                  ? 'Output colours from crushing run · Ready for washing'
+                  ? 'Same bat from crushing · Wash crushed kg, then recycle washed kg'
                   : batch.batchType === 'WASH'
                   ? 'Washed colours · Ready for re-crushing'
                   : 'Re-crushed colours · Ready for recycle or material store'}
@@ -1780,9 +1819,19 @@ export function BatchDetailPage() {
                 asChild
               >
                 {batch.batchType === 'CRUSH' ? (
-                  <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
-                    Process Washing →
-                  </Link>
+                    (batch.colorItems || []).some(
+                      (item) =>
+                        Number(item.qtyCrushed || 0) -
+                          Number(item.qtyWashed || 0) -
+                          Number(item.qtyWashWaste || 0) >
+                        0.001,
+                    ) ? (
+                      <Link to={`/process/washing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
+                        Process Washing →
+                      </Link>
+                    ) : (
+                      <Link to="/recycle-store">Recycle washed kg →</Link>
+                    )
                 ) : batch.batchType === 'WASH' ? (
                   <Link to={`/process/recrushing/new?batch=${encodeURIComponent(batch.batchNumber)}`}>
                     Process re-crushing →

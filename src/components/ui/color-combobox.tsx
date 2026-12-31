@@ -34,6 +34,7 @@ export function ColorCombobox({
   const [query, setQuery] = React.useState('')
   const containerRef = React.useRef<HTMLDivElement>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const ignoreToggleRef = React.useRef(false)
 
   const { colors: sortColors, hexOf } = useSortColors()
   const selected = sortColors.find((c) => c.code === value) ?? null
@@ -77,8 +78,10 @@ export function ColorCombobox({
     onChange(color.code)
     setOpen(false)
     setQuery('')
-    // Return focus to the trigger so keyboard nav works after
-    setTimeout(() => containerRef.current?.querySelector('button')?.focus(), 0)
+    ignoreToggleRef.current = true
+    window.setTimeout(() => {
+      ignoreToggleRef.current = false
+    }, 300)
   }
 
   const handleClear = (e: React.MouseEvent) => {
@@ -88,7 +91,7 @@ export function ColorCombobox({
   }
 
   const handleToggle = () => {
-    if (disabled) return
+    if (disabled || ignoreToggleRef.current) return
     const next = !open
     setOpen(next)
     if (next) {
@@ -191,8 +194,11 @@ export function ColorCombobox({
                   key={color.code}
                   role="option"
                   aria-selected={isSelected}
-                  onMouseDown={(e) => e.preventDefault()} // keep focus in search
-                  onClick={() => handleSelect(color)}
+                  onPointerDown={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    handleSelect(color)
+                  }}
                   className={cn(
                     'flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm transition-colors',
                     isSelected
