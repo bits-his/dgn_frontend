@@ -70,6 +70,16 @@ export type AuthUser = {
   accessibleFactories?: AccessibleFactory[]
   isGroupAdmin?: boolean
   isPlatformAdmin?: boolean
+  impersonation?: {
+    active: boolean
+    byUserId: number
+    byEmail: string
+    byName?: string
+    factoryId: number
+    factoryName: string
+    targetUserId?: number | null
+    targetEmail?: string | null
+  } | null
   mustChangePassword?: boolean
   twoFactorEnabled?: boolean
   mustActivateTwoFactor?: boolean
@@ -79,6 +89,31 @@ export type AuthUser = {
 const TOKEN_KEY = 'dgn_token'
 const USER_KEY = 'dgn_user'
 const ACTIVE_ORG_KEY = 'dgn_active_org_id'
+const PLATFORM_RETURN_KEY = 'dgn_platform_return'
+
+export type PlatformReturnState = {
+  token: string
+  user: AuthUser
+  returnPath: string
+}
+
+export function storePlatformReturn(state: PlatformReturnState) {
+  localStorage.setItem(PLATFORM_RETURN_KEY, JSON.stringify(state))
+}
+
+export function getPlatformReturn(): PlatformReturnState | null {
+  const raw = localStorage.getItem(PLATFORM_RETURN_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as PlatformReturnState
+  } catch {
+    return null
+  }
+}
+
+export function clearPlatformReturn() {
+  localStorage.removeItem(PLATFORM_RETURN_KEY)
+}
 
 export function getActiveOrgId(): number | null {
   const raw = localStorage.getItem(ACTIVE_ORG_KEY)
@@ -117,6 +152,7 @@ export function clearSession() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
   localStorage.removeItem(ACTIVE_ORG_KEY)
+  localStorage.removeItem(PLATFORM_RETURN_KEY)
   try {
     sessionStorage.clear()
   } catch {

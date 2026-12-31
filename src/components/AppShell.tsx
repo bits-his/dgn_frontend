@@ -4,6 +4,7 @@ import { factoryLoginPath } from '@/lib/tenantHost'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  ArrowLeft,
   Boxes,
   Building2,
   ArrowLeftRight,
@@ -15,6 +16,7 @@ import {
   FileText,
   Gauge,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Truck,
   TrendingUp,
@@ -338,11 +340,12 @@ export function AppShell() {
   const { t } = useTranslation()
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
+  const exitImpersonation = useAuthStore((s) => s.exitImpersonation)
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [switchingFactory, setSwitchingFactory] = useState(false)
-  const canSwitchFactory =
-    user?.organization?.factoryType !== 'GROUP' && (user?.accessibleFactories?.length || 0) > 1
+  const [exitingImp, setExitingImp] = useState(false)
+  const canSwitchFactory = (user?.accessibleFactories?.length || 0) > 1
 
   const handleSwitchFactory = async (rawId: string) => {
     const nextId = Number(rawId)
@@ -885,6 +888,32 @@ export function AppShell() {
           </div>
         </header>
 
+        {user?.impersonation?.active ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100/95 px-4 py-2 text-xs text-amber-950 sm:px-6 print:hidden">
+            <div className="flex items-center gap-2 font-medium">
+              <ShieldAlert className="size-4 shrink-0 text-amber-800" />
+              <span>
+                Support mode · Viewing <strong>{user.organization?.name}</strong>
+                {user.impersonation.targetEmail ? ` as ${user.impersonation.targetEmail}` : ' (Admin view)'}
+                {' · '}Signed in by {user.impersonation.byEmail}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={exitingImp}
+              onClick={async () => {
+                setExitingImp(true)
+                const backTo = await exitImpersonation()
+                setExitingImp(false)
+                navigate(backTo)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/80 bg-white px-2.5 py-1 text-xs font-semibold text-amber-950 shadow-xs hover:bg-amber-50 disabled:opacity-60"
+            >
+              <ArrowLeft className="size-3.5" />
+              {exitingImp ? 'Exiting…' : 'Exit to Platform Admin'}
+            </button>
+          </div>
+        ) : null}
         {user?.subscription && !user.subscription.paid ? (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 sm:px-6">
             Subscription {user.subscription.label.toLowerCase()}

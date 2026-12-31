@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
+import { LogIn } from 'lucide-react'
 import { api } from '@/lib/api'
+import { EnterFactoryDialog, type EnterFactoryTarget } from './EnterFactoryDialog'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,6 +21,7 @@ export function PlatformFactoriesPage() {
   const [status, setStatusFilter] = useState('all')
   const [billing, setBilling] = useState('all')
   const [plan, setPlan] = useState('all')
+  const [enterTarget, setEnterTarget] = useState<EnterFactoryTarget>(null)
 
   const factoriesQuery = useQuery({
     queryKey: ['platform-factories'],
@@ -123,7 +126,20 @@ export function PlatformFactoriesPage() {
         id: 'actions',
         header: '',
         cell: ({ row }) => (
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-1.5">
+            {row.original.isActive ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1"
+                onClick={() =>
+                  setEnterTarget({ id: row.original.id, name: row.original.name, slug: row.original.slug })
+                }
+              >
+                <LogIn className="size-3.5" />
+                Enter
+              </Button>
+            ) : null}
             <Button size="sm" variant="outline" asChild>
               <Link to={`/platform/factories/${row.original.id}`}>Edit</Link>
             </Button>
@@ -213,6 +229,16 @@ export function PlatformFactoriesPage() {
                 </p>
                 <p className="text-xs text-slate-600">{factory.admin?.email || 'No admin'} · {factoryHostLabel(factory.slug)}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {factory.isActive ? (
+                    <Button
+                      size="sm"
+                      className="gap-1"
+                      onClick={() => setEnterTarget({ id: factory.id, name: factory.name, slug: factory.slug })}
+                    >
+                      <LogIn className="size-3.5" />
+                      Enter
+                    </Button>
+                  ) : null}
                   <Button size="sm" variant="outline" asChild>
                     <Link to={`/platform/factories/${factory.id}`}>Edit</Link>
                   </Button>
@@ -238,6 +264,7 @@ export function PlatformFactoriesPage() {
           </div>
         </>
       )}
+      <EnterFactoryDialog factory={enterTarget} onClose={() => setEnterTarget(null)} />
     </PageLayout>
   )
 }

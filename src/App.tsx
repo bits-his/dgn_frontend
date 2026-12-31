@@ -35,6 +35,7 @@ const PlatformPlanEditPage = lazy(() => import('@/pages/platform/PlatformPlanEdi
 const PlatformSubscriptionPage = lazy(() => import('@/pages/platform/PlatformSubscriptionPage').then((m) => ({ default: m.PlatformSubscriptionPage })))
 const PlatformAdminsPage = lazy(() => import('@/pages/platform/PlatformAdminsPage').then((m) => ({ default: m.PlatformAdminsPage })))
 const PlatformAdminCreatePage = lazy(() => import('@/pages/platform/PlatformAdminCreatePage').then((m) => ({ default: m.PlatformAdminCreatePage })))
+const PlatformDbHealthPage = lazy(() => import('@/pages/platform/PlatformDbHealthPage').then((m) => ({ default: m.PlatformDbHealthPage })))
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
 import { FactoryMenuGate } from '@/components/FactoryMenuGate'
 import { HomePage } from '@/pages/HomePage'
@@ -118,6 +119,12 @@ const GroupPayrollDetailPage = lazy(() => import('@/pages/GroupPayrollDetailPage
 const GroupAlertsPage = lazy(() => import('@/pages/GroupAlertsPage').then((m) => ({ default: m.GroupAlertsPage })))
 const GroupReportsPage = lazy(() => import('@/pages/GroupReportsPage').then((m) => ({ default: m.GroupReportsPage })))
 const GroupOrdersPage = lazy(() => import('@/pages/GroupOrdersPage').then((m) => ({ default: m.GroupOrdersPage })))
+const GroupSaleDetailPage = lazy(() => import('@/pages/GroupSaleDetailPage').then((m) => ({ default: m.GroupSaleDetailPage })))
+const GroupSaleInvoicePage = lazy(() => import('@/pages/GroupSaleDocumentPage').then((m) => ({ default: m.GroupSaleInvoicePage })))
+const GroupSaleReceiptPage = lazy(() => import('@/pages/GroupSaleDocumentPage').then((m) => ({ default: m.GroupSaleReceiptPage })))
+const GroupCustomerDetailPage = lazy(() => import('@/pages/GroupCustomerDetailPage').then((m) => ({ default: m.GroupCustomerDetailPage })))
+const GroupOrderDetailPage = lazy(() => import('@/pages/GroupOrderDetailPage').then((m) => ({ default: m.GroupOrderDetailPage })))
+const GroupOrderInvoicePage = lazy(() => import('@/pages/GroupOrderDocumentPage').then((m) => ({ default: m.GroupOrderInvoicePage })))
 const GroupStaffPage = lazy(() => import('@/pages/GroupStaffPage').then((m) => ({ default: m.GroupStaffPage })))
 const GroupStaffFormPage = lazy(() => import('@/pages/GroupStaffFormPage').then((m) => ({ default: m.GroupStaffFormPage })))
 const GroupWorkforcePage = lazy(() => import('@/pages/GroupWorkforcePage').then((m) => ({ default: m.GroupWorkforcePage })))
@@ -266,6 +273,7 @@ function App() {
                 <Route path="/platform/analytics" element={<PlatformAnalyticsPage />} />
                 <Route path="/platform/errors" element={<PlatformErrorsPage />} />
                 <Route path="/platform/errors/:id" element={<PlatformErrorDetailPage />} />
+                <Route path="/platform/db-health" element={<PlatformDbHealthPage />} />
                 <Route path="/platform/security" element={<PlatformSecurityPage />} />
               </Route>
               <Route path="/tolling/:id/invoice" element={<TollingInvoicePage />} />
@@ -282,6 +290,10 @@ function App() {
                 <Route path="/group/factories/:id" element={<GroupFactoryDetailPage />} />
                 <Route path="/group/inventory" element={<GroupInventoryPage />} />
                 <Route path="/group/sales" element={<GroupSalesPage />} />
+                <Route path="/group/sales/:orgId/:saleId" element={<GroupSaleDetailPage />} />
+                <Route path="/group/sales/:orgId/:saleId/invoice" element={<GroupSaleInvoicePage />} />
+                <Route path="/group/sales/:orgId/:saleId/receipt" element={<GroupSaleReceiptPage />} />
+                <Route path="/group/customers/:orgId/:customerId" element={<GroupCustomerDetailPage />} />
                 <Route path="/group/expenses" element={<GroupExpensesPage />} />
                 <Route path="/group/people" element={<GroupPeoplePage />} />
                 <Route path="/group/people/:orgId/attendance" element={<GroupAttendanceDetailPage />} />
@@ -289,6 +301,8 @@ function App() {
                 <Route path="/group/alerts" element={<GroupAlertsPage />} />
                 <Route path="/group/reports" element={<GroupReportsPage />} />
                 <Route path="/group/orders" element={<GroupOrdersPage />} />
+                <Route path="/group/orders/:kind/:id" element={<GroupOrderDetailPage />} />
+                <Route path="/group/orders/:kind/:id/invoice" element={<GroupOrderInvoicePage />} />
                 <Route path="/group/directory/operators" element={<GroupWorkforcePage directory="operators" />} />
                 <Route path="/group/directory/operators/new" element={<GroupWorkforceFormPage directory="operators" />} />
                 <Route

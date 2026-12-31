@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { LogIn, RefreshCw } from 'lucide-react'
 import { api } from '@/lib/api'
+import { EnterFactoryDialog, type EnterFactoryTarget } from './EnterFactoryDialog'
 import { ToggleCard } from '@/components/ui/toggle-card'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -18,6 +20,7 @@ export function PlatformFactoryDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [enterTarget, setEnterTarget] = useState<EnterFactoryTarget>(null)
   const factoryQuery = useQuery({
     queryKey: ['platform-factory', id],
     enabled: Boolean(id),
@@ -258,6 +261,27 @@ export function PlatformFactoryDetailPage() {
     },
   })
 
+  const reconcileFactory = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post(`/platform/organizations/${id}/reconcile`)
+      return data.data as {
+        audit?: { mismatchCount: number }
+      }
+    },
+    onSuccess: (res) => {
+      setError('')
+      const count = res?.audit?.mismatchCount ?? 0
+      setMessage(
+        count === 0
+          ? 'Balances & snapshots reconciled — 0 mismatches.'
+          : `Snapshots rebuilt (${count} ledger/inventory mismatch${count === 1 ? '' : 'es'} still need review in DB Health).`,
+      )
+    },
+    onError: (err: unknown) => {
+      setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not reconcile balances.')
+    },
+  })
+
   const deleteOrg = useMutation({
     mutationFn: async () => {
       await api.delete(`/platform/organizations/${id}`, { data: { confirmSlug: deleteSlug } })
@@ -299,7 +323,27 @@ export function PlatformFactoryDetailPage() {
       title={factory?.name || 'Factory'}
       actions={
         factory ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {factory.isActive ? (
+              <Button
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setEnterTarget({ id: factory.id, name: factory.name, slug: factory.slug })}
+              >
+                <LogIn className="size-3.5" />
+                Enter factory
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={reconcileFactory.isPending}
+              onClick={() => reconcileFactory.mutate()}
+            >
+              <RefreshCw className={`size-3.5 ${reconcileFactory.isPending ? 'animate-spin' : ''}`} />
+              {reconcileFactory.isPending ? 'Reconciling…' : 'Reconcile balances'}
+            </Button>
             {!isSubFactory ? (
               <Button variant="outline" size="sm" asChild>
                 <Link to={`/platform/billing/subscriptions/${factory.id}`}>Subscription</Link>
@@ -824,6 +868,7 @@ export function PlatformFactoryDetailPage() {
           )}
         </div>
       )}
+      <EnterFactoryDialog factory={enterTarget} onClose={() => setEnterTarget(null)} />
     </PageLayout>
   )
 }

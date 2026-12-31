@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { Eye, Search } from 'lucide-react'
 import { api } from '@/lib/api'
 import { formatMoney } from '@/lib/format'
 import { formatBusinessDate } from '@/lib/dates'
 import { PageLayout } from '@/components/PageLayout'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
@@ -13,10 +17,12 @@ type SalesData = {
   totals: { revenue: number; collected: number; owesUsTotal: number; weOweTotal: number }
   sales: Array<{
     id: string
+    saleId: number
     organizationId: number
     factoryName: string
     saleNumber: string
     saleType: string
+    customerId?: number | null
     customerName: string
     totalAmount: number
     amountPaid: number
@@ -26,6 +32,7 @@ type SalesData = {
   }>
   factorySales: Array<{
     id: string
+    orderId: number
     orderNumber: string
     orderType: string
     fromName: string
@@ -37,8 +44,29 @@ type SalesData = {
     paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID'
     createdAt: string
   }>
+  customers: Array<{
+    id: string
+    customerId: number
+    organizationId: number
+    factoryName: string
+    code: string
+    name: string
+    customerType: string
+    distributorKind?: string | null
+    phone?: string | null
+    address?: string | null
+    creditLimit: number
+    advanceBalance: number
+    receivableBalance: number
+    invoiceCount: number
+    totalBought: number
+    totalPaid: number
+    isActive: boolean
+  }>
   owesUs: Array<{
     id: string
+    customerId?: number
+    orderId?: number
     organizationId: number
     factoryName: string
     customerName: string
@@ -48,6 +76,8 @@ type SalesData = {
   }>
   weOwe: Array<{
     id: string
+    customerId?: number
+    orderId?: number
     organizationId: number
     factoryName: string
     party: string
@@ -67,16 +97,19 @@ type UnifiedSale = {
   paid: number
   due: number
   paymentStatus: string
+  viewTo: string
 }
 
 function payBadge(status: string) {
-  if (status === 'PAID') return 'bg-emerald-50 text-emerald-700'
-  if (status === 'PARTIAL') return 'bg-amber-50 text-amber-800'
+  const s = String(status || '').toUpperCase()
+  if (s === 'PAID' || s === 'SETTLED') return 'bg-emerald-50 text-emerald-700'
+  if (s === 'PARTIAL') return 'bg-amber-50 text-amber-800'
   return 'bg-red-50 text-red-700'
 }
 
 export function GroupSalesPage() {
   const [orgId, setOrgId] = useState('all')
+  const [search, setSearch] = useState('')
 
   const q = useQuery({
     queryKey: ['group-sales', orgId],
@@ -90,6 +123,7 @@ export function GroupSalesPage() {
 
   const d = q.data
   const factories = d?.factories || []
+  const term = search.trim().toLowerCase()
 
   const unifiedSales = useMemo<UnifiedSale[]>(() => {
     if (!d) return []
@@ -104,6 +138,7 @@ export function GroupSalesPage() {
       paid: s.amountPaid,
       due: s.balanceDue,
       paymentStatus: s.paymentStatus,
+      viewTo: `/group/sales/${s.organizationId}/${s.saleId}`,
     }))
     const sisterRows: UnifiedSale[] = (d.factorySales || []).map((o) => ({
       id: o.id,
@@ -116,14 +151,34 @@ export function GroupSalesPage() {
       paid: o.amountPaid,
       due: o.balanceDue,
       paymentStatus: o.paymentStatus,
+      viewTo: `/group/orders/order/${o.orderId}`,
     }))
-    return [...sisterRows, ...customerRows]
-  }, [d])
+    const all = [...sisterRows, ...customerRows]
+    if (!term) return all
+    return all.filter(
+      (r) =>
+        r.number.toLowerCase().includes(term) ||
+        r.buyer.toLowerCase().includes(term) ||
+        r.factoryLabel.toLowerCase().includes(term),
+    )
+  }, [d, term])
+
+  const filteredCustomers = useMemo(() => {
+    const list = d?.customers || []
+    if (!term) return list
+    return list.filter(
+      (c) =>
+        c.name.toLowerCase().includes(term) ||
+        (c.code || '').toLowerCase().includes(term) ||
+        (c.phone || '').toLowerCase().includes(term) ||
+        c.factoryName.toLowerCase().includes(term),
+    )
+  }, [d?.customers, term])
 
   return (
     <PageLayout
       title="Sales & balances"
-      description="All customer and sister-factory sales, receivables, and payables."
+      description="All customer and sister-factory sales, customers, receivables, and payables."
       actions={
         <Select value={orgId} onValueChange={setOrgId}>
           <SelectTrigger className="h-8 w-[180px] sm:w-[210px] bg-white text-xs font-medium">
@@ -141,7 +196,6 @@ export function GroupSalesPage() {
       }
     >
       <div className="space-y-3">
-        {/* Summary KPIs */}
         {d && (
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
@@ -172,18 +226,31 @@ export function GroupSalesPage() {
         )}
 
         <Tabs defaultValue="sales" className="w-full space-y-3">
-          <TabsList className="grid h-9 w-full max-w-lg grid-cols-3">
-            <TabsTrigger value="sales" className="text-xs">Sales ({unifiedSales.length})</TabsTrigger>
-            <TabsTrigger value="owesUs" className="text-xs">Who owes us ({d?.owesUs.length || 0})</TabsTrigger>
-            <TabsTrigger value="weOwe" className="text-xs">Who we owe ({d?.weOwe.length || 0})</TabsTrigger>
-          </TabsList>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <TabsList className="grid h-9 w-full max-w-xl grid-cols-4">
+              <TabsTrigger value="sales" className="text-xs">Sales ({unifiedSales.length})</TabsTrigger>
+              <TabsTrigger value="customers" className="text-xs">Customers ({filteredCustomers.length})</TabsTrigger>
+              <TabsTrigger value="owesUs" className="text-xs">Who owes us ({d?.owesUs.length || 0})</TabsTrigger>
+              <TabsTrigger value="weOwe" className="text-xs">Who we owe ({d?.weOwe.length || 0})</TabsTrigger>
+            </TabsList>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search invoice, customer, factory…"
+                className="h-8 bg-white pl-8 text-xs"
+              />
+            </div>
+          </div>
 
           <TabsContent value="sales" className="mt-0">
             {q.isLoading ? (
               <p className="py-8 text-center text-xs text-slate-500">Loading…</p>
             ) : unifiedSales.length === 0 ? (
               <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
-                No sales recorded yet.
+                No sales match this filter.
               </p>
             ) : (
               <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -196,7 +263,8 @@ export function GroupSalesPage() {
                       <th className="px-3 py-2 text-right">Total</th>
                       <th className="hidden px-3 py-2 text-right sm:table-cell">Paid</th>
                       <th className="px-3 py-2 text-right">Due</th>
-                      <th className="px-4 py-2 text-right">Status</th>
+                      <th className="px-3 py-2 text-right">Status</th>
+                      <th className="px-4 py-2 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -224,10 +292,88 @@ export function GroupSalesPage() {
                         <td className="px-3 py-2 text-right font-semibold tabular-nums text-amber-700">
                           {s.due > 0.01 ? formatMoney(s.due, 'NGN', { maximumFractionDigits: 0 }) : '—'}
                         </td>
-                        <td className="px-4 py-2 text-right">
+                        <td className="px-3 py-2 text-right">
                           <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', payBadge(s.paymentStatus))}>
                             {s.paymentStatus}
                           </span>
+                        </td>
+                        <td className="px-4 py-2 text-right">
+                          <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                            <Link to={s.viewTo}>
+                              <Eye className="size-3" />
+                              View
+                            </Link>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="customers" className="mt-0">
+            {q.isLoading ? (
+              <p className="py-8 text-center text-xs text-slate-500">Loading…</p>
+            ) : filteredCustomers.length === 0 ? (
+              <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+                No customers found.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2">Customer</th>
+                      <th className="px-3 py-2">Factory</th>
+                      <th className="hidden px-3 py-2 sm:table-cell">Type</th>
+                      <th className="px-3 py-2 text-right">Invoices</th>
+                      <th className="hidden px-3 py-2 text-right md:table-cell">Bought</th>
+                      <th className="px-3 py-2 text-right">Owes us</th>
+                      <th className="hidden px-3 py-2 text-right sm:table-cell">Advance</th>
+                      <th className="px-4 py-2 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredCustomers.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-2.5">
+                          <p className="font-semibold text-slate-900">{c.name}</p>
+                          <p className="text-[10px] text-slate-500">
+                            {c.code}
+                            {c.phone ? ` · ${c.phone}` : ''}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5 text-[11px] text-slate-600">{c.factoryName}</td>
+                        <td className="hidden px-3 py-2.5 sm:table-cell">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                            {c.customerType || 'Customer'}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                          {c.invoiceCount}
+                        </td>
+                        <td className="hidden px-3 py-2.5 text-right tabular-nums text-slate-900 md:table-cell">
+                          {formatMoney(c.totalBought, 'NGN', { maximumFractionDigits: 0 })}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-amber-700">
+                          {c.receivableBalance > 0.01
+                            ? formatMoney(c.receivableBalance, 'NGN', { maximumFractionDigits: 0 })
+                            : '—'}
+                        </td>
+                        <td className="hidden px-3 py-2.5 text-right font-medium tabular-nums text-sky-700 sm:table-cell">
+                          {c.advanceBalance > 0.01
+                            ? formatMoney(c.advanceBalance, 'NGN', { maximumFractionDigits: 0 })
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                            <Link to={`/group/customers/${c.organizationId}/${c.customerId}`}>
+                              <Eye className="size-3" />
+                              View
+                            </Link>
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -247,16 +393,33 @@ export function GroupSalesPage() {
             ) : (
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                 {d.owesUs.map((row) => (
-                  <div key={row.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                  <div key={row.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-900">{row.customerName}</p>
                       <p className="text-[11px] text-slate-500">
                         {row.factoryName} · {row.invoices} unpaid invoice{row.invoices === 1 ? '' : 's'}
                       </p>
                     </div>
-                    <span className="shrink-0 font-bold tabular-nums text-amber-700">
-                      {formatMoney(row.amount, 'NGN', { maximumFractionDigits: 0 })}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <span className="font-bold tabular-nums text-amber-700">
+                        {formatMoney(row.amount, 'NGN', { maximumFractionDigits: 0 })}
+                      </span>
+                      {row.customerId ? (
+                        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                          <Link to={`/group/customers/${row.organizationId}/${row.customerId}`}>
+                            <Eye className="size-3" />
+                            View
+                          </Link>
+                        </Button>
+                      ) : row.orderId ? (
+                        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                          <Link to={`/group/orders/order/${row.orderId}`}>
+                            <Eye className="size-3" />
+                            View
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -273,14 +436,31 @@ export function GroupSalesPage() {
             ) : (
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                 {d.weOwe.map((row) => (
-                  <div key={row.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs">
+                  <div key={row.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-900">{row.party}</p>
                       <p className="text-[11px] text-slate-500">{row.factoryName} · {row.reason}</p>
                     </div>
-                    <span className="shrink-0 font-bold tabular-nums text-red-700">
-                      {formatMoney(row.amount, 'NGN', { maximumFractionDigits: 0 })}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <span className="font-bold tabular-nums text-red-700">
+                        {formatMoney(row.amount, 'NGN', { maximumFractionDigits: 0 })}
+                      </span>
+                      {row.customerId ? (
+                        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                          <Link to={`/group/customers/${row.organizationId}/${row.customerId}`}>
+                            <Eye className="size-3" />
+                            View
+                          </Link>
+                        </Button>
+                      ) : row.orderId ? (
+                        <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                          <Link to={`/group/orders/order/${row.orderId}`}>
+                            <Eye className="size-3" />
+                            View
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>

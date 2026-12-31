@@ -1,9 +1,13 @@
 import { create } from 'zustand'
 import {
   type AuthUser,
+  clearPlatformReturn,
   clearSession,
+  getPlatformReturn,
   getStoredToken,
   getStoredUser,
+  setActiveOrgId,
+  storePlatformReturn,
   storeSession,
 } from '@/lib/auth'
 import { api } from '@/lib/api'
@@ -15,6 +19,8 @@ type AuthState = {
   hydrated: boolean
   login: (email: string, password: string, slug?: string | null) => Promise<{ requiresTwoFactor?: boolean; challengeId?: number; devCode?: string }>
   verifyTwoFactor: (challengeId: number, code: string) => Promise<void>
+  enterImpersonation: (token: string, user: AuthUser, returnPath?: string) => void
+  exitImpersonation: () => Promise<string>
   logout: () => void
   hydrate: () => Promise<void>
   refreshSession: () => Promise<void>
@@ -82,6 +88,41 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     localStorage.removeItem('dgn_active_org_id')
     storeSession(data.token, data.user)
     set({ user: data.user, token: data.token })
+  },
+  enterImpersonation: (token, user, returnPath = '/platform/factories') => {
+    const prevToken = getStoredToken()
+    const prevUser = getStoredUser()
+    if (prevToken && prevUser?.isPlatformAdmin) {
+      storePlatformReturn({ token: prevToken, user: prevUser, returnPath })
+    }
+    queryClient.clear()
+    setActiveOrgId(user.organization?.id || null)
+    storeSession(token, user)
+    set({ user, token })
+  },
+  exitImpersonation: async () => {
+    try {
+      await api.post('/auth/impersonation/exit')
+    } catch {
+      // best-effort audit call
+    }
+    const saved = getPlatformReturn()
+    clearPlatformReturn()
+    setActiveOrgId(null)
+    queryClient.clear()
+    if (saved?.token && saved?.user) {
+      storeSession(saved.token, saved.user)
+      set({ user: saved.user, token: saved.token })
+      try {
+        await get().refreshSession()
+      } catch {
+        // fallback to saved platform admin user
+      }
+      return saved.returnPath || '/platform/factories'
+    }
+    clearSession()
+    set({ user: null, token: null })
+    return '/platform/login'
   },
   logout: () => {
     queryClient.clear()

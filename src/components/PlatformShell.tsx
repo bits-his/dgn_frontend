@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ClipboardList,
   CreditCard,
+  Database,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -24,6 +25,7 @@ const nav = [
   { to: '/platform/admins', label: 'Admins', icon: Users },
   { to: '/platform/analytics', label: 'Analytics', icon: Activity },
   { to: '/platform/errors', label: 'Errors', icon: AlertTriangle },
+  { to: '/platform/db-health', label: 'DB Health', icon: Database },
   { to: '/platform/audit', label: 'Audit', icon: ClipboardList },
   { to: '/platform/security', label: 'Security', icon: Shield },
 ]

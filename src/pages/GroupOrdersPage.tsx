@@ -1,8 +1,11 @@
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { Eye } from 'lucide-react'
 import { api } from '@/lib/api'
 import { formatMoney } from '@/lib/format'
 import { formatDateTime } from '@/lib/dates'
 import { PageLayout } from '@/components/PageLayout'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 
@@ -91,7 +94,8 @@ export function GroupOrdersPage() {
                       <th className="px-3 py-2.5 text-right">Qty</th>
                       <th className="px-3 py-2.5 text-right">Amount</th>
                       <th className="px-3 py-2.5 text-right">Paid</th>
-                      <th className="px-4 py-2.5 text-center">Status</th>
+                      <th className="px-3 py-2.5 text-center">Status</th>
+                      <th className="px-4 py-2.5 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -119,10 +123,18 @@ export function GroupOrdersPage() {
                             ? formatMoney(o.amountPaid, 'NGN', { maximumFractionDigits: 0 })
                             : '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-center">
+                        <td className="px-3 py-2.5 text-center">
                           <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold', statusPill(o.status))}>
                             {o.status}
                           </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                            <Link to={`/group/orders/order/${o.id}`}>
+                              <Eye className="size-3" />
+                              View
+                            </Link>
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -150,7 +162,8 @@ export function GroupOrdersPage() {
                       <th className="px-3 py-2.5 text-right">Input</th>
                       <th className="px-3 py-2.5 text-right">Output</th>
                       <th className="px-3 py-2.5 text-right">Fee</th>
-                      <th className="px-4 py-2.5 text-center">Status</th>
+                      <th className="px-3 py-2.5 text-center">Status</th>
+                      <th className="px-4 py-2.5 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -173,10 +186,18 @@ export function GroupOrdersPage() {
                             ? formatMoney(j.feeAmount, 'NGN', { maximumFractionDigits: 0 })
                             : '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-center">
+                        <td className="px-3 py-2.5 text-center">
                           <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold', statusPill(j.status))}>
                             {j.status}
                           </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <Button size="sm" variant="outline" className="h-7 gap-1 px-2.5 text-xs" asChild>
+                            <Link to={`/group/orders/tolling/${j.id}`}>
+                              <Eye className="size-3" />
+                              View
+                            </Link>
+                          </Button>
                         </td>
                       </tr>
                     ))}
