@@ -56,6 +56,7 @@ export function PlatformFactoryDetailPage() {
   const [scrapBuyMode, setScrapBuyMode] = useState('STANDARD')
   const [requireScrapGpsPhoto, setRequireScrapGpsPhoto] = useState(true)
   const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
+  const [enableOpenCrushing, setEnableOpenCrushing] = useState(false)
   const [enableSieving, setEnableSieving] = useState(false)
   const [enableSecondGrade, setEnableSecondGrade] = useState(true)
   const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
@@ -73,6 +74,7 @@ export function PlatformFactoryDetailPage() {
     enablePaymentVouchers: false,
     requireScrapGpsPhoto: false,
     enableBulkProcessing: true,
+    enableOpenCrushing: false,
     enableSieving: true,
     enableSecondGrade: false,
     skipRecycleTransfer: false,
@@ -110,6 +112,7 @@ export function PlatformFactoryDetailPage() {
         enablePaymentVouchers: false,
         requireScrapGpsPhoto: false,
         enableBulkProcessing: true,
+        enableOpenCrushing: false,
         enableSieving: true,
         enableSecondGrade: false,
         skipRecycleTransfer: false,
@@ -154,6 +157,7 @@ export function PlatformFactoryDetailPage() {
     setScrapBuyMode(factory.scrapBuyMode || 'STANDARD')
     setRequireScrapGpsPhoto(factory.requireScrapGpsPhoto !== false)
     setEnableBulkProcessing(Boolean(factory.enableBulkProcessing))
+    setEnableOpenCrushing(Boolean(factory.enableOpenCrushing))
     setEnableSieving(Boolean(factory.enableSieving))
     setEnableSecondGrade(factory.enableSecondGrade !== false)
     setSkipRecycleTransfer(Boolean(factory.skipRecycleTransfer))
@@ -190,6 +194,7 @@ export function PlatformFactoryDetailPage() {
         scrapBuyMode,
         requireScrapGpsPhoto,
         enableBulkProcessing,
+        enableOpenCrushing,
         enableSieving,
         enableSecondGrade,
         skipRecycleTransfer,
@@ -460,6 +465,7 @@ export function PlatformFactoryDetailPage() {
                         ['enablePaymentVouchers', 'Payment vouchers (PV)'],
                         ['requireScrapGpsPhoto', 'Require GPS & photo'],
                         ['enableBulkProcessing', 'Bulk crushing / washing'],
+                        ['enableOpenCrushing', 'Open crushing'],
                         ['enableSieving', 'Sieving stage'],
                         ['enableSecondGrade', 'Second grade'],
                         ['skipRecycleTransfer', 'Washing → Recycling → Store'],
@@ -599,6 +605,12 @@ export function PlatformFactoryDetailPage() {
                 onChange={setEnableBulkProcessing}
                 title="Bulk crushing / washing"
                 description="Merge multiple scrap lots before processing"
+              />
+              <ToggleCard
+                checked={enableOpenCrushing}
+                onChange={setEnableOpenCrushing}
+                title="Open crushing"
+                description="Keep a crush open, add more scrap lots, wash and recycle the same bat, then close the bat"
               />
               <ToggleCard
                 checked={enableSieving}

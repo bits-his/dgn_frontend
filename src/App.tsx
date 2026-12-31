@@ -48,6 +48,8 @@ import { MastersPage } from '@/pages/MastersPage'
 import { SecondGradePage } from '@/pages/SecondGradePage'
 import { ProcessStageListPage } from '@/pages/ProcessStageListPage'
 import { ProcessStagePage } from '@/pages/ProcessStagePage'
+import { CrushSessionPage } from '@/pages/CrushSessionPage'
+import { WashSessionPage } from '@/pages/WashSessionPage'
 import { IntelligencePage } from '@/pages/IntelligencePage'
 import { ProductionPage } from '@/pages/ProductionPage'
 import { MachineProductionPage } from '@/pages/MachineProductionPage'
@@ -307,6 +309,10 @@ function App() {
                 <Route path="/receiving/:id/edit" element={<ScrapReceivingPage />} />
                 <Route path="/receiving/:id" element={<ScrapReceivingDetailPage />} />
                 <Route path="/process/second-grade" element={<SecondGradePage />} />
+                <Route path="/process/crushing/sessions/:id" element={<CrushSessionPage />} />
+                <Route path="/process/washing/sessions/:id" element={<WashSessionPage stage="washing" />} />
+                <Route path="/process/recycling/sessions/:id" element={<WashSessionPage stage="recycling" />} />
+                <Route path="/process/recrushing/sessions/:id" element={<WashSessionPage stage="recrushing" />} />
                 <Route path="/process/:stage" element={<ProcessStageListPage />} />
                 <Route path="/process/:stage/new" element={<ProcessStagePage />} />
                 <Route path="/production" element={<ProductionPage />} />

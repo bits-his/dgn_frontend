@@ -53,6 +53,7 @@ export type AuthUser = {
     scrapBuyMode?: 'STANDARD' | 'MULTI_PRICE_EXCLUDE_WASTE' | string
     requireScrapGpsPhoto?: boolean
     enableBulkProcessing?: boolean
+    enableOpenCrushing?: boolean
     enableSieving?: boolean
     enableSecondGrade?: boolean
     skipRecycleTransfer?: boolean
