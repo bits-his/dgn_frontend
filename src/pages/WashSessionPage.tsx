@@ -114,7 +114,6 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
   const [pickColor, setPickColor] = useState('')
   const [pickKg, setPickKg] = useState('')
   const [pickWaste, setPickWaste] = useState('')
-  const [pickMethod, setPickMethod] = useState<'WASHING' | 'SIEVING'>('WASHING')
   const [colorLines, setColorLines] = useState<ColorLine[]>([])
   const [labourRate, setLabourRate] = useState('')
   const [sievingLabourRate, setSievingLabourRate] = useState('')
@@ -184,6 +183,24 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
       ? `${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this bat.`
       : ''
   const shownLineError = liveLineError || lineError
+  const washRate = Number(labourRate || 0)
+  const sieveRate = Number(sievingLabourRate || 0)
+  const washedUsableKg = +colorLines
+    .filter((line) => (line.method || 'WASHING') !== 'SIEVING')
+    .reduce((sum, line) => sum + line.qtyKg, 0)
+    .toFixed(3)
+  const sievedUsableKg = +colorLines
+    .filter((line) => line.method === 'SIEVING')
+    .reduce((sum, line) => sum + line.qtyKg, 0)
+    .toFixed(3)
+  const washingLabourTotal = +(washRate * (sievingEnabled && stage === 'washing' ? washedUsableKg : usable)).toFixed(2)
+  const sievingLabourTotal = +(sieveRate * sievedUsableKg).toFixed(2)
+  const allLabourTotal =
+    sievingEnabled && stage === 'washing' ? +(washingLabourTotal + sievingLabourTotal).toFixed(2) : washingLabourTotal
+  const showLabourPreview =
+    colorLines.length > 0 &&
+    (sievingEnabled && stage === 'washing' ? washRate > 0 || sieveRate > 0 : washRate > 0)
+  const labourStageName = isRecrushing ? 're-crushing' : isRecycling ? 'recycling' : 'washing'
 
   const machineOptions = useMemo(() => {
     const list = machines.data || []
@@ -507,100 +524,83 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                 )}
               </Field>
             </div>
-            {stage === 'washing' && sievingEnabled ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
-                <span className="text-xs font-medium text-zinc-700">This colour</span>
-                <div className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5">
-                  {(['WASHING', 'SIEVING'] as const).map((method) => (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => setPickMethod(method)}
-                      className={cn(
-                        'rounded px-2.5 py-1 text-xs font-semibold transition',
-                        pickMethod === method ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900',
-                      )}
-                    >
-                      {method === 'WASHING' ? 'Wash' : 'Sieve'}
-                    </button>
-                  ))}
-                </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_72px_72px_auto] sm:items-end">
+              <div className="grid grid-cols-[minmax(0,1fr)_88px] items-end gap-2 sm:contents">
+                <Field label="Colour">
+                  <SearchableSelect
+                    value={pickColor}
+                    onChange={(value) => {
+                      setPickColor(value)
+                      setLineError('')
+                    }}
+                    options={colorOptions.filter((row) => !colorLines.some((line) => line.color === row.value))}
+                    placeholder="Select colour…"
+                    searchPlaceholder="Search colour…"
+                  />
+                </Field>
+                <Field label="Kg">
+                  <input
+                    inputMode="decimal"
+                    className="dgn-input"
+                    value={pickKg}
+                    onChange={(e) => {
+                      setPickKg(e.target.value)
+                      setLineError('')
+                    }}
+                  />
+                </Field>
               </div>
-            ) : null}
-            <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_90px_90px_auto] sm:items-end">
-              <Field label="Colour">
-                <SearchableSelect
-                  value={pickColor}
-                  onChange={(value) => {
-                    setPickColor(value)
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:contents">
+                <Field label="Waste">
+                  <input
+                    inputMode="decimal"
+                    className="dgn-input"
+                    value={pickWaste}
+                    onChange={(e) => {
+                      setPickWaste(e.target.value)
+                      setLineError('')
+                    }}
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  className="h-10 w-auto shrink-0 px-3 text-xs font-semibold"
+                  onClick={() => {
+                    const qty = Number(pickKg)
+                    const wasteQty = Number(pickWaste || 0)
+                    if (!pickColor) {
+                      setLineError('Choose a colour.')
+                      return
+                    }
+                    if (!(qty > 0) && !(wasteQty > 0)) {
+                      setLineError('Enter kg for this colour.')
+                      return
+                    }
+                    if (colorLines.some((line) => line.color === pickColor)) {
+                      setLineError('That colour is already on this record.')
+                      return
+                    }
+                    const take = +(qty + wasteQty).toFixed(3)
+                    if (take - selectedColorLeft > 0.001) {
+                      setLineError(`${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this bat.`)
+                      return
+                    }
+                    const nextTotal = +(thisRun + take).toFixed(3)
+                    if (nextTotal - remaining > 0.001) {
+                      setLineError(`Only ${kg(remaining)} remaining on this bat.`)
+                      return
+                    }
                     setLineError('')
+                    setError('')
+                    setColorLines((prev) => [...prev, { color: pickColor, qtyKg: +qty.toFixed(3), qtyWaste: +wasteQty.toFixed(3), method: sievingEnabled && stage === 'washing' ? 'WASHING' : undefined }])
+                    setPickColor('')
+                    setPickKg('')
+                    setPickWaste('')
                   }}
-                  options={colorOptions.filter((row) => !colorLines.some((line) => line.color === row.value))}
-                  placeholder="Select colour…"
-                  searchPlaceholder="Search colour…"
-                />
-              </Field>
-              <Field label="Kg">
-                <input
-                  inputMode="decimal"
-                  className="dgn-input"
-                  value={pickKg}
-                  onChange={(e) => {
-                    setPickKg(e.target.value)
-                    setLineError('')
-                  }}
-                />
-              </Field>
-              <Field label="Waste">
-                <input
-                  inputMode="decimal"
-                  className="dgn-input"
-                  value={pickWaste}
-                  onChange={(e) => {
-                    setPickWaste(e.target.value)
-                    setLineError('')
-                  }}
-                />
-              </Field>
-              <Button
-                type="button"
-                className="h-10 w-full text-xs font-semibold sm:w-auto"
-                onClick={() => {
-                  const qty = Number(pickKg)
-                  const wasteQty = Number(pickWaste || 0)
-                  if (!pickColor) {
-                    setLineError('Choose a colour.')
-                    return
-                  }
-                  if (!(qty > 0) && !(wasteQty > 0)) {
-                    setLineError('Enter kg for this colour.')
-                    return
-                  }
-                  if (colorLines.some((line) => line.color === pickColor)) {
-                    setLineError('That colour is already on this record.')
-                    return
-                  }
-                  const take = +(qty + wasteQty).toFixed(3)
-                  if (take - selectedColorLeft > 0.001) {
-                    setLineError(`${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this bat.`)
-                    return
-                  }
-                  const nextTotal = +(thisRun + take).toFixed(3)
-                  if (nextTotal - remaining > 0.001) {
-                    setLineError(`Only ${kg(remaining)} remaining on this bat.`)
-                    return
-                  }
-                  setLineError('')
-                  setError('')
-                  setColorLines((prev) => [...prev, { color: pickColor, qtyKg: +qty.toFixed(3), qtyWaste: +wasteQty.toFixed(3), method: sievingEnabled && stage === 'washing' ? pickMethod : undefined }])
-                  setPickColor('')
-                  setPickKg('')
-                  setPickWaste('')
-                  setPickMethod('WASHING')
-                }}
-              >
-                Add colour
-              </Button>
+                >
+                  Add colour
+                </Button>
+              </div>
             </div>
             {pickColor ? (
               <p className="mt-2 text-xs font-semibold text-zinc-700">
@@ -686,6 +686,49 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                 </Field>
               ) : null}
             </div>
+            {showLabourPreview ? (
+              <div className="mt-3 space-y-1.5">
+                {sievingEnabled && stage === 'washing' ? (
+                  <>
+                    {washRate > 0 ? (
+                      <div className="flex items-center justify-between rounded-md border border-emerald-200/80 bg-emerald-50/90 px-3 py-1.5 text-xs font-medium text-emerald-900">
+                        <span>
+                          Calculated washing labour (₦{washRate.toLocaleString()}/kg × {washedUsableKg.toLocaleString()} kg):
+                        </span>
+                        <span className="font-bold text-emerald-700">
+                          ₦{washingLabourTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ) : null}
+                    {sieveRate > 0 ? (
+                      <div className="flex items-center justify-between rounded-md border border-emerald-200/80 bg-emerald-50/90 px-3 py-1.5 text-xs font-medium text-emerald-900">
+                        <span>
+                          Calculated sieving labour (₦{sieveRate.toLocaleString()}/kg × {sievedUsableKg.toLocaleString()} kg):
+                        </span>
+                        <span className="font-bold text-emerald-700">
+                          ₦{sievingLabourTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="flex items-center justify-between rounded-md border border-emerald-200/80 bg-emerald-50/90 px-3 py-1.5 text-xs font-medium text-emerald-900">
+                      <span>All labour:</span>
+                      <span className="font-bold text-emerald-700">
+                        ₦{allLabourTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between rounded-md border border-emerald-200/80 bg-emerald-50/90 px-3 py-1.5 text-xs font-medium text-emerald-900">
+                    <span>
+                      Calculated {labourStageName} labour (₦{washRate.toLocaleString()}/kg × {usable.toLocaleString()} kg):
+                    </span>
+                    <span className="font-bold text-emerald-700">
+                      ₦{allLabourTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ) : null}
             {shownLineError ? <p className="mt-3 text-xs font-semibold text-red-600">{shownLineError}</p> : null}
             {error && error !== shownLineError ? <p className="mt-3 text-xs font-semibold text-red-600">{error}</p> : null}
             <Button
@@ -752,7 +795,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
           <Card>
             <p className="text-sm font-semibold text-zinc-900">Close this bat</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-               . There is nothing left to record on {session.batLabel}. Close this bat, then start a new bat from crushing.
+              There is nothing left to record on {session.batLabel}. Close this bat, then start a new bat from crushing.
             </p>
             {error ? <p className="mt-2 text-xs font-semibold text-red-600">{error}</p> : null}
             <Button
