@@ -188,7 +188,9 @@ export function CrushSessionStartPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">{session.batLabel || session.sessionNumber}</p>
                     <p className="text-xs text-zinc-500">
-                      {session.inputs.map((row) => row.batchNumber).join(' · ')} · {kg(session.qtyOnCrusher)} on crusher
+                      {session.inputs.length <= 1
+                        ? `${session.inputs[0]?.batchNumber || ''} · ${kg(session.qtyOnCrusher)} on crusher`.replace(/^ · /, '')
+                        : `${session.inputs.length} lots · ${kg(session.qtyOnCrusher)} on crusher`}
                     </p>
                   </div>
                   <Button size="sm" variant="outline" className="h-8 w-full text-xs sm:w-auto" asChild>
