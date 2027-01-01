@@ -1,10 +1,18 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Database, LogIn, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Database, LogIn, RefreshCw, ChevronDown, ChevronRight, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { EnterFactoryDialog, type EnterFactoryTarget } from './EnterFactoryDialog'
 
 type DbAuditSummary = {
@@ -54,8 +62,16 @@ export function PlatformDbHealthPage() {
   const qc = useQueryClient()
   const [expandedOrgId, setExpandedOrgId] = useState<number | null>(null)
   const [reconcilingId, setReconcilingId] = useState<number | null>(null)
+  const [reconcileTarget, setReconcileTarget] = useState<FactoryHealthRow | null>(null)
   const [enterTarget, setEnterTarget] = useState<EnterFactoryTarget>(null)
   const [banner, setBanner] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+  const [toast, setToast] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
 
   const healthQuery = useQuery({
     queryKey: ['platform-db-health'],
@@ -72,27 +88,34 @@ export function PlatformDbHealthPage() {
       return data.data as {
         organizationId: number
         name: string
+        rebuilt?: { inventoryAdjusted?: number }
         audit: { mismatchCount: number }
       }
     },
     onSuccess: async (res) => {
       setReconcilingId(null)
+      setReconcileTarget(null)
       const count = res?.audit?.mismatchCount ?? 0
-      setBanner({
-        tone: 'ok',
-        text:
-          count === 0
-            ? `${res.name}: Snapshots & ledgers reconciled — 0 mismatches remaining.`
-            : `${res.name}: Snapshots rebuilt (${count} ledger/inventory mismatch${count === 1 ? '' : 'es'} still listed below).`,
-      })
+      const invAdj = res?.rebuilt?.inventoryAdjusted ?? 0
+      const msg =
+        count === 0
+          ? `${res.name}: Reconciled cleanly — 0 mismatches remaining${invAdj > 0 ? ` (${invAdj} inventory ledger line${invAdj === 1 ? '' : 's'} aligned)` : ''}.`
+          : `${res.name}: Reconciled snapshots (${count} mismatch${count === 1 ? '' : 'es'} still listed below).`
+      setBanner({ tone: 'ok', text: msg })
+      setToast({ tone: 'ok', text: msg })
+      if (count === 0 && expandedOrgId === res.organizationId) {
+        setExpandedOrgId(null)
+      }
       await qc.invalidateQueries({ queryKey: ['platform-db-health'] })
     },
     onError: (err: unknown) => {
       setReconcilingId(null)
+      setReconcileTarget(null)
       const msg =
         (err as { response?: { data?: { err?: string } } })?.response?.data?.err ||
         'Could not reconcile factory balances.'
       setBanner({ tone: 'err', text: msg })
+      setToast({ tone: 'err', text: msg })
     },
   })
 
@@ -386,7 +409,7 @@ export function PlatformDbHealthPage() {
                                   variant="outline"
                                   className="h-7 gap-1 px-2.5 text-xs"
                                   disabled={reconcilingId === f.id}
-                                  onClick={() => reconcileMutation.mutate(f.id)}
+                                  onClick={() => setReconcileTarget(f)}
                                 >
                                   <RefreshCw className={`size-3 ${reconcilingId === f.id ? 'animate-spin' : ''}`} />
                                   {reconcilingId === f.id ? 'Reconciling…' : 'Reconcile'}
@@ -447,6 +470,85 @@ export function PlatformDbHealthPage() {
         )}
       </div>
       <EnterFactoryDialog factory={enterTarget} onClose={() => setEnterTarget(null)} />
+
+      <Dialog open={Boolean(reconcileTarget)} onOpenChange={(next) => !next && !reconcileMutation.isPending && setReconcileTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reconcile factory balances?</DialogTitle>
+            <DialogDescription>
+              {reconcileTarget
+                ? `Reconcile ${reconcileTarget.name} (${reconcileTarget.mismatchCount} mismatch${reconcileTarget.mismatchCount === 1 ? '' : 'es'} detected).`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-xs text-zinc-600">
+            <p>
+              This will rebuild customer, wallet, and employee balances from their ledgers, sync snapshots, and post ledger reconciliation entries so inventory movement totals match on-hand stock.
+            </p>
+            {reconcileTarget && reconcileTarget.mismatches.length > 0 ? (
+              <div className="max-h-36 overflow-y-auto rounded-lg border border-amber-200 bg-amber-50/50 p-2 text-[11px] space-y-1">
+                {reconcileTarget.mismatches.slice(0, 8).map((m, idx) => (
+                  <div key={`${m.area}-${m.id}-${idx}`} className="flex justify-between gap-2">
+                    <span className="font-medium text-amber-900">
+                      {m.area} #{m.id}{m.name ? ` · ${m.name}` : ''}
+                    </span>
+                    <span className="tabular-nums text-amber-800">
+                      {m.snapshot} → {m.ledger}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={reconcileMutation.isPending}
+              onClick={() => setReconcileTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={reconcileMutation.isPending || !reconcileTarget}
+              onClick={() => reconcileTarget && reconcileMutation.mutate(reconcileTarget.id)}
+              className="gap-1.5"
+            >
+              <RefreshCw className={`size-3.5 ${reconcileMutation.isPending ? 'animate-spin' : ''}`} />
+              {reconcileMutation.isPending ? 'Reconciling…' : 'Confirm reconcile'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {toast ? (
+        <div
+          role="status"
+          className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${
+            toast.tone === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
+          }`}
+        >
+          {toast.tone === 'ok' ? (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          ) : (
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-600" />
+          )}
+          <span className="flex-1">{toast.text}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-current opacity-60 hover:opacity-100"
+            aria-label="Dismiss"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
     </PageLayout>
   )
 }

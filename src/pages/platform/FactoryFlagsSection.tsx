@@ -211,9 +211,9 @@ const FLAG_SPECS: FlagSpec[] = [
   {
     key: 'mergeRecycleStoreByColor',
     group: 'processing',
-    title: 'Merge recycle store & pellet sales by color',
-    description: 'Group same-color stock in Recycle store & Pellet sales, deducting oldest batches first (FIFO)',
-    visibleFor: isScrapCapable,
+    title: 'Merge store & sales by color',
+    description: 'Group same-color stock in Recycle store, Material store, Pellet sales, and Factory orders (FIFO)',
+    visibleFor: isNotGroup,
   },
   {
     key: 'allowDeleteScrapAnyStage',

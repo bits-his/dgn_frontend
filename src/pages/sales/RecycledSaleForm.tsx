@@ -173,6 +173,9 @@ export function RecycledSaleForm({
   const customers = customersQuery.data || []
   const isProductionTarget = allowPelletSaleToProduction && selectedCustomer === '__PRODUCTION__'
   const selected = isProductionTarget ? null : customers.find((c) => String(c.id) === selectedCustomer)
+  const isFactoryCustomer = Boolean(
+    selected && String(selected.distributorKind || '').toUpperCase() === 'FACTORY',
+  )
 
   const activeItems = useMemo(() => {
     const list: Array<{
@@ -231,39 +234,46 @@ export function RecycledSaleForm({
     setSaving(true)
     try {
       const creditNote = !isProductionTarget && balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
-      let remainingPaid = paidAmount
       let lastSaleNumber = ''
-      for (const item of activeItems) {
-        const lineTotal = +(item.qty * item.price).toFixed(2)
-        const linePaid = isProductionTarget ? 0 : +Math.min(remainingPaid, lineTotal).toFixed(2)
-        remainingPaid = isProductionTarget ? 0 : +Math.max(0, remainingPaid - linePaid).toFixed(2)
-        const payload = isProductionTarget
-          ? {
-              destination: 'PRODUCTION',
-              qty: item.qty,
-              unitPrice: item.price,
-              colorCode: item.row.colorCode || undefined,
-              notes: notes.trim() || undefined,
-            }
-          : {
-              qty: item.qty,
-              unitPrice: item.price,
-              buyerName: resolvedBuyerName,
-              customerId: Number(selectedCustomer),
-              colorCode: item.row.colorCode || undefined,
-              amountPaid: linePaid,
-              paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
-              notes: `${notes.trim()}${creditNote}`.trim() || undefined,
-            }
-        const { data } = item.row.isMerged
-          ? await api.post('/recycle-store/sell-merged', payload)
-          : await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, payload)
+      let orderNumber = ''
+      if (isProductionTarget) {
+        for (const item of activeItems) {
+          const payload = {
+            destination: 'PRODUCTION',
+            qty: item.qty,
+            unitPrice: item.price,
+            colorCode: item.row.colorCode || undefined,
+            notes: notes.trim() || undefined,
+          }
+          const { data } = item.row.isMerged
+            ? await api.post('/recycle-store/sell-merged', payload)
+            : await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, payload)
+          if (data?.saleNumber) lastSaleNumber = data.saleNumber
+        }
+      } else {
+        const { data } = await api.post('/recycle-store/sell-batch', {
+          customerId: Number(selectedCustomer),
+          buyerName: resolvedBuyerName,
+          amountPaid: paidAmount,
+          paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
+          notes: `${notes.trim()}${creditNote}`.trim() || undefined,
+          items: activeItems.map((item) => ({
+            batchNumber: item.row.batchNumber,
+            isMerged: Boolean(item.row.isMerged),
+            colorCode: item.row.colorCode || undefined,
+            qty: item.qty,
+            unitPrice: item.price,
+          })),
+        })
         if (data?.saleNumber) lastSaleNumber = data.saleNumber
+        if (data?.interCompanyOrder?.orderNumber) orderNumber = data.interCompanyOrder.orderNumber
       }
       setOk(
         isProductionTarget
           ? `Sent ${totalKg.toLocaleString()} kg to ${factoryName} Material Store.`
-          : `Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`,
+          : orderNumber
+            ? `Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName} — delivered to Material Store (${orderNumber}).`
+            : `Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`,
       )
       setInputs({})
       setPaidNow('')
@@ -272,6 +282,8 @@ export function RecycledSaleForm({
         queryClient.invalidateQueries({ queryKey: ['recycle-store'] }),
         queryClient.invalidateQueries({ queryKey: ['production-store'] }),
         queryClient.invalidateQueries({ queryKey: ['production-inputs'] }),
+        queryClient.invalidateQueries({ queryKey: ['ic-orders'] }),
+        queryClient.invalidateQueries({ queryKey: ['group-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['inter-company-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['inventory'] }),
         queryClient.invalidateQueries({ queryKey: ['sales'] }),
@@ -519,7 +531,13 @@ export function RecycledSaleForm({
               Internal sale to <span className="font-semibold">{factoryName} Material Store</span> — enter kg and price per kg. Material Store &amp; Production will use this new price.
             </div>
           ) : (
-            <div className="space-y-1">
+            <div className="space-y-2">
+              {isFactoryCustomer && selected ? (
+                <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-[11px] leading-relaxed text-sky-900">
+                  Moves straight into <span className="font-semibold">{selected.name} Material Store</span> and logs a confirmed Factory Order.
+                </div>
+              ) : null}
+              <div className="space-y-1">
               <label className="text-xs font-medium text-zinc-700">Paid Now (₦)</label>
               <div className="flex items-center gap-1.5">
                 <Input
@@ -543,6 +561,7 @@ export function RecycledSaleForm({
                 </Button>
               </div>
               <p className="text-[10px] text-zinc-400">Cash / transfer collected today. Leave 0 for credit.</p>
+              </div>
             </div>
           )}
 

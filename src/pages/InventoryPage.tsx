@@ -30,47 +30,7 @@ import {
   pcsFromDozen,
   perDozenOf,
 } from '@/lib/units'
-import { useSortColors } from '@/hooks/useSortColors'
 import { cn } from '@/lib/utils'
-
-const RM_STAGES = [
-  {
-    code: 'SCRAP',
-    label: 'Scrap (unsorted)',
-    location: 'RM-YARD',
-    needsColor: false,
-  },
-  {
-    code: 'SORT',
-    label: 'Sorted',
-    location: 'WIP-SORT',
-    needsColor: true,
-  },
-  {
-    code: 'CRUSH',
-    label: 'Crushed',
-    location: 'WIP-CRUSH',
-    needsColor: true,
-  },
-  {
-    code: 'WASH',
-    label: 'Washed',
-    location: 'WIP-WASH',
-    needsColor: true,
-  },
-  {
-    code: 'DRY',
-    label: 'Re-crushed / store-ready',
-    location: 'PROD-STORE',
-    needsColor: true,
-  },
-  {
-    code: 'RECYCLE',
-    label: 'Recycle store (washed / bought)',
-    location: 'RECYCLE-STORE',
-    needsColor: true,
-  },
-] as const
 
 type Overview = {
   totals: {
@@ -669,27 +629,15 @@ export function InventoryPage() {
         </article>
       </div>
 
-      {tab === 'finished' ? (
-        <InitialStockDialog
-          open={addOpen}
-          products={products.data || []}
-          onClose={() => setAddOpen(false)}
-          onDone={async () => {
-            setAddOpen(false)
-            await refresh()
-          }}
-        />
-      ) : (
-        <InitialRmStockDialog
-          open={addOpen}
-          materials={materials.data || []}
-          onClose={() => setAddOpen(false)}
-          onDone={async () => {
-            setAddOpen(false)
-            await refresh()
-          }}
-        />
-      )}
+      <InitialStockDialog
+        open={addOpen}
+        products={products.data || []}
+        onClose={() => setAddOpen(false)}
+        onDone={async () => {
+          setAddOpen(false)
+          await refresh()
+        }}
+      />
       {sellRmOpen ? (
         <RawMaterialSaleDialog
           open={sellRmOpen}
@@ -845,9 +793,20 @@ function InitialStockDialog({
   onClose: () => void
   onDone: () => void
 }) {
+  const todayIso = () => {
+    const now = new Date()
+    const y = now.getFullYear()
+    const m = String(now.getMonth() + 1).padStart(2, '0')
+    const d = String(now.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+
   const [productId, setProductId] = useState('')
   const [dozen, setDozen] = useState('')
   const [pcs, setPcs] = useState('')
+  const [costMode, setCostMode] = useState<'per_unit' | 'total'>('per_unit')
+  const [costInput, setCostInput] = useState('')
+  const [businessDate, setBusinessDate] = useState(todayIso)
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
 
@@ -855,10 +814,19 @@ function InitialStockDialog({
   const per = perDozenOf(selected?.unitsPerDozen)
   const totalPcs = pcsFromDozen(dozen || 0, per) + Math.round(Number(pcs) || 0)
 
+  const costNum = Number(costInput) || 0
+  const computedTotalCost =
+    costNum > 0 && totalPcs > 0
+      ? costMode === 'per_unit'
+        ? +(costNum * totalPcs).toFixed(2)
+        : +costNum.toFixed(2)
+      : 0
+
   const resetForm = () => {
     setProductId('')
     setDozen('')
     setPcs('')
+    setCostInput('')
     setNotes('')
     setError('')
   }
@@ -867,7 +835,11 @@ function InitialStockDialog({
     mutationFn: async () => {
       const { data } = await api.post('/inventory/initial-stock', {
         productId: Number(productId),
+        dozen: Number(dozen) || 0,
+        pcs: Number(pcs) || 0,
         qty: totalPcs,
+        totalCost: computedTotalCost > 0 ? computedTotalCost : undefined,
+        businessDate: businessDate || undefined,
         notes: notes.trim() || undefined,
       })
       return data
@@ -897,7 +869,7 @@ function InitialStockDialog({
         if (!next) onClose()
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add initial stock</DialogTitle>
           <DialogDescription>
@@ -921,21 +893,32 @@ function InitialStockDialog({
             save.mutate()
           }}
         >
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Product</Label>
-            <Select value={productId || undefined} onValueChange={setProductId}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder="Select product…" />
-              </SelectTrigger>
-              <SelectContent>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name}
-                    {p.code ? ` · ${p.code}` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Product</Label>
+              <Select value={productId || undefined} onValueChange={setProductId}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select product…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {products.map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.name}
+                      {p.code ? ` · ${p.code}` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Opening date</Label>
+              <Input
+                type="date"
+                className="h-9 text-xs"
+                value={businessDate}
+                onChange={(e) => setBusinessDate(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
@@ -953,7 +936,7 @@ function InitialStockDialog({
                   inputMode="decimal"
                   step="any"
                   min={0}
-                  className="h-9 text-xs font-bold tabular-nums"
+                  className="h-9 text-xs font-bold tabular-nums bg-white"
                   placeholder="0"
                   value={dozen}
                   onChange={(e) => setDozen(e.target.value)}
@@ -966,7 +949,7 @@ function InitialStockDialog({
                   inputMode="numeric"
                   step="1"
                   min={0}
-                  className="h-9 text-xs font-bold tabular-nums"
+                  className="h-9 text-xs font-bold tabular-nums bg-white"
                   placeholder="0"
                   value={pcs}
                   onChange={(e) => setPcs(e.target.value)}
@@ -980,207 +963,47 @@ function InitialStockDialog({
             ) : null}
           </div>
 
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Notes (optional)</Label>
-            <Input
-              className="h-9 text-xs"
-              placeholder="e.g. Opening balance"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </div>
-
-          {error ? (
-            <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-              {error}
-            </p>
-          ) : null}
-
-          <DialogFooter>
-            <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" className="h-8 text-xs font-semibold" disabled={save.isPending}>
-              {save.isPending ? 'Saving…' : 'Add stock'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function InitialRmStockDialog({
-  open,
-  materials,
-  onClose,
-  onDone,
-}: {
-  open: boolean
-  materials: MaterialOption[]
-  onClose: () => void
-  onDone: () => void
-}) {
-  const [materialId, setMaterialId] = useState('')
-  const [stage, setStage] = useState<(typeof RM_STAGES)[number]['code']>('CRUSH')
-  const [sortColor, setSortColor] = useState('')
-  const [qty, setQty] = useState('')
-  const [notes, setNotes] = useState('')
-  const [error, setError] = useState('')
-
-  const stageCfg = RM_STAGES.find((s) => s.code === stage) || RM_STAGES[2]
-  const amount = Number(qty) || 0
-  const { colors: sortColors } = useSortColors()
-
-  const resetForm = () => {
-    setMaterialId('')
-    setStage('CRUSH')
-    setSortColor('')
-    setQty('')
-    setNotes('')
-    setError('')
-  }
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const { data } = await api.post('/inventory/initial-stock-rm', {
-        materialId: Number(materialId),
-        qty: amount,
-        stage,
-        sortColor: stageCfg.needsColor ? sortColor : undefined,
-        notes: notes.trim() || undefined,
-      })
-      return data
-    },
-    onSuccess: () => {
-      resetForm()
-      onDone()
-    },
-    onError: (err: unknown) => {
-      const e = err as {
-        response?: { data?: { err?: string; errors?: Record<string, string> } }
-      }
-      setError(
-        e.response?.data?.err ||
-        (e.response?.data?.errors
-          ? Object.values(e.response.data.errors).join(', ')
-          : null) ||
-        'Could not add initial stock',
-      )
-    },
-  })
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose()
-      }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add raw material stock</DialogTitle>
-          <DialogDescription>
-            Opening lot with material, colour, and the stage it is already at.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setError('')
-            if (!materialId) {
-              setError('Select a material')
-              return
-            }
-            if (!(amount > 0)) {
-              setError('Enter kg greater than zero')
-              return
-            }
-            if (stageCfg.needsColor && !sortColor) {
-              setError('Select a colour for this stage')
-              return
-            }
-            save.mutate()
-          }}
-        >
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Material</Label>
-            <Select value={materialId || undefined} onValueChange={setMaterialId}>
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue placeholder="Select material…" />
-              </SelectTrigger>
-              <SelectContent>
-                {materials.map((m) => (
-                  <SelectItem key={m.id} value={String(m.id)}>
-                    {m.name}
-                    {m.code ? ` · ${m.code}` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Stage right now</Label>
-            <Select
-              value={stage}
-              onValueChange={(v) => {
-                setStage(v as (typeof RM_STAGES)[number]['code'])
-                const next = RM_STAGES.find((s) => s.code === v)
-                if (next && !next.needsColor) setSortColor('')
-              }}
-            >
-              <SelectTrigger className="h-9 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RM_STAGES.map((s) => (
-                  <SelectItem key={s.code} value={s.code}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-[10px] text-zinc-500">
-              Lands in <span className="font-mono font-semibold">{stageCfg.location}</span>
-            </p>
-          </div>
-
-          {stageCfg.needsColor ? (
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Colour</Label>
-              <Select value={sortColor || undefined} onValueChange={setSortColor}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Select colour…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortColors.map((c) => (
-                    <SelectItem key={c.code} value={c.code}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setCostMode('per_unit')}
+                  className={cn(
+                    'rounded px-2 py-0.5 font-semibold transition-colors',
+                    costMode === 'per_unit' ? 'bg-zinc-900 text-white' : 'text-zinc-600',
+                  )}
+                >
+                  Cost / piece (₦)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCostMode('total')}
+                  className={cn(
+                    'rounded px-2 py-0.5 font-semibold transition-colors',
+                    costMode === 'total' ? 'bg-zinc-900 text-white' : 'text-zinc-600',
+                  )}
+                >
+                  Total cost (₦)
+                </button>
+              </div>
+              {computedTotalCost > 0 ? (
+                <span className="text-[11px] font-semibold text-zinc-700 tabular-nums">
+                  Total ₦{computedTotalCost.toLocaleString()}
+                </span>
+              ) : (
+                <span className="text-[11px] text-zinc-400">Optional</span>
+              )}
             </div>
-          ) : (
-            <p className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] text-zinc-600">
-              Unsorted scrap has no colour yet — sort it later on the floor.
-            </p>
-          )}
-
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold">Quantity (kg)</Label>
             <Input
               type="number"
               inputMode="decimal"
               step="any"
               min={0}
-              className="h-9 text-xs font-bold tabular-nums"
-              placeholder="0"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
+              className="h-9 text-xs font-bold tabular-nums bg-white"
+              placeholder={costMode === 'per_unit' ? '₦ per piece (optional)' : 'Total ₦ value (optional)'}
+              value={costInput}
+              onChange={(e) => setCostInput(e.target.value)}
             />
           </div>
 

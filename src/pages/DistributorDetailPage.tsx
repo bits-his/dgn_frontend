@@ -17,6 +17,16 @@ import { api } from '@/lib/api'
 import { Card, Field, NairaAmountInput } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Dialog as UiDialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
@@ -570,7 +580,8 @@ export function DistributorDetailPage() {
   }
 
   const c = d.credit
-  const creditClosed = !isShop && c.creditLimit > 0 && c.atLimit
+  const isFactory = String(d.distributorKind || '').toUpperCase() === 'FACTORY'
+  const creditClosed = !isShop && !isFactory && c.creditLimit > 0 && c.atLimit
   const unpaid = c.unpaid || []
   // Netted advance held after offsetting receivable (0 if they still owe overall)
   const advanceBalance = Number(
@@ -604,19 +615,26 @@ export function DistributorDetailPage() {
       backLabel="Back"
       actions={
         <div className="flex items-center gap-1.5">
+          {isFactory ? (
+            <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap" asChild>
+              <Link to="/inter-company">Factory orders</Link>
+            </Button>
+          ) : null}
           {canEdit && !isOutletScoped(user) && !isShop ? (
             <>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap"
-                onClick={() => {
-                  setError('')
-                  setOpeningOpen(true)
-                }}
-              >
-                Opening balance
-              </Button>
+              {!isFactory ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap"
+                  onClick={() => {
+                    setError('')
+                    setOpeningOpen(true)
+                  }}
+                >
+                  Opening balance
+                </Button>
+              ) : null}
               {!isShop && canSell ? (
                 <Button
                   size="sm"
@@ -632,16 +650,30 @@ export function DistributorDetailPage() {
             </>
           ) : null}
           {/* Issue stock lives on the distributors list — keep shop detail lean */}
-          {!isOutletScoped(user) && canSell && !isShop ? (
+          {!isOutletScoped(user) &&
+          canSell &&
+          !isShop &&
+          (!isFactory ||
+            Boolean(user?.organization?.allowRawMaterialSale) ||
+            Boolean(user?.organization?.allowCrushedMaterialSale) ||
+            user?.organization?.factoryType === 'RECYCLING') ? (
             <Button size="sm" className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap" asChild>
               <Link
                 to={
-                  d.isMaterialCustomer && user?.organization?.allowCrushedMaterialSale
-                    ? `/pellet-sales/new?tab=crushed&customer=${d.id}`
-                    : user?.organization?.factoryType === 'RECYCLING' ||
-                        Boolean(user?.organization?.allowRawMaterialSale)
-                      ? `/pellet-sales/new?customer=${d.id}`
-                      : `/sales/new?customer=${d.id}`
+                  isFactory
+                    ? `/pellet-sales/new?${
+                        Boolean(user?.organization?.allowCrushedMaterialSale) &&
+                        !Boolean(user?.organization?.allowRawMaterialSale) &&
+                        user?.organization?.factoryType !== 'RECYCLING'
+                          ? 'tab=crushed&'
+                          : ''
+                      }customer=${d.id}`
+                    : d.isMaterialCustomer && user?.organization?.allowCrushedMaterialSale
+                      ? `/pellet-sales/new?tab=crushed&customer=${d.id}`
+                      : user?.organization?.factoryType === 'RECYCLING' ||
+                          Boolean(user?.organization?.allowRawMaterialSale)
+                        ? `/pellet-sales/new?customer=${d.id}`
+                        : `/sales/new?customer=${d.id}`
                 }
               >
                 New sale
@@ -684,12 +716,13 @@ export function DistributorDetailPage() {
             Inactive — dispatch is blocked until you start selling again.
           </p>
         )}
-        {!isShop && !d.isMaterialCustomer && creditClosed && (
+        {!isShop && !isFactory && !d.isMaterialCustomer && creditClosed && (
           <p className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-800">
             Credit closed. They owe {money(c.outstanding)} of {money(c.creditLimit)}. Cash collection still allowed.
           </p>
         )}
         {!isShop &&
+        !isFactory &&
         d.isMaterialCustomer &&
         Boolean(user?.organization?.allowCrushedMaterialSale) &&
         d.materialCredit?.atLimit ? (
@@ -1455,6 +1488,7 @@ export function DistributorDetailPage() {
           </div>
         ) : (
               <>
+                {!isFactory ? (
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {d.isMaterialCustomer ? null : (
                   <BookPanel title="Credit line">
@@ -1771,6 +1805,16 @@ export function DistributorDetailPage() {
                     )}
                   </BookPanel>
                 </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200/80 bg-sky-50/60 px-3.5 py-2 text-xs text-sky-950">
+                    <span>
+                      Sister factory account — sales deliver straight to <strong>{d.name} Material Store</strong>.
+                    </span>
+                    <Link to="/inter-company" className="font-semibold text-sky-800 hover:underline whitespace-nowrap">
+                      View Factory orders →
+                    </Link>
+                  </div>
+                )}
 
                 <article className="overflow-hidden rounded-lg border border-zinc-300 bg-white shadow-xs sm:rounded-xl">
                   <header className="space-y-2 border-b border-zinc-300 px-3 py-2.5 sm:space-y-0 sm:flex sm:items-start sm:justify-between sm:gap-3 sm:px-5 sm:py-4">
@@ -2036,54 +2080,72 @@ export function DistributorDetailPage() {
           </Dialog>
         )}
 
-        {openingOpen && (
-          <Dialog title="Opening balance" onClose={() => setOpeningOpen(false)}>
-            <p className="mb-4 text-sm text-zinc-700">
-              For distributors you already traded with before this system. Enter what they{' '}
-              <strong>already owe</strong> and/or any <strong>advance already held</strong>. You can
-              fill one or both.
-            </p>
+        <UiDialog open={openingOpen} onOpenChange={(next) => !next && setOpeningOpen(false)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Opening balance</DialogTitle>
+              <DialogDescription>
+                For customers you traded with before this system. Enter what they already owe and/or any advance already held.
+              </DialogDescription>
+            </DialogHeader>
             <form
-              className="grid gap-3"
+              className="space-y-3"
               onSubmit={(e) => {
                 e.preventDefault()
                 openingMutation.mutate()
               }}
             >
-              <Field label="They already owe (receivable)">
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-zinc-700">They already owe (receivable)</Label>
                 <NairaAmountInput
                   value={openingForm.receivableAmount}
                   onChange={(value) =>
                     setOpeningForm((f) => ({ ...f, receivableAmount: value }))
                   }
                 />
-                <p className="mt-1 text-[11px] text-zinc-500">
+                <p className="text-[11px] text-zinc-500">
                   Creates an unpaid opening invoice you can collect later.
                 </p>
-              </Field>
-              <Field label="Advance already held">
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-zinc-700">Advance already held</Label>
                 <NairaAmountInput
                   value={openingForm.advanceAmount}
                   onChange={(value) => setOpeningForm((f) => ({ ...f, advanceAmount: value }))}
                 />
-                <p className="mt-1 text-[11px] text-zinc-500">
+                <p className="text-[11px] text-zinc-500">
                   Money they paid ahead — can be used on the next sale.
                 </p>
-              </Field>
-              <Field label="Notes">
-                <textarea
-                  className="dgn-input"
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-zinc-700">Notes (optional)</Label>
+                <Textarea
                   rows={2}
+                  className="text-xs"
                   value={openingForm.notes}
                   onChange={(e) => setOpeningForm((f) => ({ ...f, notes: e.target.value }))}
                   placeholder="e.g. Balance brought forward from old books"
                 />
-              </Field>
-              {error && <p className="text-sm text-red-700">{error}</p>}
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
+              </div>
+              {error ? (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {error}
+                </p>
+              ) : null}
+              <DialogFooter className="pt-2 border-t border-zinc-100">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 px-4 text-xs"
+                  onClick={() => setOpeningOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
                   type="submit"
-                  className="dgn-btn dgn-btn-primary"
+                  size="sm"
+                  className="h-9 px-5 text-xs font-semibold"
                   disabled={
                     openingMutation.isPending ||
                     (!(Number(openingForm.receivableAmount) > 0) &&
@@ -2091,18 +2153,11 @@ export function DistributorDetailPage() {
                   }
                 >
                   {openingMutation.isPending ? 'Saving…' : 'Save opening balance'}
-                </button>
-                <button
-                  type="button"
-                  className="dgn-btn dgn-btn-ghost"
-                  onClick={() => setOpeningOpen(false)}
-                >
-                  Cancel
-                </button>
-              </div>
+                </Button>
+              </DialogFooter>
             </form>
-          </Dialog>
-        )}
+          </DialogContent>
+        </UiDialog>
       </div>
     </PageLayout>
   )

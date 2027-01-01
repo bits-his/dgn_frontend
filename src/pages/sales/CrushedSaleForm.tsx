@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Check, X } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,6 +22,8 @@ export function CrushedSaleForm({
 }: {
   onSuccess: (info: { saleNumber: string; amountPaid: number }) => void
 }) {
+  const user = useAuthStore((s) => s.user)
+  const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -65,7 +68,7 @@ export function CrushedSaleForm({
   })
 
   const lotRows = useMemo(() => {
-    const out: Array<{
+    const raw: Array<{
       key: string
       batchId: number
       batchNumber: string
@@ -73,6 +76,10 @@ export function CrushedSaleForm({
       colorLabel: string
       availableKg: number
       costPerKg: number | null
+      isMerged?: boolean
+      batchCount?: number
+      batchNumbers?: string[]
+      constituents?: Array<{ batchNumber: string; colorCode: string | null; availableKg: number }>
     }> = []
     for (const b of lotsQuery.data || []) {
       const batchAvail = Number(b.availableKg ?? b.qtyRemaining ?? 0)
@@ -86,7 +93,7 @@ export function CrushedSaleForm({
       if (items.length > 0) {
         for (const c of items) {
           const q = Number(c.qtyAvailable ?? c.qtyCrushed ?? 0)
-          out.push({
+          raw.push({
             key: `${b.id}-${c.color}`,
             batchId: b.id,
             batchNumber: b.batchNumber,
@@ -97,7 +104,7 @@ export function CrushedSaleForm({
           })
         }
       } else {
-        out.push({
+        raw.push({
           key: `${b.id}-all`,
           batchId: b.id,
           batchNumber: b.batchNumber,
@@ -108,21 +115,64 @@ export function CrushedSaleForm({
         })
       }
     }
+
+    let out = raw
+    if (mergeByColor) {
+      const byColor = new Map<
+        string,
+        (typeof raw)[number] & { _weightedCostSum: number; _costKg: number }
+      >()
+      const ordered = [...raw].sort((a, b) => a.batchId - b.batchId)
+      for (const r of ordered) {
+        const colorKey = String(r.colorCode || r.colorLabel || r.key).trim().toUpperCase()
+        const existing = byColor.get(colorKey)
+        const slice = { batchNumber: r.batchNumber, colorCode: r.colorCode, availableKg: r.availableKg }
+        if (!existing) {
+          byColor.set(colorKey, {
+            ...r,
+            key: `merged-${colorKey}`,
+            isMerged: true,
+            batchCount: 1,
+            batchNumbers: [r.batchNumber],
+            constituents: [slice],
+            _weightedCostSum: r.costPerKg != null ? r.costPerKg * r.availableKg : 0,
+            _costKg: r.costPerKg != null ? r.availableKg : 0,
+          })
+        } else {
+          existing.availableKg = +(existing.availableKg + r.availableKg).toFixed(3)
+          existing.constituents = [...(existing.constituents || []), slice]
+          if (!existing.batchNumbers?.includes(r.batchNumber)) {
+            existing.batchNumbers = [...(existing.batchNumbers || []), r.batchNumber]
+          }
+          existing.batchCount = existing.batchNumbers.length
+          if (r.costPerKg != null) {
+            existing._weightedCostSum += r.costPerKg * r.availableKg
+            existing._costKg += r.availableKg
+          }
+        }
+      }
+      out = Array.from(byColor.values()).map(({ _weightedCostSum, _costKg, ...row }) => ({
+        ...row,
+        costPerKg: _costKg > 0 ? +(_weightedCostSum / _costKg).toFixed(2) : null,
+      }))
+    }
+
     const q = search.trim().toLowerCase()
     const filtered = !q
       ? out
       : out.filter(
           (r) =>
             r.colorLabel.toLowerCase().includes(q) ||
-            r.batchNumber.toLowerCase().includes(q),
+            r.batchNumber.toLowerCase().includes(q) ||
+            (r.batchNumbers || []).some((bn) => bn.toLowerCase().includes(q)),
         )
     if (!initialBatch) return filtered
     return filtered.sort((a, b) => {
-      const aMatch = a.batchNumber === initialBatch ? 0 : 1
-      const bMatch = b.batchNumber === initialBatch ? 0 : 1
+      const aMatch = a.batchNumber === initialBatch || (a.batchNumbers || []).includes(initialBatch) ? 0 : 1
+      const bMatch = b.batchNumber === initialBatch || (b.batchNumbers || []).includes(initialBatch) ? 0 : 1
       return aMatch - bMatch
     })
-  }, [lotsQuery.data, search, initialBatch])
+  }, [lotsQuery.data, search, initialBatch, mergeByColor])
 
   const materialCustomers = (customersQuery.data || []).filter((c) => c.isMaterialCustomer)
   const selected = materialCustomers.find((c) => String(c.id) === selectedCustomer)
@@ -188,31 +238,54 @@ export function CrushedSaleForm({
     setSaving(true)
     try {
       const creditNote = balanceDue > 0.01 ? ` [CREDIT · Balance ₦${balanceDue.toLocaleString()}]` : ''
-      let remainingPaid = paidAmount
-      let lastSaleNumber = ''
+      const expandedItems: Array<{ batchNumber: string; colorCode?: string; qty: number; unitPrice: number }> = []
       for (const item of activeItems) {
-        const lineTotal = +(item.qty * item.price).toFixed(2)
-        const linePaid = +Math.min(remainingPaid, lineTotal).toFixed(2)
-        remainingPaid = +Math.max(0, remainingPaid - linePaid).toFixed(2)
-        const { data } = await api.post(`/crushed-stock/${encodeURIComponent(item.row.batchNumber)}/sell`, {
-          qty: item.qty,
-          unitPrice: item.price,
-          buyerName: resolvedBuyerName,
-          customerId: Number(selectedCustomer),
-          colorCode: item.row.colorCode || undefined,
-          orderQtyKg: totalKg,
-          amountPaid: linePaid,
-          paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
-          notes: `${notes.trim()}${creditNote}`.trim() || undefined,
-        })
-        if (data?.saleNumber) lastSaleNumber = data.saleNumber
+        if (item.row.isMerged && item.row.constituents?.length) {
+          let rem = item.qty
+          for (const c of item.row.constituents) {
+            if (!(rem > 0.0005)) break
+            const take = +Math.min(c.availableKg, rem).toFixed(3)
+            if (!(take > 0.0005)) continue
+            expandedItems.push({
+              batchNumber: c.batchNumber,
+              colorCode: c.colorCode || item.row.colorCode || undefined,
+              qty: take,
+              unitPrice: item.price,
+            })
+            rem = +Math.max(0, rem - take).toFixed(3)
+          }
+        } else {
+          expandedItems.push({
+            batchNumber: item.row.batchNumber,
+            colorCode: item.row.colorCode || undefined,
+            qty: item.qty,
+            unitPrice: item.price,
+          })
+        }
       }
-      setOk(`Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`)
+      const { data } = await api.post('/crushed-stock/sell-batch', {
+        customerId: Number(selectedCustomer),
+        buyerName: resolvedBuyerName,
+        amountPaid: paidAmount,
+        paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
+        notes: `${notes.trim()}${creditNote}`.trim() || undefined,
+        items: expandedItems,
+      })
+      const lastSaleNumber = data?.saleNumber || ''
+      const orderNumber = data?.interCompanyOrder?.orderNumber || ''
+      setOk(
+        orderNumber
+          ? `Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName} — delivered to Material Store (${orderNumber}).`
+          : `Sold ${totalKg.toLocaleString()} kg to ${resolvedBuyerName}.`,
+      )
       setInputs({})
       setPaidNow('')
       setNotes('')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['crushed-stock'] }),
+        queryClient.invalidateQueries({ queryKey: ['production-store'] }),
+        queryClient.invalidateQueries({ queryKey: ['ic-orders'] }),
+        queryClient.invalidateQueries({ queryKey: ['group-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['sales'] }),
         queryClient.invalidateQueries({ queryKey: ['sales-overview'] }),
         queryClient.invalidateQueries({ queryKey: ['distributors'] }),
@@ -296,7 +369,11 @@ export function CrushedSaleForm({
                           <Check className="size-2.5" /> Added
                         </span>
                       )}
-                      <span className="font-mono text-[10px] text-zinc-400">{l.batchNumber}</span>
+                      <span className="font-mono text-[10px] text-zinc-400">
+                        {l.isMerged && (l.batchCount || 0) > 1
+                          ? `${l.batchCount} lots · FIFO`
+                          : l.batchNumber}
+                      </span>
                     </div>
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2 text-[11px] text-zinc-500">
@@ -456,6 +533,12 @@ export function CrushedSaleForm({
                   {belowMinKg ? ` · this sale is ${totalKg.toLocaleString()} kg` : ''}
                 </p>
               ) : null}
+            </div>
+          ) : null}
+
+          {isFactoryCust && selected ? (
+            <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-[11px] leading-relaxed text-sky-900">
+              Moves straight into <span className="font-semibold">{selected.name} Material Store</span> and logs a confirmed Factory Order.
             </div>
           ) : null}
 

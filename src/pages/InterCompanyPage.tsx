@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useAuthStore } from '@/stores/auth-store'
+import { sortColorHex } from '@/lib/sortColors'
 
 type OrgRef = { id: number; name: string; slug: string; factoryType: string }
 
@@ -122,6 +123,7 @@ export function InterCompanyPage() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const activeOrgId = user?.organization?.id
+  const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [viewing, setViewing] = useState<InterCompanyOrder | null>(null)
@@ -155,7 +157,7 @@ export function InterCompanyPage() {
   })
 
   const sisterOptions = (sistersQuery.data || []).filter((s) => s.id !== activeOrgId)
-  const storeLots = (storeQuery.data || []).flatMap((b) => {
+  const rawStoreLots = (storeQuery.data || []).flatMap((b) => {
     const availBatch = Number(b.availableKg ?? b.qtyRemaining ?? 0)
     if (Array.isArray(b.colorItems) && b.colorItems.length > 0) {
       return b.colorItems
@@ -171,6 +173,7 @@ export function InterCompanyPage() {
             color: String(c.color || 'MIXED').toUpperCase(),
             material: b.material?.name || b.batchType,
             availableKg: Math.max(0, avail),
+            constituents: [] as Array<{ batchId: number; batchNumber: string; availableKg: number }>,
           }
         })
         .filter((l) => l.availableKg > 0.001)
@@ -184,9 +187,32 @@ export function InterCompanyPage() {
         color: String(b.sortColor || 'MIXED').toUpperCase(),
         material: b.material?.name || b.batchType,
         availableKg: Math.max(0, availBatch),
+        constituents: [] as Array<{ batchId: number; batchNumber: string; availableKg: number }>,
       },
     ]
   })
+
+  const storeLots = (() => {
+    if (!mergeByColor) return rawStoreLots
+    const ordered = [...rawStoreLots].sort((a, b) => a.batchId - b.batchId)
+    const byColor = new Map<string, (typeof rawStoreLots)[number]>()
+    for (const lot of ordered) {
+      const cKey = lot.color
+      const existing = byColor.get(cKey)
+      if (!existing) {
+        byColor.set(cKey, {
+          ...lot,
+          key: `merged:${cKey}`,
+          constituents: [{ batchId: lot.batchId, batchNumber: lot.batchNumber, availableKg: lot.availableKg }],
+        })
+      } else {
+        existing.availableKg = +(existing.availableKg + lot.availableKg).toFixed(3)
+        existing.constituents.push({ batchId: lot.batchId, batchNumber: lot.batchNumber, availableKg: lot.availableKg })
+        existing.batchNumber = `${existing.constituents.length} lots (FIFO)`
+      }
+    }
+    return Array.from(byColor.values())
+  })()
 
   const sendTotalKg = storeLots.reduce((sum, lot) => {
     const n = Number(sendQtyMap[lot.key] || 0)
@@ -201,15 +227,24 @@ export function InterCompanyPage() {
 
   const sendForRecycling = useMutation({
     mutationFn: async () => {
-      const items = storeLots
-        .map((lot) => ({
-          batchId: lot.batchId,
-          batchNumber: lot.batchNumber,
-          color: lot.color,
-          qtyKg: Number(sendQtyMap[lot.key] || 0),
-          unitPrice: Number(sendPriceMap[lot.key] || 0),
-        }))
-        .filter((i) => Number.isFinite(i.qtyKg) && i.qtyKg > 0)
+      const items: Array<{ batchId: number; batchNumber: string; color: string; qtyKg: number; unitPrice: number }> = []
+      for (const lot of storeLots) {
+        const entered = Number(sendQtyMap[lot.key] || 0)
+        const price = Number(sendPriceMap[lot.key] || 0)
+        if (!(entered > 0)) continue
+        if (lot.constituents && lot.constituents.length > 0) {
+          let rem = entered
+          for (const c of lot.constituents) {
+            if (!(rem > 0.0005)) break
+            const take = +Math.min(c.availableKg, rem).toFixed(3)
+            if (!(take > 0.0005)) continue
+            items.push({ batchId: c.batchId, batchNumber: c.batchNumber, color: lot.color, qtyKg: take, unitPrice: price })
+            rem = +Math.max(0, rem - take).toFixed(3)
+          }
+        } else {
+          items.push({ batchId: lot.batchId, batchNumber: lot.batchNumber, color: lot.color, qtyKg: entered, unitPrice: price })
+        }
+      }
       if (!sendProcessorId) throw new Error('Choose a sister factory.')
       if (!items.length) throw new Error('Enter weight (kg) for at least one lot.')
 
@@ -248,7 +283,7 @@ export function InterCompanyPage() {
       setSendError('')
       setNotice(
         sendMode === 'order'
-          ? 'Factory order sent to the sister factory to accept.'
+          ? 'Factory order sent directly into the sister factory’s Material Store.'
           : 'Material deducted from your store and sent to the recycling queue.',
       )
       await Promise.all([
@@ -350,7 +385,7 @@ export function InterCompanyPage() {
   return (
     <PageLayout
       title="Factory orders"
-      description="Orders sent from Pellet / raw sales or Damaged. View items and accept incoming deliveries into your store."
+      description="Orders sent from Pellet / raw sales and inter-factory transfers delivered into Material Store."
       actions={
         sisterOptions.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -414,6 +449,7 @@ export function InterCompanyPage() {
                 <th className="px-3.5 py-2.5">Order</th>
                 <th className="px-3.5 py-2.5">Type</th>
                 <th className="px-3.5 py-2.5">From → To</th>
+                <th className="px-3.5 py-2.5">Colours</th>
                 <th className="px-3.5 py-2.5">Sent</th>
                 <th className="px-3.5 py-2.5 text-right">Qty</th>
                 <th className="px-3.5 py-2.5 text-right">Total</th>
@@ -425,13 +461,13 @@ export function InterCompanyPage() {
             <tbody className="divide-y divide-zinc-100">
               {orders.isLoading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-zinc-500">
+                  <td colSpan={10} className="px-4 py-8 text-center text-zinc-500">
                     Loading orders…
                   </td>
                 </tr>
               ) : list.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-zinc-500">
+                  <td colSpan={10} className="px-4 py-10 text-center text-zinc-500">
                     <ArrowLeftRight className="mx-auto mb-1.5 size-6 text-zinc-300" />
                     No factory orders yet.
                   </td>
@@ -441,6 +477,7 @@ export function InterCompanyPage() {
                   const pay = paymentBadge(o.paymentStatus)
                   const canAccept = canAcceptOrder(o)
                   const busy = acceptOrder.isPending && acceptingId === o.id
+                  const lines = orderLinesOf(o)
                   return (
                     <tr key={o.id} className="hover:bg-zinc-50/70">
                       <td className="px-3.5 py-2.5 font-mono font-bold text-zinc-900">
@@ -454,6 +491,28 @@ export function InterCompanyPage() {
                         <strong className="text-zinc-900">
                           {o.buyerOrg?.name || `#${o.buyerOrgId}`}
                         </strong>
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <div className="flex flex-wrap gap-1 max-w-[230px]">
+                          {lines.map((ln, idx) => {
+                            const cLabel = ln.colorCode || 'Mixed'
+                            return (
+                              <span
+                                key={`${o.id}-col-${idx}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-800 whitespace-nowrap"
+                              >
+                                <span
+                                  className="size-2 rounded-full border border-black/15 shrink-0"
+                                  style={{ backgroundColor: sortColorHex(ln.colorCode) }}
+                                />
+                                <span>{cLabel}</span>
+                                <span className="font-mono text-zinc-500">
+                                  {Number(ln.dispatchedKg || 0).toLocaleString()}kg
+                                </span>
+                              </span>
+                            )
+                          })}
+                        </div>
                       </td>
                       <td className="px-3.5 py-2.5 text-zinc-500 whitespace-nowrap">
                         {formatDateTime(o.dispatchedAt)}
@@ -477,7 +536,7 @@ export function InterCompanyPage() {
                               : 'bg-amber-50 text-amber-800'
                           }`}
                         >
-                          {o.status === 'CONFIRMED' ? 'Accepted' : 'Pending'}
+                          {o.status === 'CONFIRMED' ? 'In Material Store' : 'Pending'}
                         </span>
                       </td>
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
@@ -632,7 +691,13 @@ export function InterCompanyPage() {
                         {lines.map((line, idx) => (
                           <tr key={idx}>
                             <td className="px-3 py-2 font-semibold text-zinc-900">
-                              {line.colorCode || 'Mixed'}
+                              <span className="inline-flex items-center gap-1.5">
+                                <span
+                                  className="size-2.5 rounded-full border border-black/15 shrink-0"
+                                  style={{ backgroundColor: sortColorHex(line.colorCode) }}
+                                />
+                                {line.colorCode || 'Mixed'}
+                              </span>
                             </td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-zinc-700">
                               {Number(line.dispatchedKg).toLocaleString()} kg

@@ -20,6 +20,7 @@ const PlatformOverviewPage = lazy(() => import('@/pages/platform/PlatformOvervie
 const PlatformFactoriesPage = lazy(() => import('@/pages/platform/PlatformFactoriesPage').then((m) => ({ default: m.PlatformFactoriesPage })))
 const PlatformCreateFactoryPage = lazy(() => import('@/pages/platform/PlatformCreateFactoryPage').then((m) => ({ default: m.PlatformCreateFactoryPage })))
 const PlatformFactoryDetailPage = lazy(() => import('@/pages/platform/PlatformFactoryDetailPage').then((m) => ({ default: m.PlatformFactoryDetailPage })))
+const PlatformFactoryOnboardingPage = lazy(() => import('@/pages/platform/PlatformFactoryOnboardingPage').then((m) => ({ default: m.PlatformFactoryOnboardingPage })))
 const PlatformAuditPage = lazy(() => import('@/pages/platform/PlatformAuditPage').then((m) => ({ default: m.PlatformAuditPage })))
 const PlatformAnalyticsPage = lazy(() => import('@/pages/platform/PlatformAnalyticsPage').then((m) => ({ default: m.PlatformAnalyticsPage })))
 const PlatformErrorsPage = lazy(() => import('@/pages/platform/PlatformErrorsPage').then((m) => ({ default: m.PlatformErrorsPage })))
@@ -256,6 +257,7 @@ function App() {
                 <Route path="/platform/factories" element={<PlatformFactoriesPage />} />
                 <Route path="/platform/factories/new" element={<PlatformCreateFactoryPage />} />
                 <Route path="/platform/factories/:id" element={<PlatformFactoryDetailPage />} />
+                <Route path="/platform/factories/:id/opening-data" element={<PlatformFactoryOnboardingPage />} />
                 <Route path="/platform/billing" element={<PlatformBillingPage />} />
                 <Route path="/platform/billing/plans" element={<PlatformPlansPage />} />
                 <Route path="/platform/billing/plans/:id" element={<PlatformPlanEditPage />} />
