@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/format'
 import { formatDateTime } from '@/lib/dates'
 import { PageLayout } from '@/components/PageLayout'
+import { sortColorHex } from '@/lib/sortColors'
 import { cn } from '@/lib/utils'
 
 type OrderDetailResponse =
@@ -246,7 +247,13 @@ export function GroupOrderDetailPage() {
                       return (
                         <tr key={idx}>
                           <td className="px-4 py-2 font-medium text-slate-900">
-                            {item.colorCode || item.colorName || item.description || 'Material'}
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                className="size-2.5 rounded-full border border-black/15 shrink-0"
+                                style={{ backgroundColor: sortColorHex(item.colorCode || item.colorName) }}
+                              />
+                              {item.colorCode || item.colorName || item.description || 'Material'}
+                            </span>
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums">
                             {kg.toLocaleString()} kg

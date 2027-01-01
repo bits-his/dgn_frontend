@@ -39,7 +39,7 @@ type StockItem = {
 }
 
 type StockData = {
-  factories: Array<{ id: number; name: string; factoryType: string }>
+  factories: Array<{ id: number; name: string; factoryType: string; mergeRecycleStoreByColor?: boolean }>
   items: StockItem[]
 }
 
@@ -84,7 +84,38 @@ export function GroupInventoryPage() {
   })
 
   const factories = q.data?.factories || []
-  const allItems = q.data?.items || []
+  const mergeOrgIds = useMemo(
+    () => new Set(factories.filter((f) => f.mergeRecycleStoreByColor).map((f) => f.id)),
+    [factories],
+  )
+  const rawItems = q.data?.items || []
+  const allItems = useMemo(() => {
+    if (!mergeOrgIds.size) return rawItems
+    const out: StockItem[] = []
+    const grouped = new Map<string, StockItem & { _batches: Set<string> }>()
+    for (const item of rawItems) {
+      if (item.category === 'FINISHED' || !mergeOrgIds.has(item.organizationId)) {
+        out.push(item)
+        continue
+      }
+      const colorKey = item.colors.length ? [...item.colors].sort().join(',').toUpperCase() : item.name.toUpperCase()
+      const key = `${item.organizationId}::${item.location}::${item.category}::${colorKey}`
+      const existing = grouped.get(key)
+      if (!existing) {
+        grouped.set(key, {
+          ...item,
+          _batches: new Set(item.batchNumber ? [item.batchNumber] : []),
+        })
+      } else {
+        existing.qty = +(existing.qty + item.qty).toFixed(3)
+        if (item.batchNumber) existing._batches.add(item.batchNumber)
+        if (existing._batches.size > 1) {
+          existing.batchNumber = `${existing._batches.size} lots · FIFO`
+        }
+      }
+    }
+    return [...out, ...Array.from(grouped.values()).map(({ _batches, ...item }) => item)]
+  }, [rawItems, mergeOrgIds])
   const showFactoryCol = orgId === 'all'
 
   const rawCount = useMemo(() => allItems.filter((i) => i.category !== 'FINISHED').length, [allItems])

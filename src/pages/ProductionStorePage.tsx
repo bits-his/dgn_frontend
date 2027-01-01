@@ -15,6 +15,7 @@ import {
   PackageCheck,
   History,
   Blend,
+  Plus,
   RotateCcw,
   FileX,
 } from 'lucide-react'
@@ -22,6 +23,7 @@ import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { StatPill } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
+import { InitialRmStockDialog } from '@/components/InitialRmStockDialog'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -129,6 +131,10 @@ type StoreMaterialLine = {
   batchItem: BatchItem
   additiveKind?: 'masterbatch' | 'virgin' | 'pigment' | null
   displayLabel?: string
+  isMerged?: boolean
+  batchCount?: number
+  batchNumbers?: string[]
+  constituents?: StoreMaterialLine[]
 }
 
 function colorName(code?: string | null) {
@@ -158,7 +164,13 @@ function formatDate(raw?: string | null) {
 export function ProductionStorePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const canAddInitialStock = Boolean(
+    user?.isPlatformAdmin || user?.roleCode === 'ADMIN' || user?.roleCode === 'FACTORY_MANAGER',
+  )
+  const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const [search, setSearch] = useState('')
+  const [initialOpen, setInitialOpen] = useState(false)
   const [showActiveFloor, setShowActiveFloor] = useState(false)
   const [showFinishedGoods, setShowFinishedGoods] = useState(false)
   const [showColorStock, setShowColorStock] = useState(false)
@@ -400,19 +412,57 @@ export function ProductionStorePage() {
     [colorBatches]
   )
 
-  // -------------------------------------------------------------
-  // Filtered lists
-  // -------------------------------------------------------------
+  // Filtered & optionally colour-merged lists
+  const displayMaterialLines = useMemo<StoreMaterialLine[]>(() => {
+    if (!mergeByColor) return rawMaterialLines
+    const nonAdditives = rawMaterialLines
+      .filter((l) => !l.additiveKind)
+      .slice()
+      .sort((a, b) => a.batchId - b.batchId)
+    const additives = rawMaterialLines.filter((l) => Boolean(l.additiveKind))
+
+    const grouped = new Map<string, StoreMaterialLine>()
+    for (const line of nonAdditives) {
+      const cKey = String(line.color || 'Natural').trim().toUpperCase()
+      const existing = grouped.get(cKey)
+      if (!existing) {
+        grouped.set(cKey, {
+          ...line,
+          key: `merged-${cKey}`,
+          isMerged: true,
+          batchCount: 1,
+          batchNumbers: [line.batchNumber],
+          constituents: [line],
+        })
+      } else {
+        existing.qtyRemaining = +(existing.qtyRemaining + line.qtyRemaining).toFixed(3)
+        existing.constituents = [...(existing.constituents || []), line]
+        if (!existing.batchNumbers?.includes(line.batchNumber)) {
+          existing.batchNumbers = [...(existing.batchNumbers || []), line.batchNumber]
+        }
+        existing.batchCount = existing.batchNumbers.length
+        if (line.fromDamage) existing.fromDamage = true
+      }
+    }
+
+    const mergedRaw = Array.from(grouped.values()).map((g) =>
+      (g.constituents?.length || 0) <= 1 ? { ...g.constituents![0] } : g,
+    )
+    return [...mergedRaw, ...additives]
+  }, [rawMaterialLines, mergeByColor])
+
   const filteredLines = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return rawMaterialLines
-    return rawMaterialLines.filter((l) => {
-      const numMatch = l.batchNumber.toLowerCase().includes(q)
+    if (!q) return displayMaterialLines
+    return displayMaterialLines.filter((l) => {
+      const numMatch =
+        l.batchNumber.toLowerCase().includes(q) ||
+        (l.batchNumbers || []).some((bn) => bn.toLowerCase().includes(q))
       const matMatch = l.materialName.toLowerCase().includes(q)
       const colMatch = l.color.toLowerCase().includes(q) || colorName(l.color).toLowerCase().includes(q)
       return numMatch || matMatch || colMatch
     })
-  }, [rawMaterialLines, search])
+  }, [displayMaterialLines, search])
 
   type MixLineDraft = { id: string; lineKey: string; qty: string }
   type StoreMixRow = {
@@ -458,8 +508,9 @@ export function ProductionStorePage() {
   const lineByKey = useMemo(() => {
     const map = new Map<string, StoreMaterialLine>()
     for (const line of rawMaterialLines) map.set(line.key, line)
+    for (const line of displayMaterialLines) map.set(line.key, line)
     return map
-  }, [rawMaterialLines])
+  }, [rawMaterialLines, displayMaterialLines])
 
   // Masterbatch mixing may be recorded in grams (platform setting per factory).
   const gramsSetting = Boolean(
@@ -523,12 +574,28 @@ export function ProductionStorePage() {
         )
         return
       }
-      materials.push({
-        inputBatchNumber: line.batchNumber,
-        colorItemId: line.colorItemId || undefined,
-        inputColor: line.color || undefined,
-        materialConsumed: qty,
-      })
+      if (line.isMerged && line.constituents?.length) {
+        let rem = qty
+        for (const c of line.constituents) {
+          if (!(rem > 0.0005)) break
+          const take = +Math.min(c.qtyRemaining, rem).toFixed(3)
+          if (!(take > 0.0005)) continue
+          materials.push({
+            inputBatchNumber: c.batchNumber,
+            colorItemId: c.colorItemId || undefined,
+            inputColor: c.color || undefined,
+            materialConsumed: take,
+          })
+          rem = +Math.max(0, rem - take).toFixed(3)
+        }
+      } else {
+        materials.push({
+          inputBatchNumber: line.batchNumber,
+          colorItemId: line.colorItemId || undefined,
+          inputColor: line.color || undefined,
+          materialConsumed: qty,
+        })
+      }
     }
 
     if (!materials.length) {
@@ -698,13 +765,30 @@ export function ProductionStorePage() {
     setRecycling(true)
     setRecycleError('')
     try {
-      const { data } = await api.post('/production/store/transfer-to-recycle', {
-        batchNumber: recycleTarget.batchNumber,
-        qty,
-        colorItemId: recycleTarget.colorItemId,
-        color: recycleTarget.color,
-      })
-      setSuccessBanner(data.message || `Moved ${qty} kg to Recycle Store`)
+      if (recycleTarget.isMerged && recycleTarget.constituents?.length) {
+        let rem = qty
+        for (const c of recycleTarget.constituents) {
+          if (!(rem > 0.0005)) break
+          const take = +Math.min(c.qtyRemaining, rem).toFixed(3)
+          if (!(take > 0.0005)) continue
+          await api.post('/production/store/transfer-to-recycle', {
+            batchNumber: c.batchNumber,
+            qty: take,
+            colorItemId: c.colorItemId,
+            color: c.color,
+          })
+          rem = +Math.max(0, rem - take).toFixed(3)
+        }
+        setSuccessBanner(`Moved ${fmt(qty, 1)} kg of ${colorName(recycleTarget.color)} to Recycle Store (FIFO)`)
+      } else {
+        const { data } = await api.post('/production/store/transfer-to-recycle', {
+          batchNumber: recycleTarget.batchNumber,
+          qty,
+          colorItemId: recycleTarget.colorItemId,
+          color: recycleTarget.color,
+        })
+        setSuccessBanner(data.message || `Moved ${qty} kg to Recycle Store`)
+      }
       setRecycleTarget(null)
       await queryClient.invalidateQueries({ queryKey: ['production-store'] })
       await queryClient.invalidateQueries({ queryKey: ['production-store-mixes'] })
@@ -744,11 +828,31 @@ export function ProductionStorePage() {
     setWriteOffError('')
     try {
       const amount = Number(writeOffQty || writeOffTarget.qtyRemaining)
-      const { data } = await api.post(`/production/store/${encodeURIComponent(writeOffTarget.batchNumber)}/write-off`, {
-        colorItemId: writeOffTarget.colorItemId,
-        qty: amount,
-      })
-      setSuccessBanner(data.message || `${writeOffTarget.batchNumber} written off`)
+      if (!(amount > 0)) {
+        setWriteOffError('Enter kg greater than zero')
+        setWritingOff(false)
+        return
+      }
+      if (writeOffTarget.isMerged && writeOffTarget.constituents?.length) {
+        let rem = amount
+        for (const c of writeOffTarget.constituents) {
+          if (!(rem > 0.0005)) break
+          const take = +Math.min(c.qtyRemaining, rem).toFixed(3)
+          if (!(take > 0.0005)) continue
+          await api.post(`/production/store/${encodeURIComponent(c.batchNumber)}/write-off`, {
+            colorItemId: c.colorItemId,
+            qty: take,
+          })
+          rem = +Math.max(0, rem - take).toFixed(3)
+        }
+        setSuccessBanner(`Wrote off ${fmt(amount, 1)} kg of ${colorName(writeOffTarget.color)} (FIFO)`)
+      } else {
+        const { data } = await api.post(`/production/store/${encodeURIComponent(writeOffTarget.batchNumber)}/write-off`, {
+          colorItemId: writeOffTarget.colorItemId,
+          qty: amount,
+        })
+        setSuccessBanner(data.message || `${writeOffTarget.batchNumber} written off`)
+      }
       setWriteOffTarget(null)
       setWriteOffQty('')
       await queryClient.invalidateQueries({ queryKey: ['production-store'] })
@@ -772,21 +876,35 @@ export function ProductionStorePage() {
         id: 'batchNumber',
         header: 'Lot',
         accessorKey: 'batchNumber',
-        cell: ({ row }) => (
-          <div>
-            <Link
-              to={`/batches/${row.original.batchNumber}`}
-              className="font-semibold text-xs text-[var(--accent-strong)] hover:underline font-mono"
-            >
-              {row.original.batchNumber}
-            </Link>
-            {row.original.fromDamage && (
-              <p className="text-[10px] font-semibold text-amber-800">
-                {row.original.batchType === 'DAMAGED' ? 'Damaged' : 'From damaged goods'}
-              </p>
-            )}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const isMerged = Boolean(row.original.isMerged && (row.original.batchCount || 0) > 1)
+          return (
+            <div>
+              {isMerged ? (
+                <div className="space-y-0.5">
+                  <span className="inline-flex items-center rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 border border-zinc-200">
+                    {row.original.batchCount} lots · FIFO
+                  </span>
+                  <p className="font-mono text-[10px] text-zinc-500 max-w-[180px] truncate" title={(row.original.batchNumbers || []).join(', ')}>
+                    {(row.original.batchNumbers || []).join(', ')}
+                  </p>
+                </div>
+              ) : (
+                <Link
+                  to={`/batches/${row.original.batchNumber}`}
+                  className="font-semibold text-xs text-[var(--accent-strong)] hover:underline font-mono"
+                >
+                  {row.original.batchNumber}
+                </Link>
+              )}
+              {row.original.fromDamage && (
+                <p className="text-[10px] font-semibold text-amber-800">
+                  {row.original.batchType === 'DAMAGED' ? 'Damaged' : 'From damaged goods'}
+                </p>
+              )}
+            </div>
+          )
+        },
       },
       {
         id: 'material',
@@ -842,7 +960,7 @@ export function ProductionStorePage() {
           const isWrittenOff = Number((row.original as { availableKg?: number | string | null }).availableKg ?? row.original.qtyRemaining ?? 0) <= 0.0001
           return (
             <div className="flex items-center gap-1 justify-end">
-              {useAuthStore.getState().user?.organization?.factoryType !== 'PRODUCTION' && (
+              {user?.organization?.factoryType !== 'PRODUCTION' && (
                 <Button
                   type="button"
                   size="sm"
@@ -1127,7 +1245,19 @@ export function ProductionStorePage() {
       title="Material Store"
       description="Mix colours, then issue a mix to a machine."
       actions={
-        <div className="flex max-w-full items-center justify-end gap-1.5">
+        <div className="flex max-w-full items-center justify-end gap-1.5 flex-wrap">
+          {canAddInitialStock ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 shrink-0 gap-1.5 px-2.5 sm:px-3 text-xs font-semibold"
+              onClick={() => setInitialOpen(true)}
+            >
+              <Plus className="size-3.5" />
+              Initial stock
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -1405,9 +1535,9 @@ export function ProductionStorePage() {
                           <SelectValue placeholder="Select color…" />
                         </SelectTrigger>
                         <SelectContent>
-                          {rawMaterialLines.map((l) => (
+                          {displayMaterialLines.map((l) => (
                               <SelectItem key={l.key} value={l.key}>
-                                {l.displayLabel || colorName(l.color)} · {gramsSetting && l.additiveKind === 'masterbatch' ? `${fmt(l.qtyRemaining * 1000, 0)} grams` : `${fmt(l.qtyRemaining, 1)} kg`}
+                                {l.displayLabel || colorName(l.color)} · {gramsSetting && l.additiveKind === 'masterbatch' ? `${fmt(l.qtyRemaining * 1000, 0)} grams` : `${fmt(l.qtyRemaining, 1)} kg`}{l.isMerged && (l.batchCount || 0) > 1 ? ` (${l.batchCount} lots)` : ''}
                               </SelectItem>
                             ))}
                         </SelectContent>
@@ -1815,6 +1945,17 @@ export function ProductionStorePage() {
             )}
           </DialogContent>
         </Dialog>
+
+        <InitialRmStockDialog
+          open={initialOpen}
+          defaultStage="DRY"
+          showAdditiveHint
+          onClose={() => setInitialOpen(false)}
+          onDone={(msg) => {
+            setInitialOpen(false)
+            if (msg) setSuccessBanner(msg)
+          }}
+        />
       </div>
     </PageLayout>
   )

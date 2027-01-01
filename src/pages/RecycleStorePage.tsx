@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   History,
   PackageCheck,
+  Plus,
   Search,
   Trash2,
   X,
@@ -14,6 +15,7 @@ import {
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
+import { InitialRmStockDialog } from '@/components/InitialRmStockDialog'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -148,8 +150,13 @@ function fmt(n: number, digits = 1) {
 export function RecycleStorePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const mergeByColor = Boolean(useAuthStore((s) => s.user?.organization?.mergeRecycleStoreByColor))
+  const user = useAuthStore((s) => s.user)
+  const canAddInitialStock = Boolean(
+    user?.isPlatformAdmin || user?.roleCode === 'ADMIN' || user?.roleCode === 'FACTORY_MANAGER',
+  )
+  const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const [search, setSearch] = useState('')
+  const [initialOpen, setInitialOpen] = useState(false)
   const [successBanner, setSuccessBanner] = useState('')
   const [errorBanner, setErrorBanner] = useState('')
 
@@ -536,6 +543,17 @@ export function RecycleStorePage() {
       description="Washed lots and bought recycled pellets. Transfer kg to Material store before mix / issue."
       actions={
         <div className="flex max-w-full items-center justify-end gap-1.5">
+          {canAddInitialStock ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 shrink-0 gap-1.5 px-2.5 sm:px-3 text-xs font-semibold"
+              onClick={() => setInitialOpen(true)}
+            >
+              <Plus className="size-3.5" />
+              Initial stock
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -925,6 +943,16 @@ export function RecycleStorePage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <InitialRmStockDialog
+        open={initialOpen}
+        defaultStage="RECYCLE"
+        onClose={() => setInitialOpen(false)}
+        onDone={(msg) => {
+          setInitialOpen(false)
+          if (msg) setSuccessBanner(msg)
+        }}
+      />
     </PageLayout>
   )
 }

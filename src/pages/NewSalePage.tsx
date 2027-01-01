@@ -277,11 +277,13 @@ export function NewSalePage() {
     },
   })
 
-  // Match customer param to customer ID if code was passed
+  // Match customer param to customer ID if code was passed (ignore sister factories on finished-goods sales)
   useEffect(() => {
     if (!customers.data?.length || !initialCustomerParam) return
     const found = customers.data.find(
-      (c) => String(c.id) === String(initialCustomerParam) || c.code === initialCustomerParam,
+      (c) =>
+        String(c.distributorKind || '').toUpperCase() !== 'FACTORY' &&
+        (String(c.id) === String(initialCustomerParam) || c.code === initialCustomerParam),
     )
     if (found && String(customerId) !== String(found.id)) {
       setCustomerId(String(found.id))
@@ -364,7 +366,9 @@ export function NewSalePage() {
   }, [selectedIsDistributor, selectedCustomer?.id])
 
   const filteredCustomers = useMemo(() => {
-    const list = customers.data || []
+    const list = (customers.data || []).filter(
+      (c) => String(c.distributorKind || '').toUpperCase() !== 'FACTORY',
+    )
     const q = customerSearch.trim().toLowerCase()
     const filtered = !q
       ? list

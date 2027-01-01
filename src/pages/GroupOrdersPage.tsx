@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/dates'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { sortColorHex } from '@/lib/sortColors'
 import { cn } from '@/lib/utils'
 
 type OrdersData = {
@@ -16,6 +17,8 @@ type OrdersData = {
     orderType: string
     fromName: string
     toName: string
+    colorCode?: string | null
+    items?: Array<{ colorCode: string | null; kg: number }>
     status: string
     totalAmount: number
     amountPaid: number
@@ -91,6 +94,7 @@ export function GroupOrdersPage() {
                       <th className="px-3 py-2.5">Type</th>
                       <th className="px-3 py-2.5">From</th>
                       <th className="px-3 py-2.5">To</th>
+                      <th className="px-3 py-2.5">Colours</th>
                       <th className="px-3 py-2.5 text-right">Qty</th>
                       <th className="px-3 py-2.5 text-right">Amount</th>
                       <th className="px-3 py-2.5 text-right">Paid</th>
@@ -112,6 +116,28 @@ export function GroupOrdersPage() {
                         </td>
                         <td className="px-3 py-2.5 text-slate-700">{o.fromName}</td>
                         <td className="px-3 py-2.5 text-slate-700">{o.toName}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap gap-1 max-w-[210px]">
+                            {(o.items && o.items.length > 0
+                              ? o.items
+                              : [{ colorCode: o.colorCode || 'Mixed', kg: o.qtyKg }]
+                            ).map((ln, idx) => (
+                              <span
+                                key={`${o.id}-gc-${idx}`}
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 whitespace-nowrap"
+                              >
+                                <span
+                                  className="size-2 rounded-full border border-black/15 shrink-0"
+                                  style={{ backgroundColor: sortColorHex(ln.colorCode) }}
+                                />
+                                <span>{ln.colorCode || 'Mixed'}</span>
+                                <span className="font-mono text-slate-500">
+                                  {Number(ln.kg || 0).toLocaleString()}kg
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
                           {Number(o.qtyKg || 0).toLocaleString()} kg
                         </td>

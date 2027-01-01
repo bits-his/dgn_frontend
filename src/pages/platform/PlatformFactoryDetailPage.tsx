@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LogIn, RefreshCw } from 'lucide-react'
+import { LogIn, UploadCloud } from 'lucide-react'
 import { api } from '@/lib/api'
 import { EnterFactoryDialog, type EnterFactoryTarget } from './EnterFactoryDialog'
 import { ToggleCard } from '@/components/ui/toggle-card'
@@ -242,27 +242,6 @@ export function PlatformFactoryDetailPage() {
     },
   })
 
-  const reconcileFactory = useMutation({
-    mutationFn: async () => {
-      const { data } = await api.post(`/platform/organizations/${id}/reconcile`)
-      return data.data as {
-        audit?: { mismatchCount: number }
-      }
-    },
-    onSuccess: (res) => {
-      setError('')
-      const count = res?.audit?.mismatchCount ?? 0
-      setMessage(
-        count === 0
-          ? 'Balances & snapshots reconciled — 0 mismatches.'
-          : `Snapshots rebuilt (${count} ledger/inventory mismatch${count === 1 ? '' : 'es'} still need review in DB Health).`,
-      )
-    },
-    onError: (err: unknown) => {
-      setError((err as { response?: { data?: { err?: string } } })?.response?.data?.err || 'Could not reconcile balances.')
-    },
-  })
-
   const deleteOrg = useMutation({
     mutationFn: async () => {
       await api.delete(`/platform/organizations/${id}`, { data: { confirmSlug: deleteSlug } })
@@ -315,16 +294,14 @@ export function PlatformFactoryDetailPage() {
                 Enter factory
               </Button>
             ) : null}
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              disabled={reconcileFactory.isPending}
-              onClick={() => reconcileFactory.mutate()}
-            >
-              <RefreshCw className={`size-3.5 ${reconcileFactory.isPending ? 'animate-spin' : ''}`} />
-              {reconcileFactory.isPending ? 'Reconciling…' : 'Reconcile balances'}
-            </Button>
+            {factory.factoryType !== 'GROUP' ? (
+              <Button variant="outline" size="sm" className="gap-1.5" asChild>
+                <Link to={`/platform/factories/${factory.id}/opening-data`}>
+                  <UploadCloud className="size-3.5" />
+                  Bulk opening data
+                </Link>
+              </Button>
+            ) : null}
             {!isSubFactory ? (
               <Button variant="outline" size="sm" asChild>
                 <Link to={`/platform/billing/subscriptions/${factory.id}`}>Subscription</Link>
@@ -528,6 +505,9 @@ export function PlatformFactoryDetailPage() {
                           onClick={() => setChildStatus.mutate({ childId: child.id, isActive: !child.isActive })}
                         >
                           {child.isActive ? 'Suspend' : 'Reactivate'}
+                        </Button>
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to={`/platform/factories/${child.id}/opening-data`}>Opening data</Link>
                         </Button>
                         <Button size="sm" variant="outline" asChild>
                           <Link to={`/platform/factories/${child.id}`}>Configure</Link>
