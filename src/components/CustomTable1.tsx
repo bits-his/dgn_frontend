@@ -35,6 +35,17 @@ import PropTypes from "prop-types";
 import { Card } from "./ui/card";
 import { cn } from "@/lib/utils";
 
+type CustomTableColumnMeta = {
+  hideOnMobile?: boolean
+  hideOnDesktop?: boolean
+  mobilePrimary?: boolean
+  mobileFull?: boolean
+  mobileOrder?: number
+  className?: string
+  headerClassName?: string
+  cellClassName?: string
+}
+
 export interface CustomTable1Props<TData = any> {
   data: TData[];
   columns: ColumnDef<TData, any>[];
@@ -173,7 +184,7 @@ export default function CustomTable1<TData = any>({
     <div className="p-0">
       {/* Mobile Card View: active only when card={true} on viewports below md */}
       {card && (
-        <div className="md:hidden space-y-3">
+        <div className="md:hidden space-y-2">
           {loading && (
             <div className="p-8 text-center rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xs">
               <Loader2 className="animate-spin inline-block size-5 text-zinc-500" />
@@ -186,59 +197,112 @@ export default function CustomTable1<TData = any>({
                   {renderMobileCard(row.original)}
                 </React.Fragment>
               ) : (
+              (() => {
+                const cells = row.getVisibleCells().filter((cell) => {
+                  const meta = cell.column.columnDef.meta as CustomTableColumnMeta | undefined
+                  return !meta?.hideOnMobile
+                })
+                const actionCell = cells.find(
+                  (cell) => cell.column.id === "actions" || cell.column.id === "action",
+                )
+                const selectCell = cells.find((cell) => cell.column.id === "select")
+                const dataCells = cells.filter(
+                  (cell) =>
+                    cell.column.id !== "actions" &&
+                    cell.column.id !== "action" &&
+                    cell.column.id !== "select",
+                )
+                const primaryCell =
+                  dataCells.find(
+                    (cell) =>
+                      (cell.column.columnDef.meta as CustomTableColumnMeta | undefined)
+                        ?.mobilePrimary,
+                  ) || dataCells[0]
+                const orderedSecondary = dataCells
+                  .filter((cell) => cell.id !== primaryCell?.id)
+                  .slice()
+                  .sort((a, b) => {
+                    const aOrder = (a.column.columnDef.meta as CustomTableColumnMeta | undefined)?.mobileOrder
+                    const bOrder = (b.column.columnDef.meta as CustomTableColumnMeta | undefined)?.mobileOrder
+                    if (aOrder == null && bOrder == null) return 0
+                    return (aOrder ?? 999) - (bOrder ?? 999)
+                  })
+                const secondaryCells = [
+                  ...orderedSecondary.filter(
+                    (cell) =>
+                      !(cell.column.columnDef.meta as CustomTableColumnMeta | undefined)?.mobileFull,
+                  ),
+                  ...orderedSecondary.filter(
+                    (cell) =>
+                      Boolean(
+                        (cell.column.columnDef.meta as CustomTableColumnMeta | undefined)?.mobileFull,
+                      ),
+                  ),
+                ]
+                const headerGroup = table.getHeaderGroups()[0]
+                const headerTitleFor = (columnId: string, fallback: unknown) => {
+                  const matchingHeader = headerGroup?.headers.find((h) => h.column.id === columnId)
+                  if (matchingHeader) {
+                    return flexRender(
+                      matchingHeader.column.columnDef.header,
+                      matchingHeader.getContext(),
+                    )
+                  }
+                  return typeof fallback === "string" ? fallback : String(columnId)
+                }
+
+                return (
               <div
                 key={row.id}
-                className="rounded-xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 shadow-xs space-y-1.5"
+                className="rounded-lg border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-2 shadow-xs"
               >
-                {row.getVisibleCells().map((cell) => {
-                  if ((cell.column.columnDef.meta as { hideOnMobile?: boolean } | undefined)?.hideOnMobile) {
-                    return null
-                  }
-                  if (cell.column.id === "actions" || cell.column.id === "action") {
-                    return (
-                      <div
-                        key={cell.id}
-                        className="pt-2 mt-1 border-t border-zinc-100 dark:border-zinc-800/60 flex items-center justify-end gap-2"
-                      >
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
-                        )}
-                      </div>
-                    );
-                  }
-
-                  const headerGroup = table.getHeaderGroups()[0];
-                  const matchingHeader = headerGroup?.headers.find(
-                    (h) => h.column.id === cell.column.id
-                  );
-                  const headerTitle = matchingHeader
-                    ? flexRender(
-                        matchingHeader.column.columnDef.header,
-                        matchingHeader.getContext()
-                      )
-                    : typeof cell.column.columnDef.header === "string"
-                    ? cell.column.columnDef.header
-                    : String(cell.column.id);
-
-                  return (
-                    <div
-                      key={cell.id}
-                      className="flex items-center justify-between gap-3 py-0.5 border-b border-zinc-100 dark:border-zinc-800/60 last:border-0 text-xs"
-                    >
-                      <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider shrink-0 [&_button]:h-auto [&_button]:p-0 [&_button]:text-[11px] [&_button]:font-bold [&_button]:text-zinc-400 [&_button]:uppercase [&_button]:tracking-wider [&_button]:hover:bg-transparent">
-                        {headerTitle}
-                      </span>
-                      <div className="text-right min-w-0 flex-1 flex justify-end">
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
-                        )}
-                      </div>
+                <div className="flex items-start gap-2">
+                  {selectCell ? (
+                    <div className="pt-0.5">
+                      {flexRender(selectCell.column.columnDef.cell, selectCell.getContext())}
                     </div>
-                  );
-                })}
+                  ) : null}
+                  <div className="min-w-0 flex-1">
+                    {primaryCell ? (
+                      <div className="text-sm">
+                        {flexRender(
+                          primaryCell.column.columnDef.cell,
+                          primaryCell.getContext(),
+                        )}
+                      </div>
+                    ) : null}
+                    {secondaryCells.length ? (
+                      <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5">
+                        {secondaryCells.map((cell) => {
+                          const content = flexRender(cell.column.columnDef.cell, cell.getContext())
+                          if (content == null || content === false || content === "") return null
+                          const meta = cell.column.columnDef.meta as CustomTableColumnMeta | undefined
+                          return (
+                            <div
+                              key={cell.id}
+                              className={cn("min-w-0", meta?.mobileFull && "col-span-2")}
+                            >
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                                {headerTitleFor(cell.column.id, cell.column.columnDef.header)}
+                              </p>
+                              <div className="mt-0.5 min-w-0 text-xs text-zinc-800">
+                                {content}
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                {actionCell ? (
+                  <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-zinc-100 pt-2 dark:border-zinc-800/60">
+                    {flexRender(actionCell.column.columnDef.cell, actionCell.getContext())}
+                  </div>
+                ) : null}
               </div>
+                )
+              })()
               )
             )
           ) : (
@@ -271,9 +335,8 @@ export default function CustomTable1<TData = any>({
                 className="border-b border-zinc-200/80 dark:border-zinc-800 hover:bg-transparent"
               >
                 {headerGroup.headers.map((header) => {
-                  const meta = header.column.columnDef.meta as
-                    | { className?: string; headerClassName?: string }
-                    | undefined
+                  const meta = header.column.columnDef.meta as CustomTableColumnMeta | undefined
+                  if (meta?.hideOnDesktop) return null
                   return (
                     <TableHead
                       key={header.id}
@@ -315,9 +378,8 @@ export default function CustomTable1<TData = any>({
                     className="border-b border-zinc-100 dark:border-zinc-800 transition-colors hover:bg-zinc-50/60 dark:hover:bg-zinc-900/50"
                   >
                     {row.getVisibleCells().map((cell) => {
-                      const meta = cell.column.columnDef.meta as
-                        | { className?: string; cellClassName?: string }
-                        | undefined
+                      const meta = cell.column.columnDef.meta as CustomTableColumnMeta | undefined
+                      if (meta?.hideOnDesktop) return null
                       return (
                         <TableCell
                           key={cell.id}

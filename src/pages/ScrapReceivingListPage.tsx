@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
 import { PhotoGallery } from '@/components/MaintenanceLogExtras'
 import type { PhotoMeta } from '@/lib/photoLocation'
-import { boughtAsLabel, boughtAsBadgeClass } from '@/lib/materialLabels'
+import { boughtAsLabel } from '@/lib/materialLabels'
 
 type ScrapReceiptRow = {
   id: number
@@ -36,6 +36,9 @@ type ScrapReceiptRow = {
   totalInboundCost?: number | string
   editable?: boolean
   lockReason?: string | null
+  gradesPending?: boolean
+  wastePending?: boolean
+  wasteWeight?: number | string
   contaminationLevel?: string | null
   vehicleInfo?: string | null
   transporterName?: string | null
@@ -110,6 +113,8 @@ export function ScrapReceivingListPage() {
   const [deleteError, setDeleteError] = useState('')
   const [mergeError, setMergeError] = useState('')
   const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [gradesFilter, setGradesFilter] = useState<'all' | 'pending'>('all')
+  const isMultiPriceMode = user?.organization?.scrapBuyMode === 'MULTI_PRICE_EXCLUDE_WASTE'
   const orgId = user?.organization?.id ?? 0
   const receiptsQuery = useQuery({
     queryKey: ['scrap-receipts', orgId],
@@ -119,7 +124,15 @@ export function ScrapReceivingListPage() {
     },
   })
 
-  const rows = receiptsQuery.data || []
+  const allRows = receiptsQuery.data || []
+  const pendingCount = allRows.filter((r) => r.gradesPending || r.wastePending).length
+  const rows = useMemo(
+    () =>
+      gradesFilter === 'pending'
+        ? allRows.filter((r) => r.gradesPending || r.wastePending)
+        : allRows,
+    [allRows, gradesFilter],
+  )
 
   const isMergeable = (r: ScrapReceiptRow) =>
     r.inboundForm === 'RAW' &&
@@ -203,8 +216,9 @@ export function ScrapReceivingListPage() {
         id: 'receivedAt',
         header: 'Date Received',
         accessorKey: 'receivedAt',
+        meta: { mobileOrder: 1 },
         cell: ({ row }) => (
-          <span className="text-xs font-bold text-foreground">
+          <span className="text-sm font-semibold text-foreground">
             {formatDate(row.original.receivedAt)}
           </span>
         ),
@@ -213,22 +227,52 @@ export function ScrapReceivingListPage() {
         id: 'batchNumber',
         header: 'Batch / Ticket',
         accessorKey: 'batch.batchNumber',
+        meta: { mobilePrimary: true },
         cell: ({ row }) => {
           const r = row.original
           const batchNum = r.batch?.batchNumber || `REC-${r.id}`
           return (
             <div>
-              <Link
-                to={`/receiving/${r.id}`}
-                className="font-semibold text-sm hover:underline text-[var(--accent-strong)]"
-              >
-                {batchNum}
-              </Link>
-              {r.supplier?.name && (
-                <p className="text-xs text-[var(--ink-faint)] truncate max-w-[160px]">
+              <div className="flex items-baseline justify-between gap-2 min-w-0">
+                <Link
+                  to={`/receiving/${r.id}`}
+                  className="font-semibold text-sm hover:underline text-[var(--accent-strong)] truncate"
+                >
+                  {batchNum}
+                </Link>
+                {r.supplier?.name ? (
+                  <span className="md:hidden text-xs text-[var(--ink-faint)] truncate">
+                    {r.supplier.name}
+                  </span>
+                ) : null}
+              </div>
+              {r.supplier?.name ? (
+                <p className="hidden md:block text-xs text-[var(--ink-faint)] truncate max-w-[160px]">
                   {r.supplier.name}
                 </p>
-              )}
+              ) : null}
+              {r.wastePending || r.gradesPending ? (
+                <p className="md:hidden mt-0.5 text-xs font-medium text-amber-800">
+                  {[r.wastePending ? 'Waste' : null, r.gradesPending ? 'Grades' : null]
+                    .filter(Boolean)
+                    .join(' and ')}{' '}
+                  still pending
+                </p>
+              ) : null}
+              {r.wastePending || r.gradesPending ? (
+                <div className="mt-1 hidden md:flex flex-wrap gap-1">
+                  {r.wastePending ? (
+                    <span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                      Waste pending
+                    </span>
+                  ) : null}
+                  {r.gradesPending ? (
+                    <span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                      Grades pending
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           )
         },
@@ -237,24 +281,13 @@ export function ScrapReceivingListPage() {
         id: 'condition',
         header: 'Bought as',
         accessorKey: 'inboundForm',
+        meta: { mobileOrder: 3 },
         cell: ({ row }) => {
           const r = row.original
           const form = r.inboundForm || 'RAW'
-          const label = boughtAsLabel(form)
-          const badgeClass = boughtAsBadgeClass(form)
           return (
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-medium text-sm text-foreground">{label}</span>
-                <span
-                  className={cn(
-                    'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border tracking-wide uppercase',
-                    badgeClass,
-                  )}
-                >
-                  {form}
-                </span>
-              </div>
+              <span className="font-semibold text-sm text-foreground">{boughtAsLabel(form)}</span>
               <p className="text-xs font-semibold text-emerald-700 mt-0.5">
                 {Number(r.netWeight || 0).toLocaleString()} kg
               </p>
@@ -266,17 +299,22 @@ export function ScrapReceivingListPage() {
         id: 'stage',
         header: 'Current stage',
         accessorFn: (row) => row.batch?.batchType || 'SCRAP',
+        meta: { mobileOrder: 2 },
         cell: ({ row }) => {
           const type = (row.original.batch?.batchType || 'SCRAP').toUpperCase()
+          const label = STAGE_LABEL[type] || type
           return (
-            <span
-              className={cn(
-                'inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border tracking-wide',
-                stageBadgeClass(type),
-              )}
-            >
-              {STAGE_LABEL[type] || type}
-            </span>
+            <>
+              <span className="md:hidden text-sm font-semibold text-foreground">{label}</span>
+              <span
+                className={cn(
+                  'hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border tracking-wide',
+                  stageBadgeClass(type),
+                )}
+              >
+                {label}
+              </span>
+            </>
           )
         },
       },
@@ -284,6 +322,7 @@ export function ScrapReceivingListPage() {
         id: 'totalInboundCost',
         header: 'Total cost',
         accessorFn: (row) => receiptCost(row),
+        meta: { mobileOrder: 4 },
         cell: ({ row }) => {
           const r = row.original
           const total = receiptCost(r)
@@ -297,12 +336,12 @@ export function ScrapReceivingListPage() {
                 })}
               </span>
               <span className="text-xs text-[var(--ink-muted)] block mt-0.5">
-                Buying at ₦
-                {Number(r.pricePerKg || 0).toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-                /kg
+                {r.gradesPending
+                  ? 'Price after grades'
+                  : `Buying at ₦${Number(r.pricePerKg || 0).toLocaleString(undefined, {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}/kg`}
               </span>
             </div>
           )
@@ -312,6 +351,7 @@ export function ScrapReceivingListPage() {
       {
         id: 'photos',
         header: 'Photos',
+        meta: { hideOnMobile: true },
         cell: ({ row }) => {
           const all = parsePhotoUrls(row.original.photoUrls)
           if (!all.length) {
@@ -340,21 +380,33 @@ export function ScrapReceivingListPage() {
                 <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                 <span>View</span>
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs font-medium cursor-pointer"
-                disabled={row.original.editable === false}
-                title={
-                  row.original.editable === false
-                    ? row.original.lockReason || 'Already moved to a later stage'
-                    : 'Edit costs'
-                }
-                onClick={() => navigate(`/receiving/${row.original.id}/edit`)}
-              >
-                <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                <span>Edit</span>
-              </Button>
+              {row.original.gradesPending || row.original.wastePending ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs font-medium cursor-pointer border-amber-300 text-amber-900"
+                  title="Update waste or grades"
+                  onClick={() => navigate(`/receiving/${receiptId}/grades`)}
+                >
+                  <span>Update</span>
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs font-medium cursor-pointer"
+                  disabled={row.original.editable === false}
+                  title={
+                    row.original.editable === false
+                      ? row.original.lockReason || 'Already moved to a later stage'
+                      : 'Edit costs'
+                  }
+                  onClick={() => navigate(`/receiving/${row.original.id}/edit`)}
+                >
+                  <Pencil className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                  <span>Edit</span>
+                </Button>
+              )}
               {isAdmin ? (
                 <Button
                   variant="outline"
@@ -400,6 +452,35 @@ export function ScrapReceivingListPage() {
       }
     >
       <div className="space-y-5">
+        {isMultiPriceMode && pendingCount > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={cn(
+                'rounded-lg border px-3 py-1.5 text-xs font-semibold',
+                gradesFilter === 'all'
+                  ? 'border-zinc-900 bg-zinc-900 text-white'
+                  : 'border-zinc-200 bg-white text-zinc-700',
+              )}
+              onClick={() => setGradesFilter('all')}
+            >
+              All buys
+            </button>
+            <button
+              type="button"
+              className={cn(
+                'rounded-lg border px-3 py-1.5 text-xs font-semibold',
+                gradesFilter === 'pending'
+                  ? 'border-amber-700 bg-amber-700 text-white'
+                  : 'border-amber-300 bg-amber-50 text-amber-900',
+              )}
+              onClick={() => setGradesFilter('pending')}
+            >
+              Incomplete ({pendingCount})
+            </button>
+          </div>
+        ) : null}
+
         {deleteError ? (
           <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
             {deleteError}

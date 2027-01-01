@@ -271,6 +271,10 @@ export function BatchDetailPage() {
             otherCost?: number
             grossWeight?: number
             wasteWeight?: number
+            gradesCompleted?: boolean | number
+            gradesPending?: boolean
+            wastePending?: boolean
+            wasteCompleted?: boolean | number
             priceLines?: Array<{
               id?: number
               label?: string | null
@@ -427,6 +431,10 @@ export function BatchDetailPage() {
             otherCost?: number
             grossWeight?: number
             wasteWeight?: number
+            gradesCompleted?: boolean | number
+            gradesPending?: boolean
+            wastePending?: boolean
+            wasteCompleted?: boolean | number
             priceLines?: Array<{
               id?: number
               label?: string | null
@@ -929,6 +937,34 @@ export function BatchDetailPage() {
     // Prefer summed expense lines; fall back to batch total cost
     const displayTotal = expensesTotal > 0 ? expensesTotal : totalCost
 
+    const gradesPending =
+      user?.organization?.scrapBuyMode === 'MULTI_PRICE_EXCLUDE_WASTE' &&
+      Boolean(receipt?.id) &&
+      String(receipt?.inboundForm || 'RAW').toUpperCase() === 'RAW' &&
+      (receipt?.gradesPending === true ||
+        receipt?.gradesCompleted === false ||
+        receipt?.gradesCompleted === 0)
+    const wastePending =
+      user?.organization?.scrapBuyMode === 'MULTI_PRICE_EXCLUDE_WASTE' &&
+      Boolean(receipt?.id) &&
+      String(receipt?.inboundForm || 'RAW').toUpperCase() === 'RAW' &&
+      (receipt?.wastePending === true ||
+        receipt?.wasteCompleted === false ||
+        receipt?.wasteCompleted === 0)
+
+    const gradesAction =
+      (gradesPending || wastePending) && receipt?.id ? (
+        <Button
+          size="sm"
+          className="h-8 shrink-0 px-2.5 text-xs font-semibold cursor-pointer sm:px-3"
+          asChild
+        >
+          <Link to={`/receiving/${receipt.id}/grades`}>
+            <span>Update</span>
+          </Link>
+        </Button>
+      ) : null
+
     const editAction =
       receipt?.id && receipt.editable !== false ? (
         <Button
@@ -1246,8 +1282,9 @@ export function BatchDetailPage() {
         backLabel="Back"
         onBack={() => navigate(-1)}
         actions={
-          editAction || nextAction ? (
+          editAction || gradesAction || nextAction ? (
             <div className="flex items-center gap-2">
+              {gradesAction}
               {editAction}
               {nextAction}
             </div>
@@ -1396,6 +1433,21 @@ export function BatchDetailPage() {
               </ul>
             </Card>
           )}
+
+          {(gradesPending || wastePending) && receipt?.id ? (
+            <Card className="border-amber-200 bg-amber-50 p-3 text-amber-950 sm:p-4">
+              <p className="text-sm font-semibold">
+                {[wastePending ? 'Waste pending' : null, gradesPending ? 'Grades pending' : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              <div className="mt-3">
+                <Button size="sm" className="h-8 text-xs font-semibold" asChild>
+                  <Link to={`/receiving/${receipt.id}/grades`}>Update</Link>
+                </Button>
+              </div>
+            </Card>
+          ) : null}
 
           {Array.isArray(receipt?.priceLines) && receipt.priceLines.length > 0 && (
             <Card className="!overflow-hidden !p-0">

@@ -19,6 +19,37 @@ import { materialKindLabel } from '@/lib/materialLabels'
 import { useTranslation } from '@/i18n/LanguageContext'
 import { useAuthStore } from '@/stores/auth-store'
 
+type QueueRow = InputBatch & {
+  crushSessionId?: number
+  viewBatchNumber?: string | null
+}
+
+function crushLotSummary(inputs: Array<{ batchNumber: string }>, qtyOnCrusher: number) {
+  const kg = `${Number(qtyOnCrusher || 0).toLocaleString()} kg on crusher`
+  if (inputs.length <= 1) {
+    return [inputs[0]?.batchNumber, kg].filter(Boolean).join(' · ')
+  }
+  return `${inputs.length} lots · ${kg}`
+}
+
+function MobileColorList({ items }: { items: Array<{ color: string; qty: number }> }) {
+  if (!items.length) {
+    return <span className="text-xs text-[var(--ink-muted)]">—</span>
+  }
+  return (
+    <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+      {items.map((item) => (
+        <div key={`${item.color}-${item.qty}`} className="flex min-w-0 items-baseline justify-between gap-2">
+          <span className="truncate text-xs text-zinc-800">{colorName(item.color)}</span>
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-zinc-900">
+            {qtyLabel(item.qty, 'kg')}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function ProcessStageListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -79,13 +110,37 @@ export function ProcessStageListPage() {
         id: number
         sessionNumber: string
         batLabel?: string
+        startedAt?: string | null
         qtyOnCrusher: number
+        outputBatchNumber?: string | null
         inputs: Array<{ batchNumber: string }>
       }>
     },
   })
 
-  const queueColumns = useMemo((): ColumnDef<InputBatch>[] => [
+  const queueRows = useMemo((): QueueRow[] => {
+    const lots = (inputs.data || []) as QueueRow[]
+    if (!(isCrushing && openCrushing)) return lots
+    const openRows = (openSessions.data || []).map((session) => {
+      const viewBatchNumber = session.outputBatchNumber || session.inputs[0]?.batchNumber || null
+      return {
+        id: session.id,
+        crushSessionId: session.id,
+        batchNumber: session.batLabel || session.outputBatchNumber || session.sessionNumber,
+        viewBatchNumber,
+        batchType: 'OPEN',
+        qtyRemaining: session.qtyOnCrusher,
+        availableKg: session.qtyOnCrusher,
+        uom: 'kg',
+        businessDate: session.startedAt,
+        createdAt: session.startedAt || undefined,
+        materialKind: 'Scrap on crusher',
+      } satisfies QueueRow
+    })
+    return [...openRows, ...lots]
+  }, [inputs.data, isCrushing, openCrushing, openSessions.data])
+
+  const queueColumns = useMemo((): ColumnDef<QueueRow>[] => [
     {
       accessorKey: 'businessDate',
       header: () => t('Date'),
@@ -98,24 +153,35 @@ export function ProcessStageListPage() {
     {
       accessorKey: 'batchNumber',
       header: () => t('Batch'),
-      cell: ({ row }) => (
+      meta: { mobilePrimary: true },
+      cell: ({ row }) => {
+        const viewBatch = row.original.viewBatchNumber || row.original.batchNumber
+        return (
         <div>
+          {viewBatch ? (
           <Link
-            to={`/batches/${row.original.batchNumber}`}
+            to={`/batches/${viewBatch}`}
             className="font-semibold tracking-tight text-sm text-[var(--accent-strong)] hover:underline"
           >
             {row.original.batchNumber}
           </Link>
-          <p className="mt-0.5 text-xs text-[var(--ink-faint)]">{row.original.batchType}</p>
+          ) : (
+          <p className="font-semibold tracking-tight text-sm text-[var(--accent-strong)]">
+            {row.original.batchNumber}
+          </p>
+          )}
+          <p className="mt-0.5 hidden md:block text-xs text-[var(--ink-faint)]">{row.original.batchType}</p>
         </div>
-      ),
+        )
+      },
     },
     ...(showColor
       ? [
           {
             accessorKey: 'sortColor',
             header: () => t('Color'),
-            cell: ({ row }: { row: { original: InputBatch } }) => {
+            meta: { mobileFull: true },
+            cell: ({ row }: { row: { original: QueueRow } }) => {
               const colorItems = row.original.colorItems
               if (colorItems && colorItems.length > 0) {
                 // Inputs carry server-computed qtyAvailable per colour.
@@ -126,36 +192,31 @@ export function ProcessStageListPage() {
                   .join(' · ')
 
                 return (
-                  <div
-                    className="flex items-center gap-1 sm:gap-1.5 flex-nowrap"
-                    title={fullTooltip}
-                  >
-                    {/* First colour badge always shown */}
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
-                      {colorName(colorItems[0].color)}: {colourKg(colorItems[0])}kg
-                    </span>
-
-                    {/* Second colour badge shown on sm+ screens */}
-                    {colorItems.length > 1 && (
-                      <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
-                        {colorName(colorItems[1].color)}: {colourKg(colorItems[1])}kg
+                  <>
+                    <div className="md:hidden">
+                      <MobileColorList
+                        items={colorItems.map((c) => ({ color: c.color, qty: colourKg(c) }))}
+                      />
+                    </div>
+                    <div
+                      className="hidden md:flex items-center gap-1 sm:gap-1.5 flex-nowrap"
+                      title={fullTooltip}
+                    >
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
+                        {colorName(colorItems[0].color)}: {colourKg(colorItems[0])}kg
                       </span>
-                    )}
-
-                    {/* On mobile (<sm), if >1 items, show +X more */}
-                    {colorItems.length > 1 && (
-                      <span className="sm:hidden inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0 cursor-default">
-                        +{colorItems.length - 1}
-                      </span>
-                    )}
-
-                    {/* On desktop (sm+), if >2 items, show +X more */}
-                    {colorItems.length > 2 && (
-                      <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0 cursor-default">
-                        +{colorItems.length - 2} more
-                      </span>
-                    )}
-                  </div>
+                      {colorItems.length > 1 && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
+                          {colorName(colorItems[1].color)}: {colourKg(colorItems[1])}kg
+                        </span>
+                      )}
+                      {colorItems.length > 2 && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0 cursor-default">
+                          +{colorItems.length - 2} more
+                        </span>
+                      )}
+                    </div>
+                  </>
                 )
               }
               return (
@@ -204,30 +265,37 @@ export function ProcessStageListPage() {
       id: 'actions',
       header: () => t('Action'),
       enableSorting: false,
-      cell: ({ row }) => (
+      cell: ({ row }) => {
+        const viewBatch = row.original.viewBatchNumber || row.original.batchNumber
+        return (
         <div className="flex items-center justify-end gap-1.5">
+          {viewBatch ? (
           <Button
             variant="outline"
             size="sm"
             className="h-7 sm:h-8 px-2 sm:px-2.5 text-xs font-medium cursor-pointer"
-            onClick={() => navigate(`/batches/${row.original.batchNumber}`)}
+            onClick={() => navigate(`/batches/${viewBatch}`)}
             title="View batch details"
           >
             <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
             <span className="hidden sm:inline">{t('View')}</span>
           </Button>
+          ) : null}
           <Button
             size="sm"
             className="h-7 sm:h-8 px-2 sm:px-3 text-xs font-semibold cursor-pointer"
             onClick={() =>
-              navigate(`/process/${stage}/new?batch=${encodeURIComponent(row.original.batchNumber)}`)
+              row.original.crushSessionId
+                ? navigate(`/process/crushing/sessions/${row.original.crushSessionId}`)
+                : navigate(`/process/${stage}/new?batch=${encodeURIComponent(row.original.batchNumber)}`)
             }
           >
             <Play className="h-3 w-3 shrink-0 fill-current" />
             <span>{t('Process')}</span>
           </Button>
         </div>
-      ),
+        )
+      },
     },
   ], [showColor, stage, navigate, t])
 
@@ -247,6 +315,7 @@ export function ProcessStageListPage() {
     {
       accessorKey: 'startedAt',
       header: () => t('Date'),
+      meta: { mobileOrder: 1 },
       cell: ({ row }) => (
         <span className="text-xs sm:text-sm font-bold tabular-nums text-foreground">
           {row.original.startedAt ? formatCreatedAt(row.original.startedAt) : '—'}
@@ -254,20 +323,44 @@ export function ProcessStageListPage() {
       ),
     },
     {
+      id: 'leftKg',
+      header: () => t('Left'),
+      meta: { hideOnDesktop: true, mobileOrder: 4 },
+      cell: ({ row }) => {
+        const left = isRecrushing
+          ? Number(row.original.qtyToRecrush || 0)
+          : isRecycling
+            ? Number(row.original.qtyToRecycle || 0)
+            : Number(row.original.qtyToWash || 0)
+        return (
+          <span className="text-sm font-semibold tabular-nums text-emerald-700">
+            {qtyLabel(left, 'kg')}
+          </span>
+        )
+      },
+    },
+    {
       accessorKey: 'batLabel',
       header: () => t('Batch'),
-      cell: ({ row }) => (
+      meta: { mobilePrimary: true },
+      cell: ({ row }) => {
+        const showSession = row.original.sessionNumber && row.original.sessionNumber !== row.original.batLabel
+        return (
         <div>
           <p className="font-semibold tracking-tight text-sm text-[var(--accent-strong)]">
             {row.original.batLabel}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--ink-faint)]">{row.original.sessionNumber}</p>
+          {showSession ? (
+            <p className="mt-0.5 text-xs text-[var(--ink-faint)]">{row.original.sessionNumber}</p>
+          ) : null}
         </div>
-      ),
+        )
+      },
     },
     {
       id: 'color',
       header: () => t('Color'),
+      meta: { mobileFull: true },
       cell: ({ row }) => {
         const colorItems = row.original.colorRemaining || []
         if (!colorItems.length) {
@@ -277,46 +370,62 @@ export function ProcessStageListPage() {
           .map((c) => `${colorName(c.color)}: ${Number(c.qtyRemaining || 0)}kg`)
           .join(' · ')
         return (
-          <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap" title={fullTooltip}>
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
-              {colorName(colorItems[0].color)}: {Number(colorItems[0].qtyRemaining || 0)}kg
-            </span>
-            {colorItems.length > 1 && (
-              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
-                {colorName(colorItems[1].color)}: {Number(colorItems[1].qtyRemaining || 0)}kg
+          <>
+            <div className="md:hidden">
+              <MobileColorList
+                items={colorItems.map((c) => ({
+                  color: c.color,
+                  qty: Number(c.qtyRemaining || 0),
+                }))}
+              />
+            </div>
+            <div className="hidden md:flex items-center gap-1 sm:gap-1.5 flex-nowrap" title={fullTooltip}>
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
+                {colorName(colorItems[0].color)}: {Number(colorItems[0].qtyRemaining || 0)}kg
               </span>
-            )}
-            {colorItems.length > 1 && (
-              <span className="sm:hidden inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0 cursor-default">
-                +{colorItems.length - 1}
-              </span>
-            )}
-            {colorItems.length > 2 && (
-              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0 cursor-default">
-                +{colorItems.length - 2} more
-              </span>
-            )}
-          </div>
+              {colorItems.length > 1 && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-800 border border-zinc-200/80 shrink-0">
+                  {colorName(colorItems[1].color)}: {Number(colorItems[1].qtyRemaining || 0)}kg
+                </span>
+              )}
+              {colorItems.length > 2 && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80 shrink-0 cursor-default">
+                  +{colorItems.length - 2} more
+                </span>
+              )}
+            </div>
+          </>
         )
       },
     },
     {
       id: 'remaining',
       header: () => t('Material'),
+      meta: { mobileOrder: 2 },
       cell: ({ row }) => (
         <div>
           <span className="text-sm font-medium text-foreground block">
             {isRecrushing || isRecycling ? 'Washed scrap' : 'Crushed scrap'}
           </span>
           {isWashing ? (
-            <span className="text-xs text-[var(--ink-muted)] block">
+            <span className="hidden md:block text-xs text-[var(--ink-muted)]">
               {qtyLabel(row.original.qtyWashed, 'kg')} washed
             </span>
           ) : null}
-          <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 block">
+          <span className="hidden md:block text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
             {qtyLabel(isRecrushing ? row.original.qtyToRecrush : isRecycling ? row.original.qtyToRecycle : row.original.qtyToWash, 'kg')} left
           </span>
         </div>
+      ),
+    },
+    {
+      id: 'washedKg',
+      header: () => t('Washed'),
+      meta: { hideOnDesktop: true, mobileOrder: 3 },
+      cell: ({ row }) => (
+        <span className="text-sm font-semibold tabular-nums text-foreground">
+          {qtyLabel(row.original.qtyWashed, 'kg')}
+        </span>
       ),
     },
     {
@@ -426,18 +535,17 @@ export function ProcessStageListPage() {
               {(openSessions.data || []).map((session) => (
                 <div
                   key={session.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold text-zinc-900">{(session as { batLabel?: string }).batLabel || session.sessionNumber}</p>
                     <p className="text-xs text-zinc-500">
-                      {session.inputs.map((row) => row.batchNumber).join(' · ')} ·{' '}
-                      {Number(session.qtyOnCrusher || 0).toLocaleString()} kg on crusher
+                      {crushLotSummary(session.inputs, session.qtyOnCrusher)}
                     </p>
                   </div>
                   <Button
                     size="sm"
-                    className="h-8 text-xs font-semibold"
+                    className="h-8 shrink-0 text-xs font-semibold"
                     onClick={() => navigate(`/process/crushing/sessions/${session.id}`)}
                   >
                     Continue
@@ -499,9 +607,9 @@ export function ProcessStageListPage() {
         />
         ) : (
         <CustomTable1
-          data={inputs.data || []}
+          data={queueRows}
           columns={queueColumns}
-          loading={inputs.isLoading}
+          loading={inputs.isLoading || (isCrushing && openCrushing && openSessions.isLoading)}
           card={true}
         />
         )}

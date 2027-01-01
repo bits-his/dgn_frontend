@@ -124,7 +124,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
   const [teamName, setTeamName] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [lotsOpen, setLotsOpen] = useState(true)
+  const [lotsOpen, setLotsOpen] = useState(stage !== 'washing')
   const [showFinishedLots, setShowFinishedLots] = useState(false)
   const [lineError, setLineError] = useState('')
 
@@ -349,10 +349,10 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
               </p>
               <p className="mt-0.5 text-xs text-zinc-500">
                 {isRecrushing
-                  ? 'Each wash save on this batch is a lot here. Remaining kg is what is left to re-crush.'
+                  ? 'Each wash save on this batch is a lot here. '
                   : isRecycling
-                    ? 'Each wash save on this batch is a lot here. Remaining kg is what is left to recycle.'
-                    : 'Each crush save on this batch is a lot here. Remaining kg is what is left to wash.'}
+                    ? 'Each wash save on this batch is a lot here. '
+                    : 'Each crush save on this batch is a lot here.'}
               </p>
             </div>
             {lotsOpen ? (
@@ -430,7 +430,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                 : isRecycling
                   ? 'Weigh the recycled colours now. Saving adds a recycling record on this same batch.'
                   : sievingEnabled
-                    ? 'Some colours are washed and some are sieved. Choose Wash or Sieve for each colour. Saving adds a record on this same batch.'
+                    ? ' Choose Wash or Sieve for each colour. '
                     : 'Weigh the washed colours now. Saving adds a wash record on this same batch.'}
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -524,83 +524,79 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                 )}
               </Field>
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_72px_72px_auto] sm:items-end">
-              <div className="grid grid-cols-[minmax(0,1fr)_88px] items-end gap-2 sm:contents">
-                <Field label="Colour">
-                  <SearchableSelect
-                    value={pickColor}
-                    onChange={(value) => {
-                      setPickColor(value)
-                      setLineError('')
-                    }}
-                    options={colorOptions.filter((row) => !colorLines.some((line) => line.color === row.value))}
-                    placeholder="Select colour…"
-                    searchPlaceholder="Search colour…"
-                  />
-                </Field>
-                <Field label="Kg">
-                  <input
-                    inputMode="decimal"
-                    className="dgn-input"
-                    value={pickKg}
-                    onChange={(e) => {
-                      setPickKg(e.target.value)
-                      setLineError('')
-                    }}
-                  />
-                </Field>
-              </div>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:contents">
-                <Field label="Waste">
-                  <input
-                    inputMode="decimal"
-                    className="dgn-input"
-                    value={pickWaste}
-                    onChange={(e) => {
-                      setPickWaste(e.target.value)
-                      setLineError('')
-                    }}
-                  />
-                </Field>
-                <Button
-                  type="button"
-                  className="h-10 w-auto shrink-0 px-3 text-xs font-semibold"
-                  onClick={() => {
-                    const qty = Number(pickKg)
-                    const wasteQty = Number(pickWaste || 0)
-                    if (!pickColor) {
-                      setLineError('Choose a colour.')
-                      return
-                    }
-                    if (!(qty > 0) && !(wasteQty > 0)) {
-                      setLineError('Enter kg for this colour.')
-                      return
-                    }
-                    if (colorLines.some((line) => line.color === pickColor)) {
-                      setLineError('That colour is already on this record.')
-                      return
-                    }
-                    const take = +(qty + wasteQty).toFixed(3)
-                    if (take - selectedColorLeft > 0.001) {
-                      setLineError(`${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this batch.`)
-                      return
-                    }
-                    const nextTotal = +(thisRun + take).toFixed(3)
-                    if (nextTotal - remaining > 0.001) {
-                      setLineError(`Only ${kg(remaining)} remaining on this batch.`)
-                      return
-                    }
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(120px,160px)_minmax(120px,160px)_auto] sm:items-end">
+              <Field label="Colour">
+                <SearchableSelect
+                  value={pickColor}
+                  onChange={(value) => {
+                    setPickColor(value)
                     setLineError('')
-                    setError('')
-                    setColorLines((prev) => [...prev, { color: pickColor, qtyKg: +qty.toFixed(3), qtyWaste: +wasteQty.toFixed(3), method: sievingEnabled && stage === 'washing' ? 'WASHING' : undefined }])
-                    setPickColor('')
-                    setPickKg('')
-                    setPickWaste('')
                   }}
-                >
-                  Add colour
-                </Button>
-              </div>
+                  options={colorOptions.filter((row) => !colorLines.some((line) => line.color === row.value))}
+                  placeholder="Select colour…"
+                  searchPlaceholder="Search colour…"
+                />
+              </Field>
+              <Field label="Kg">
+                <input
+                  inputMode="decimal"
+                  className="dgn-input"
+                  value={pickKg}
+                  onChange={(e) => {
+                    setPickKg(e.target.value)
+                    setLineError('')
+                  }}
+                />
+              </Field>
+              <Field label="Waste">
+                <input
+                  inputMode="decimal"
+                  className="dgn-input"
+                  value={pickWaste}
+                  onChange={(e) => {
+                    setPickWaste(e.target.value)
+                    setLineError('')
+                  }}
+                />
+              </Field>
+              <Button
+                type="button"
+                className="h-10 w-full px-3 text-xs font-semibold sm:w-auto"
+                onClick={() => {
+                  const qty = Number(pickKg)
+                  const wasteQty = Number(pickWaste || 0)
+                  if (!pickColor) {
+                    setLineError('Choose a colour.')
+                    return
+                  }
+                  if (!(qty > 0) && !(wasteQty > 0)) {
+                    setLineError('Enter kg for this colour.')
+                    return
+                  }
+                  if (colorLines.some((line) => line.color === pickColor)) {
+                    setLineError('That colour is already on this record.')
+                    return
+                  }
+                  const take = +(qty + wasteQty).toFixed(3)
+                  if (take - selectedColorLeft > 0.001) {
+                    setLineError(`${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this batch.`)
+                    return
+                  }
+                  const nextTotal = +(thisRun + take).toFixed(3)
+                  if (nextTotal - remaining > 0.001) {
+                    setLineError(`Only ${kg(remaining)} remaining on this batch.`)
+                    return
+                  }
+                  setLineError('')
+                  setError('')
+                  setColorLines((prev) => [...prev, { color: pickColor, qtyKg: +qty.toFixed(3), qtyWaste: +wasteQty.toFixed(3), method: sievingEnabled && stage === 'washing' ? 'WASHING' : undefined }])
+                  setPickColor('')
+                  setPickKg('')
+                  setPickWaste('')
+                }}
+              >
+                Add colour
+              </Button>
             </div>
             {pickColor ? (
               <p className="mt-2 text-xs font-semibold text-zinc-700">
