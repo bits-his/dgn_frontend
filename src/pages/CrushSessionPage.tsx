@@ -867,7 +867,9 @@ export function CrushSessionPage() {
           <Card>
             <p className="text-sm font-semibold text-zinc-900">Close crush</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Closing stops more lots on this crush. Leftover kg returns to the original lots unless you mark it as waste. You can keep adding scrap while this crush is open. Close the batch on recycling when there is nothing left to record.
+              {session.records.length
+                ? 'Close when remaining is 0 kg.'
+                : 'Cancel returns the lots.'}
             </p>
             <p className="mt-2 text-sm font-semibold text-zinc-900">
               Remaining: {kg(session.qtyOnCrusher)}
@@ -890,10 +892,14 @@ export function CrushSessionPage() {
               <Button
                 className="h-9 w-full text-xs font-semibold sm:w-auto"
                 variant={session.records.length ? 'default' : 'outline'}
-                disabled={close.isPending}
+                disabled={close.isPending || (session.records.length > 0 && session.qtyOnCrusher > 0.001)}
                 onClick={() => {
                   setError('')
                   setMessage('')
+                  if (session.records.length > 0 && session.qtyOnCrusher > 0.001) {
+                    setError('Remaining must be 0 kg.')
+                    return
+                  }
                   close.mutate()
                 }}
               >
@@ -905,7 +911,7 @@ export function CrushSessionPage() {
           <Card>
             <p className="text-sm font-semibold text-zinc-900">Batch still open</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Keep washing and recycling on {session.batLabel || session.sessionNumber}. Close the batch on recycling when there is nothing left to record. Then start a new batch.
+              Finish washing and recycling, then close the batch.
             </p>
           </Card>
         ) : null}

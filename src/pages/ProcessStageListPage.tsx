@@ -19,6 +19,11 @@ import { materialKindLabel } from '@/lib/materialLabels'
 import { useTranslation } from '@/i18n/LanguageContext'
 import { useAuthStore } from '@/stores/auth-store'
 
+type QueueRow = InputBatch & {
+  crushSessionId?: number
+  viewBatchNumber?: string | null
+}
+
 export function ProcessStageListPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -79,13 +84,37 @@ export function ProcessStageListPage() {
         id: number
         sessionNumber: string
         batLabel?: string
+        startedAt?: string | null
         qtyOnCrusher: number
+        outputBatchNumber?: string | null
         inputs: Array<{ batchNumber: string }>
       }>
     },
   })
 
-  const queueColumns = useMemo((): ColumnDef<InputBatch>[] => [
+  const queueRows = useMemo((): QueueRow[] => {
+    const lots = (inputs.data || []) as QueueRow[]
+    if (!(isCrushing && openCrushing)) return lots
+    const openRows = (openSessions.data || []).map((session) => {
+      const viewBatchNumber = session.outputBatchNumber || session.inputs[0]?.batchNumber || null
+      return {
+        id: session.id,
+        crushSessionId: session.id,
+        batchNumber: session.batLabel || session.outputBatchNumber || session.sessionNumber,
+        viewBatchNumber,
+        batchType: 'OPEN',
+        qtyRemaining: session.qtyOnCrusher,
+        availableKg: session.qtyOnCrusher,
+        uom: 'kg',
+        businessDate: session.startedAt,
+        createdAt: session.startedAt || undefined,
+        materialKind: 'Scrap on crusher',
+      } satisfies QueueRow
+    })
+    return [...openRows, ...lots]
+  }, [inputs.data, isCrushing, openCrushing, openSessions.data])
+
+  const queueColumns = useMemo((): ColumnDef<QueueRow>[] => [
     {
       accessorKey: 'businessDate',
       header: () => t('Date'),
@@ -98,24 +127,33 @@ export function ProcessStageListPage() {
     {
       accessorKey: 'batchNumber',
       header: () => t('Batch'),
-      cell: ({ row }) => (
+      cell: ({ row }) => {
+        const viewBatch = row.original.viewBatchNumber || row.original.batchNumber
+        return (
         <div>
+          {viewBatch ? (
           <Link
-            to={`/batches/${row.original.batchNumber}`}
+            to={`/batches/${viewBatch}`}
             className="font-semibold tracking-tight text-sm text-[var(--accent-strong)] hover:underline"
           >
             {row.original.batchNumber}
           </Link>
+          ) : (
+          <p className="font-semibold tracking-tight text-sm text-[var(--accent-strong)]">
+            {row.original.batchNumber}
+          </p>
+          )}
           <p className="mt-0.5 text-xs text-[var(--ink-faint)]">{row.original.batchType}</p>
         </div>
-      ),
+        )
+      },
     },
     ...(showColor
       ? [
           {
             accessorKey: 'sortColor',
             header: () => t('Color'),
-            cell: ({ row }: { row: { original: InputBatch } }) => {
+            cell: ({ row }: { row: { original: QueueRow } }) => {
               const colorItems = row.original.colorItems
               if (colorItems && colorItems.length > 0) {
                 // Inputs carry server-computed qtyAvailable per colour.
@@ -204,30 +242,37 @@ export function ProcessStageListPage() {
       id: 'actions',
       header: () => t('Action'),
       enableSorting: false,
-      cell: ({ row }) => (
+      cell: ({ row }) => {
+        const viewBatch = row.original.viewBatchNumber || row.original.batchNumber
+        return (
         <div className="flex items-center justify-end gap-1.5">
+          {viewBatch ? (
           <Button
             variant="outline"
             size="sm"
             className="h-7 sm:h-8 px-2 sm:px-2.5 text-xs font-medium cursor-pointer"
-            onClick={() => navigate(`/batches/${row.original.batchNumber}`)}
+            onClick={() => navigate(`/batches/${viewBatch}`)}
             title="View batch details"
           >
             <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
             <span className="hidden sm:inline">{t('View')}</span>
           </Button>
+          ) : null}
           <Button
             size="sm"
             className="h-7 sm:h-8 px-2 sm:px-3 text-xs font-semibold cursor-pointer"
             onClick={() =>
-              navigate(`/process/${stage}/new?batch=${encodeURIComponent(row.original.batchNumber)}`)
+              row.original.crushSessionId
+                ? navigate(`/process/crushing/sessions/${row.original.crushSessionId}`)
+                : navigate(`/process/${stage}/new?batch=${encodeURIComponent(row.original.batchNumber)}`)
             }
           >
             <Play className="h-3 w-3 shrink-0 fill-current" />
             <span>{t('Process')}</span>
           </Button>
         </div>
-      ),
+        )
+      },
     },
   ], [showColor, stage, navigate, t])
 
@@ -499,9 +544,9 @@ export function ProcessStageListPage() {
         />
         ) : (
         <CustomTable1
-          data={inputs.data || []}
+          data={queueRows}
           columns={queueColumns}
-          loading={inputs.isLoading}
+          loading={inputs.isLoading || (isCrushing && openCrushing && openSessions.isLoading)}
           card={true}
         />
         )}

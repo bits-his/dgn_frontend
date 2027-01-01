@@ -41,6 +41,7 @@ import { FactoryMenuGate } from '@/components/FactoryMenuGate'
 import { HomePage } from '@/pages/HomePage'
 import { ScrapReceivingListPage } from '@/pages/ScrapReceivingListPage'
 import { ScrapReceivingPage } from '@/pages/ScrapReceivingPage'
+import { ScrapGradesPage } from '@/pages/ScrapGradesPage'
 import { ScrapReceivingDetailPage } from '@/pages/ScrapReceivingDetailPage'
 import { BatchesPage } from '@/pages/BatchesPage'
 import { BatchDetailPage } from '@/pages/BatchDetailPage'
@@ -321,6 +322,7 @@ function App() {
                 <Route path="/receiving" element={<ScrapReceivingListPage />} />
                 <Route path="/receiving/new" element={<ScrapReceivingPage />} />
                 <Route path="/receiving/:id/edit" element={<ScrapReceivingPage />} />
+                <Route path="/receiving/:id/grades" element={<ScrapGradesPage />} />
                 <Route path="/receiving/:id" element={<ScrapReceivingDetailPage />} />
                 <Route path="/process/second-grade" element={<SecondGradePage />} />
                 <Route path="/process/crushing/sessions/:id" element={<CrushSessionPage />} />

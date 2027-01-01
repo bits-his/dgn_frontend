@@ -117,6 +117,12 @@ export function ScrapReceivingPage() {
       return data.data as {
         id: number
         inboundForm: InboundForm
+        grossWeight?: number | string
+        wasteWeight?: number | string
+        gradesCompleted?: boolean | number
+        gradesPending?: boolean
+        wastePending?: boolean
+        priceLines?: Array<{ label?: string | null; weightKg?: number | string; pricePerKg?: number | string }>
         netWeight: number | string
         pricePerKg: number | string
         purchaseCost: number | string
@@ -167,7 +173,11 @@ export function ScrapReceivingPage() {
     reset({
       inboundForm: r.inboundForm || 'RAW',
       supplierName: r.supplier?.name || '',
-      kg: String(Number(r.netWeight || 0)),
+      kg: String(
+        isMultiPriceMode && r.inboundForm !== 'CRUSHED' && r.inboundForm !== 'RECYCLED'
+          ? Number(r.grossWeight || r.netWeight || 0)
+          : Number(r.netWeight || 0),
+      ),
       pricePerKg: String(Number(r.pricePerKg || 0)),
       sortingPricePerKg: String(Number(r.sortingPricePerKg || 0)),
       supervisorPricePerKg: String(Number(r.supervisorPricePerKg || 0)),
@@ -182,11 +192,23 @@ export function ScrapReceivingPage() {
     if (r.colorLines && r.colorLines.length) {
       setColorLines(r.colorLines.map((l) => ({ color: l.color, qtyKg: Number(l.qtyKg || 0) })))
     }
+    if (isMultiPriceMode && r.inboundForm !== 'CRUSHED' && r.inboundForm !== 'RECYCLED') {
+      setWasteKgInput(Number(r.wasteWeight || 0) > 0 ? String(Number(r.wasteWeight || 0)) : '')
+      if (r.priceLines && r.priceLines.length) {
+        setPriceLines(
+          r.priceLines.map((l, idx) => ({
+            label: l.label || gradeLabelForIndex(idx),
+            weightKg: String(Number(l.weightKg || 0) || ''),
+            pricePerKg: String(Number(l.pricePerKg || 0) || ''),
+          })),
+        )
+      }
+    }
     setPhotos(parsePhotoUrls(r.photoUrls))
     setInitialPhotos(parsePhotoUrls(r.photoUrls))
     setPhotoMeta(parsePhotoMeta(r.photoMeta))
     setIsCostBreakdownOpen(true)
-  }, [receiptQuery.data, isEdit, reset])
+  }, [receiptQuery.data, isEdit, reset, isMultiPriceMode])
 
 
 
@@ -220,9 +242,19 @@ export function ScrapReceivingPage() {
   const unloadingCost = Number(watch('unloadingCost') || 0)
   const otherCost = Number(watch('otherCost') || 0)
 
+  const filledPriceLines = useMemo(
+    () => priceLines.filter((l) => Number(l.weightKg || 0) > 0 || Number(l.pricePerKg || 0) > 0),
+    [priceLines],
+  )
+  const gradesFilled = filledPriceLines.length > 0
   const scrapCost = useMemo(
-    () => (isMultiPriceMode && !isColorInbound ? activePriceLinesCost : Number((netKg * pricePerKg).toFixed(2))),
-    [isMultiPriceMode, isColorInbound, activePriceLinesCost, netKg, pricePerKg],
+    () =>
+      isMultiPriceMode && !isColorInbound
+        ? gradesFilled
+          ? activePriceLinesCost
+          : 0
+        : Number((netKg * pricePerKg).toFixed(2)),
+    [isMultiPriceMode, isColorInbound, gradesFilled, activePriceLinesCost, netKg, pricePerKg],
   )
   // In multi-price mode, sorting & supervisor fees are paid on gross weight (rawKg), not net.
   const grossBasisKg = isMultiPriceMode && !isColorInbound ? Math.max(rawKg, 0) : netKg
@@ -312,11 +344,11 @@ export function ScrapReceivingPage() {
     }
 
     if (isMultiPriceMode && !isColorInbound) {
-      if (Math.abs(activePriceLinesTotalKg - payableGoodKg) > 0.05) {
+      if (gradesFilled && Math.abs(activePriceLinesTotalKg - payableGoodKg) > 0.05) {
         setServerErrors([
           {
-            label: 'Price lines',
-            message: `Price lines total (${activePriceLinesTotalKg} kg) must equal payable good weight (${payableGoodKg} kg).`,
+            label: 'Grades',
+            message: `Grade kg (${activePriceLinesTotalKg}) must equal payable good weight (${payableGoodKg}).`,
           },
         ])
         return
@@ -349,7 +381,22 @@ export function ScrapReceivingPage() {
           inboundForm: values.inboundForm,
           kg: isColorInbound ? colorTotal : Number(values.kg),
           colorLines: isColorInbound ? colorLines : undefined,
-          pricePerKg: Number(values.pricePerKg),
+          wasteWeight: isMultiPriceMode && !isColorInbound && wasteKgInput.trim() !== '' ? wasteKgVal : undefined,
+          wasteFilled: isMultiPriceMode && !isColorInbound ? wasteKgInput.trim() !== '' : undefined,
+          priceLines:
+            isMultiPriceMode && !isColorInbound
+              ? filledPriceLines.map((l) => ({
+                  label: l.label,
+                  weightKg: Number(l.weightKg || 0),
+                  pricePerKg: Number(l.pricePerKg || 0),
+                }))
+              : undefined,
+          pricePerKg:
+            isMultiPriceMode && !isColorInbound
+              ? gradesFilled && payableGoodKg > 0
+                ? Number((activePriceLinesCost / payableGoodKg).toFixed(2))
+                : 0
+              : Number(values.pricePerKg),
           sortingPricePerKg: isColorInbound ? 0 : Number(values.sortingPricePerKg || 0),
           supervisorPricePerKg: isMultiPriceMode && !isColorInbound ? Number(values.supervisorPricePerKg || 0) : 0,
           transportCost: Number(values.transportCost || 0),
@@ -381,10 +428,11 @@ export function ScrapReceivingPage() {
         inboundForm: values.inboundForm,
         kg: isColorInbound ? colorTotal : Number(values.kg),
         colorLines: isColorInbound ? colorLines : undefined,
-        wasteWeight: isMultiPriceMode && !isColorInbound ? wasteKgVal : 0,
+        wasteWeight: isMultiPriceMode && !isColorInbound && wasteKgInput.trim() !== '' ? wasteKgVal : 0,
+        wasteFilled: isMultiPriceMode && !isColorInbound ? wasteKgInput.trim() !== '' : false,
         priceLines:
           isMultiPriceMode && !isColorInbound
-            ? priceLines.map((l) => ({
+            ? filledPriceLines.map((l) => ({
                 label: l.label,
                 weightKg: Number(l.weightKg || 0),
                 pricePerKg: Number(l.pricePerKg || 0),
@@ -392,7 +440,7 @@ export function ScrapReceivingPage() {
             : undefined,
         pricePerKg:
           isMultiPriceMode && !isColorInbound
-            ? payableGoodKg > 0
+            ? gradesFilled && payableGoodKg > 0
               ? Number((activePriceLinesCost / payableGoodKg).toFixed(2))
               : 0
             : Number(values.pricePerKg),
@@ -495,6 +543,15 @@ export function ScrapReceivingPage() {
                 Open batch
               </button>
             )}
+            {isMultiPriceMode && (receiptQuery.data.gradesPending || receiptQuery.data.wastePending) ? (
+              <button
+                type="button"
+                className="dgn-btn dgn-btn-primary"
+                onClick={() => navigate(`/receiving/${editId}/grades`)}
+              >
+                Update
+              </button>
+            ) : null}
           </div>
         </Card>
       </PageLayout>
@@ -738,7 +795,7 @@ export function ScrapReceivingPage() {
               <div>
                 <h2 className="text-base font-semibold tracking-tight">Weights & multi-price tiers</h2>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Waste is excluded from supplier pay. Sorting fee is calculated on gross weight ({rawKg} kg).
+                  Waste and Grade A / Grade B can wait until sorting is finished. Sorting fee is calculated on gross weight ({rawKg} kg).
                 </p>
               </div>
               <div className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 tabular-nums">
@@ -756,7 +813,7 @@ export function ScrapReceivingPage() {
                   {...register('kg', { required: !isColorInbound })}
                 />
               </Field>
-              <Field label="Waste weight (kg, not paid)">
+              <Field label="Waste weight (kg)">
                 <input
                   type="number"
                   step="any"
@@ -780,16 +837,18 @@ export function ScrapReceivingPage() {
             </div>
             <div className="space-y-2 border-t border-slate-100 pt-3">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-slate-700">Price lines for good weight</p>
-                <span
-                  className={`text-xs font-medium tabular-nums ${
-                    Math.abs(activePriceLinesTotalKg - payableGoodKg) <= 0.05
-                      ? 'text-emerald-700'
-                      : 'text-amber-700'
-                  }`}
-                >
-                  {activePriceLinesTotalKg} / {payableGoodKg} kg assigned
-                </span>
+                <p className="text-xs font-semibold text-slate-700">Grades</p>
+                {gradesFilled ? (
+                  <span
+                    className={`text-xs font-medium tabular-nums ${
+                      Math.abs(activePriceLinesTotalKg - payableGoodKg) <= 0.05
+                        ? 'text-emerald-700'
+                        : 'text-amber-700'
+                    }`}
+                  >
+                    {activePriceLinesTotalKg} / {payableGoodKg} kg assigned
+                  </span>
+                ) : null}
               </div>
               {priceLines.map((line, idx) => (
                 <div key={idx} className="grid grid-cols-12 items-center gap-2">
@@ -1068,7 +1127,15 @@ export function ScrapReceivingPage() {
             {isCostBreakdownOpen && (
               <div className="mt-3 pt-3 border-t border-zinc-100 space-y-2 text-xs sm:text-sm text-zinc-600 animate-in fade-in duration-200">
                 <div className="flex justify-between">
-                  <span>Material purchase ({netKg.toLocaleString()} kg @ ₦{pricePerKg.toLocaleString()})</span>
+                  <span>
+                    Material purchase ({netKg.toLocaleString()} kg
+                    {isMultiPriceMode && !isColorInbound
+                      ? gradesFilled
+                        ? ' from grades'
+                        : ''
+                      : ` @ ₦${pricePerKg.toLocaleString()}`}
+                    )
+                  </span>
                   <span className="font-mono font-medium text-zinc-900">₦{scrapCost.toLocaleString()}</span>
                 </div>
                 {!isColorInbound && (
