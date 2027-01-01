@@ -168,11 +168,11 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
     remaining <= 0.001 && washLeft <= 0.001 && crushLeft <= 0.001 && ((session?.washRecords || []).length > 0 || done > 0.001)
   const closeBlockedReason =
     crushLeft > 0.001
-      ? `This bat still has ${kg(crushLeft)} on the crusher. Crush it or mark it as waste first.`
+      ? `This batch still has ${kg(crushLeft)} on the crusher. Crush it or mark it as waste first.`
       : washLeft > 0.001
-        ? `This bat still has ${kg(washLeft)} crushed left to wash.`
+        ? `This batch still has ${kg(washLeft)} crushed left to wash.`
         : remaining > 0.001
-          ? `This bat still has ${kg(remaining)} washed left to recycle.`
+          ? `This batch still has ${kg(remaining)} washed left to recycle.`
           : ''
   const assignedOperators = selectedOperators.length ? selectedOperators : []
   const assignedWorker =
@@ -180,7 +180,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
   const pickTake = +(Number(pickKg || 0) + Number(pickWaste || 0)).toFixed(3)
   const liveLineError =
     pickColor && pickTake > 0.001 && pickTake - selectedColorLeft > 0.001
-      ? `${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this bat.`
+      ? `${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this batch.`
       : ''
   const shownLineError = liveLineError || lineError
   const washRate = Number(labourRate || 0)
@@ -236,7 +236,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
       return data as { message?: string }
     },
     onSuccess: async (res) => {
-      setMessage(res.message || 'Bat closed. Start a new bat from crushing.')
+      setMessage(res.message || 'Batch closed. Start a new batch from crushing.')
       await refresh()
     },
     onError: (err) => setError(apiErr(err)),
@@ -276,7 +276,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
     },
     onSuccess: async (res) => {
       setColorLines([])
-      setMessage(res.message || (isRecrushing ? 'Re-crushing saved on this bat.' : isRecycling ? 'Recycling saved on this bat.' : 'Wash saved on this bat.'))
+      setMessage(res.message || (isRecrushing ? 'Re-crushing saved on this batch.' : isRecycling ? 'Recycling saved on this batch.' : 'Wash saved on this batch.'))
       await refresh()
     },
     onError: (err) => {
@@ -296,14 +296,14 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
   if (sessionQuery.isLoading) {
     return (
       <PageLayout title={isRecrushing ? 'Re-crushing' : isRecycling ? 'Recycling' : 'Washing'} back onBack={() => navigate(`/process/${stage}`)}>
-        <p className="text-sm text-zinc-500">Loading bat…</p>
+        <p className="text-sm text-zinc-500">Loading batch…</p>
       </PageLayout>
     )
   }
   if (!session) {
     return (
       <PageLayout title={isRecrushing ? 'Re-crushing' : isRecycling ? 'Recycling' : 'Washing'} back onBack={() => navigate(`/process/${stage}`)}>
-        <p className="text-sm text-red-600">This bat was not found.</p>
+        <p className="text-sm text-red-600">This batch was not found.</p>
       </PageLayout>
     )
   }
@@ -313,10 +313,10 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
       title={session.batLabel}
       description={
         isRecrushing
-          ? `${session.sessionNumber} · Wash saves on this bat are the lots for re-crushing.`
+          ? `${session.sessionNumber} · Wash saves on this batch are the lots for re-crushing.`
           : isRecycling
-            ? `${session.sessionNumber} · Wash saves on this bat are the lots for recycling.`
-            : `${session.sessionNumber} · Crush saves on this bat are the lots for washing.`
+            ? `${session.sessionNumber} · Wash saves on this batch are the lots for recycling.`
+            : `${session.sessionNumber} · Crush saves on this batch are the lots for washing.`
       }
       back
       backLabel={isRecrushing ? 'Re-crushing' : isRecycling ? 'Recycling' : 'Washing'}
@@ -349,10 +349,10 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
               </p>
               <p className="mt-0.5 text-xs text-zinc-500">
                 {isRecrushing
-                  ? 'Each wash save on this bat is a lot here. Remaining kg is what is left to re-crush.'
+                  ? 'Each wash save on this batch is a lot here. Remaining kg is what is left to re-crush.'
                   : isRecycling
-                    ? 'Each wash save on this bat is a lot here. Remaining kg is what is left to recycle.'
-                    : 'Each crush save on this bat is a lot here. Remaining kg is what is left to wash.'}
+                    ? 'Each wash save on this batch is a lot here. Remaining kg is what is left to recycle.'
+                    : 'Each crush save on this batch is a lot here. Remaining kg is what is left to wash.'}
               </p>
             </div>
             {lotsOpen ? (
@@ -380,8 +380,8 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                 <p className="text-xs text-zinc-500">
                   {lots.length === 0
                     ? usesWashLots
-                      ? 'No wash saved on this bat yet.'
-                      : 'No crush saved on this bat yet.'
+                      ? 'No wash saved on this batch yet.'
+                      : 'No crush saved on this batch yet.'
                     : 'No lots still have kg left. Use the option above to see finished lots.'}
                 </p>
               ) : (
@@ -426,12 +426,12 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
             <p className="text-sm font-semibold text-zinc-900">{isRecrushing ? 'Record this re-crushing' : isRecycling ? 'Record this recycling' : sievingEnabled ? 'Record this wash or sieve' : 'Record this wash'}</p>
             <p className="mt-0.5 text-xs text-zinc-500">
               {isRecrushing
-                ? 'Weigh the re-crushed colours now. Saving adds a re-crushing record on this same bat.'
+                ? 'Weigh the re-crushed colours now. Saving adds a re-crushing record on this same batch.'
                 : isRecycling
-                  ? 'Weigh the recycled colours now. Saving adds a recycling record on this same bat.'
+                  ? 'Weigh the recycled colours now. Saving adds a recycling record on this same batch.'
                   : sievingEnabled
-                    ? 'Some colours are washed and some are sieved. Choose Wash or Sieve for each colour. Saving adds a record on this same bat.'
-                    : 'Weigh the washed colours now. Saving adds a wash record on this same bat.'}
+                    ? 'Some colours are washed and some are sieved. Choose Wash or Sieve for each colour. Saving adds a record on this same batch.'
+                    : 'Weigh the washed colours now. Saving adds a wash record on this same batch.'}
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label={isRecrushing ? 'Re-crushing machine' : isRecycling ? 'Recycling machine' : sievingEnabled ? 'Washing / sieving machine' : 'Washing machine'}>
@@ -582,12 +582,12 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                     }
                     const take = +(qty + wasteQty).toFixed(3)
                     if (take - selectedColorLeft > 0.001) {
-                      setLineError(`${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this bat.`)
+                      setLineError(`${colorName(pickColor)} only has ${kg(selectedColorLeft)} left on this batch.`)
                       return
                     }
                     const nextTotal = +(thisRun + take).toFixed(3)
                     if (nextTotal - remaining > 0.001) {
-                      setLineError(`Only ${kg(remaining)} remaining on this bat.`)
+                      setLineError(`Only ${kg(remaining)} remaining on this batch.`)
                       return
                     }
                     setLineError('')
@@ -631,7 +631,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                             {colorName(line.color)}
                             <p className={cn('mt-0.5 text-[11px] font-medium', over ? 'text-red-600' : 'text-zinc-500')}>
                               {over
-                                ? `${colorName(line.color)} only has ${kg(left)} left on this bat.`
+                                ? `${colorName(line.color)} only has ${kg(left)} left on this batch.`
                                 : `${kg(left)} left`}
                             </p>
                           </td>
@@ -743,7 +743,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                   const left = Number(colorRemaining.find((row) => row.color === line.color)?.qtyRemaining || 0)
                   const take = +(line.qtyKg + Number(line.qtyWaste || 0)).toFixed(3)
                   if (take - left > 0.001) {
-                    setLineError(`${colorName(line.color)} only has ${kg(left)} left on this bat.`)
+                    setLineError(`${colorName(line.color)} only has ${kg(left)} left on this batch.`)
                     return
                   }
                 }
@@ -760,7 +760,7 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
         <Card>
           <p className="text-sm font-semibold text-zinc-900">{isRecrushing ? 'Re-crushing records' : isRecycling ? 'Recycling records' : sievingEnabled ? 'Wash / sieve records' : 'Wash records'}</p>
           {records.length === 0 ? (
-            <p className="mt-2 text-xs text-zinc-500">No records yet. Saves stay on this same bat.</p>
+            <p className="mt-2 text-xs text-zinc-500">No records yet. Saves stay on this same batch.</p>
           ) : (
             <div className="mt-3 space-y-2">
               {records.map((row) => (
@@ -793,9 +793,9 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
 
         {isRecycling && open && nothingLeftToRecord ? (
           <Card>
-            <p className="text-sm font-semibold text-zinc-900">Close this bat</p>
+            <p className="text-sm font-semibold text-zinc-900">Close this batch</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-              There is nothing left to record on {session.batLabel}. Close this bat, then start a new bat from crushing.
+              There is nothing left to record on {session.batLabel}. Close this batch, then start a new batch from crushing.
             </p>
             {error ? <p className="mt-2 text-xs font-semibold text-red-600">{error}</p> : null}
             <Button
@@ -807,17 +807,17 @@ export function WashSessionPage({ stage }: { stage: 'washing' | 'recycling' | 'r
                 closeBatch.mutate()
               }}
             >
-              {closeBatch.isPending ? 'Closing…' : 'Close this bat'}
+              {closeBatch.isPending ? 'Closing…' : 'Close this batch'}
             </Button>
           </Card>
         ) : isRecycling && open && remaining <= 0.001 && closeBlockedReason ? (
           <Card>
-            <p className="text-sm font-semibold text-zinc-900">Bat still open</p>
-            <p className="mt-0.5 text-xs text-zinc-500">{closeBlockedReason} Close this bat on recycling when there is nothing left to record.</p>
+            <p className="text-sm font-semibold text-zinc-900">Batch still open</p>
+            <p className="mt-0.5 text-xs text-zinc-500">{closeBlockedReason} Close this batch on recycling when there is nothing left to record.</p>
           </Card>
         ) : session.outputBatchNumber && !isRecycling ? (
           <p className="text-xs text-zinc-500">
-            Close this bat on{' '}
+            Close this batch on{' '}
             <Link className="font-semibold text-[var(--accent-strong)] hover:underline" to={`/process/recycling/sessions/${session.id}`}>
               recycling
             </Link>

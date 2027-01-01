@@ -2,13 +2,18 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import { ToggleCard } from '@/components/ui/toggle-card'
 import { SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  DEFAULT_FACTORY_FLAGS,
+  FactoryFlagsSection,
+  getPresetForFactoryType,
+  type FactoryFlagsState,
+} from './FactoryFlagsSection'
 import { MenuGrantPicker } from './MenuGrantPicker'
 import type { FactoryRow } from './types'
 
@@ -46,26 +51,12 @@ export function PlatformCreateFactoryPage() {
   const [slugTouched, setSlugTouched] = useState(false)
   const [logo, setLogo] = useState('')
   const [menuAccess, setMenuAccess] = useState<string[]>(ALL_MENU_KEYS)
-  const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
-  const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
-  const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
-  const [allowPelletSaleToProduction, setAllowPelletSaleToProduction] = useState(false)
-  const [allowCrushedMaterialSale, setAllowCrushedMaterialSale] = useState(false)
-  const [enableWorkTargets, setEnableWorkTargets] = useState(false)
-  const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
   const [factoryType, setFactoryType] = useState('FULL')
   const [parentId, setParentId] = useState('')
-  const [enableWallet, setEnableWallet] = useState(true)
-  const [enablePaymentVouchers, setEnablePaymentVouchers] = useState(true)
   const [scrapBuyMode, setScrapBuyMode] = useState('STANDARD')
-  const [requireScrapGpsPhoto, setRequireScrapGpsPhoto] = useState(true)
-  const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
-  const [enableOpenCrushing, setEnableOpenCrushing] = useState(false)
-  const [enableSieving, setEnableSieving] = useState(false)
-  const [enableSecondGrade, setEnableSecondGrade] = useState(true)
-  const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
-  const [enableMarketShops, setEnableMarketShops] = useState(true)
-  const [enableTeams, setEnableTeams] = useState(false)
+  const [flags, setFlags] = useState<FactoryFlagsState>(DEFAULT_FACTORY_FLAGS)
+  const updateFlags = (patch: Partial<FactoryFlagsState>) =>
+    setFlags((prev) => ({ ...prev, ...patch }))
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
@@ -84,26 +75,11 @@ export function PlatformCreateFactoryPage() {
         ...form,
         currency: 'NGN',
         logo: logo || undefined,
-        allowSalesDiscount,
-        maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
-        allowRawMaterialSale,
-        allowPelletSaleToProduction,
-        allowCrushedMaterialSale,
-        enableWorkTargets,
-        approvalMode,
         factoryType,
         parentId: factoryType !== 'GROUP' && parentId ? Number(parentId) : null,
-        enableWallet,
-        enablePaymentVouchers,
         scrapBuyMode,
-        requireScrapGpsPhoto,
-        enableBulkProcessing,
-        enableOpenCrushing,
-        enableSieving,
-        enableSecondGrade,
-        skipRecycleTransfer,
-        enableMarketShops,
-        enableTeams,
+        ...flags,
+        maxDiscountPercent: flags.allowSalesDiscount ? Number(flags.maxDiscountPercent) || 0 : 0,
         menuAccess,
       })
       return data.data as FactoryRow
@@ -253,7 +229,7 @@ export function PlatformCreateFactoryPage() {
                 onValueChange={(v) => {
                   setFactoryType(v)
                   if (v === 'GROUP') setParentId('')
-                  if (v === 'WASH_ONLY') setEnableSieving(true)
+                  updateFlags(getPresetForFactoryType(v))
                 }}
               >
                 <SelectTrigger className="h-9 text-xs">
@@ -301,143 +277,12 @@ export function PlatformCreateFactoryPage() {
               </div>
             ) : null}
           </div>
-          <div className="grid gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-            <ToggleCard
-              checked={enableWallet}
-              onChange={setEnableWallet}
-              title="Processing wallet"
-              description="Track operator float and pay stages from wallet"
-            />
-            <ToggleCard
-              checked={enablePaymentVouchers}
-              onChange={setEnablePaymentVouchers}
-              title="Payment vouchers (PV)"
-              description="Voucher request and approval workflow"
-            />
-            <ToggleCard
-              checked={requireScrapGpsPhoto}
-              onChange={setRequireScrapGpsPhoto}
-              title="Scrap GPS & photo"
-              description="Require live location and photo on buying"
-            />
-            <ToggleCard
-              checked={enableBulkProcessing}
-              onChange={setEnableBulkProcessing}
-              title="Bulk crushing / washing"
-              description="Merge multiple scrap lots before processing"
-            />
-            <ToggleCard
-              checked={enableOpenCrushing}
-              onChange={setEnableOpenCrushing}
-              title="Open crushing"
-              description="Keep a crush open, add more scrap lots, wash and recycle the same bat, then close the bat"
-            />
-            <ToggleCard
-              checked={enableSieving}
-              onChange={setEnableSieving}
-              title="Sieving stage"
-              description="Allow Wash or Sieve selection per lot"
-            />
-            <ToggleCard
-              checked={enableSecondGrade}
-              onChange={setEnableSecondGrade}
-              title="Second grade"
-              description="Track and separate second-grade material"
-            />
-            <ToggleCard
-              checked={skipRecycleTransfer}
-              onChange={setSkipRecycleTransfer}
-              title="Direct Washing → Recycling"
-              description="Skip manual transfer to Recycle store"
-            />
-            <ToggleCard
-              checked={enableMarketShops}
-              onChange={setEnableMarketShops}
-              title="Market shops"
-              description="Track internal shops, stock transfers, and shop sellers"
-            />
-            <ToggleCard
-              checked={enableTeams}
-              onChange={setEnableTeams}
-              title="Teams & multi-operator"
-              description="Allow selecting a team or 2+ operators per run"
-            />
-          </div>
-        </section>
-
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-          <div>
-            <h2 className="text-sm font-semibold">Factory rules & approval flow</h2>
-            <p className="text-xs text-zinc-500">
-              Set defaults for discounts, raw material sales, shift targets, and approvals. You can change these anytime later.
-            </p>
-          </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:col-span-2">
-              <div className="space-y-2">
-                <ToggleCard
-                  checked={allowSalesDiscount}
-                  onChange={setAllowSalesDiscount}
-                  title="Allow sales discounts"
-                  description="Let sales staff apply discounts at checkout"
-                />
-                {allowSalesDiscount ? (
-                  <div className="space-y-1 pl-1">
-                    <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.5"
-                      className="h-8 max-w-[180px] text-xs"
-                      value={maxDiscountPercent}
-                      onChange={(e) => setMaxDiscountPercent(e.target.value)}
-                    />
-                  </div>
-                ) : null}
-              </div>
-              <ToggleCard
-                checked={allowRawMaterialSale}
-                onChange={setAllowRawMaterialSale}
-                title="Raw material sales"
-                description="Allow selling pellets or flakes directly"
-              />
-              <ToggleCard
-                checked={allowCrushedMaterialSale}
-                onChange={setAllowCrushedMaterialSale}
-                title="Sell crushed material"
-                description="Allow selling already crushed lots to material customers"
-              />
-              <ToggleCard
-                checked={allowPelletSaleToProduction}
-                onChange={setAllowPelletSaleToProduction}
-                title="Sell pellets to production"
-                description="Sell pellets to this factory's own Material Store from Pellet sales at a chosen price"
-              />
-              <ToggleCard
-                checked={enableWorkTargets}
-                onChange={setEnableWorkTargets}
-                title="Shift targets & bonuses"
-                description="Enable daily output targets for staff"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Approval flow</Label>
-              <Select value={approvalMode} onValueChange={setApprovalMode}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ADMIN_OR_MANAGER">Admin or Manager (single step)</SelectItem>
-                  <SelectItem value="MANAGER_THEN_ADMIN">Manager first, then Admin (two step)</SelectItem>
-                  <SelectItem value="ADMIN_ONLY">Admin only</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-[11px] text-zinc-500">
-                Applies to payment vouchers, expenses, and payroll actions.
-              </p>
-            </div>
-          </div>
+          <FactoryFlagsSection
+            factoryType={factoryType}
+            flags={flags}
+            onChange={updateFlags}
+            onApplyPreset={() => updateFlags(getPresetForFactoryType(factoryType))}
+          />
         </section>
 
         <section>

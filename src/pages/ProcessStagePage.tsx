@@ -84,7 +84,7 @@ export const STAGE_META: Record<
     eyebrow: 'Recycling stage',
     queueTitle: 'Crushed lots waiting to wash',
     emptyHint:
-      'No crushed lots waiting. Crush kg on a bat first, or wash leftover crushed kg on the same bat.',
+      'No crushed lots waiting. Crush kg on a batch first, or wash leftover crushed kg on the same batch.',
     showWashFields: true,
     showMachine: true,
     showTeam: false,
@@ -144,7 +144,7 @@ export const STAGE_META: Record<
     title: 'Recycling',
     eyebrow: 'Pelletizing & Granulation',
     queueTitle: 'Washed lots waiting for recycling',
-    emptyHint: 'No washed kg waiting. Wash crushed kg on the same bat first.',
+    emptyHint: 'No washed kg waiting. Wash crushed kg on the same batch first.',
     showMachine: true,
     machineLabel: 'Pelletizer / Recycling Machine',
     showTeam: false,

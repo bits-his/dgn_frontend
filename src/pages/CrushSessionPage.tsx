@@ -405,7 +405,7 @@ export function CrushSessionPage() {
       return data as { data: CrushSession; message?: string }
     },
     onSuccess: async (res) => {
-      setMessage(res.message || 'Crush closed. The bat stays open for washing and recycling.')
+      setMessage(res.message || 'Crush closed. The batch stays open for washing and recycling.')
       await refresh()
     },
     onError: (err) => setError(apiErr(err)),
@@ -460,8 +460,8 @@ export function CrushSessionPage() {
       title={session.batLabel || session.sessionNumber}
       description={
         open
-          ? `${session.sessionNumber} · Add scrap lots and save crush records on this bat. Close the bat on recycling.`
-          : `${session.sessionNumber} · This crush is closed. Washing and recycling stay on this bat. Close the bat on recycling.`
+          ? `${session.sessionNumber} · Add scrap lots and save crush records on this batch. Close the batch on recycling.`
+          : `${session.sessionNumber} · This crush is closed. Washing and recycling stay on this batch. Close the batch on recycling.`
       }
       back
       backLabel="Crushing"
@@ -566,7 +566,7 @@ export function CrushSessionPage() {
           <Card>
             <p className="text-sm font-semibold text-zinc-900">Record this crush</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Weigh the crushed colours now. Saving adds a crush record on this bat.
+              Weigh the crushed colours now. Saving adds a crush record on this batch.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Crusher machine">
@@ -808,7 +808,7 @@ export function CrushSessionPage() {
                 </p>
               ) : null}
               {session.records.length === 0 ? (
-                <p className="mt-2 text-xs text-zinc-500">No crush recorded yet. The first save starts this bat.</p>
+                <p className="mt-2 text-xs text-zinc-500">No crush recorded yet. The first save starts this batch.</p>
               ) : (
                 <div className="mt-3 space-y-2">
                   {session.records.map((row) => {
@@ -867,7 +867,7 @@ export function CrushSessionPage() {
           <Card>
             <p className="text-sm font-semibold text-zinc-900">Close crush</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Closing stops more lots on this crush. Leftover kg returns to the original lots unless you mark it as waste. You can keep adding scrap while this crush is open. Close the bat on recycling when there is nothing left to record.
+              Closing stops more lots on this crush. Leftover kg returns to the original lots unless you mark it as waste. You can keep adding scrap while this crush is open. Close the batch on recycling when there is nothing left to record.
             </p>
             <p className="mt-2 text-sm font-semibold text-zinc-900">
               Remaining: {kg(session.qtyOnCrusher)}
@@ -903,9 +903,9 @@ export function CrushSessionPage() {
           </Card>
         ) : session.outputBatchOpen ? (
           <Card>
-            <p className="text-sm font-semibold text-zinc-900">Bat still open</p>
+            <p className="text-sm font-semibold text-zinc-900">Batch still open</p>
             <p className="mt-0.5 text-xs text-zinc-500">
-              Keep washing and recycling on {session.batLabel || session.sessionNumber}. Close the bat on recycling when there is nothing left to record. Then start a new bat.
+              Keep washing and recycling on {session.batLabel || session.sessionNumber}. Close the batch on recycling when there is nothing left to record. Then start a new batch.
             </p>
           </Card>
         ) : null}

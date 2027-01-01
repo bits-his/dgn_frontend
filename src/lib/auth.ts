@@ -64,6 +64,7 @@ export type AuthUser = {
     maxDiscountPercent?: number
     allowRawMaterialSale?: boolean
     allowPelletSaleToProduction?: boolean
+    mergeRecycleStoreByColor?: boolean
     allowCrushedMaterialSale?: boolean
     enableWorkTargets?: boolean
     approvalMode?: 'ADMIN_OR_MANAGER' | 'MANAGER_THEN_ADMIN' | 'ADMIN_ONLY' | string

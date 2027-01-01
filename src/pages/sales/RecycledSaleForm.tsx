@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Check, X } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -23,12 +23,14 @@ export function RecycledSaleForm({
 }) {
   const user = useAuthStore((s) => s.user)
   const allowPelletSaleToProduction = Boolean(user?.organization?.allowPelletSaleToProduction)
+  const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const factoryName = user?.organization?.name || 'Factory'
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [search, setSearch] = useState('')
   const [inputs, setInputs] = useState<Record<string, { qty: string; price: string }>>({})
-  const [selectedCustomer, setSelectedCustomer] = useState('')
+  const [selectedCustomer, setSelectedCustomer] = useState(searchParams.get('customer') || '')
   const [paidNow, setPaidNow] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
@@ -68,7 +70,7 @@ export function RecycledSaleForm({
   })
 
   const lotRows = useMemo(() => {
-    const out: Array<{
+    const raw: Array<{
       key: string
       batchId: number
       batchNumber: string
@@ -77,6 +79,9 @@ export function RecycledSaleForm({
       colorLabel: string
       availableKg: number
       costPerKg: number | null
+      isMerged?: boolean
+      batchCount?: number
+      batchNumbers?: string[]
     }> = []
     for (const b of lotsQuery.data || []) {
       const batchAvail = Number(b.availableKg ?? b.qtyRemaining ?? 0)
@@ -90,7 +95,7 @@ export function RecycledSaleForm({
       if (items.length > 0) {
         for (const c of items) {
           const q = Number(c.qtyAvailable ?? c.qtyDried ?? c.qtyWashed ?? c.qtyCrushed ?? 0)
-          out.push({
+          raw.push({
             key: `${b.id}-${c.color}`,
             batchId: b.id,
             batchNumber: b.batchNumber,
@@ -102,7 +107,7 @@ export function RecycledSaleForm({
           })
         }
       } else {
-        out.push({
+        raw.push({
           key: `${b.id}-all`,
           batchId: b.id,
           batchNumber: b.batchNumber,
@@ -114,14 +119,56 @@ export function RecycledSaleForm({
         })
       }
     }
+
+    let out = raw
+    if (mergeByColor) {
+      const byColor = new Map<
+        string,
+        (typeof raw)[number] & { _weightedCostSum: number; _costKg: number; _batches: string[] }
+      >()
+      const orderedRaw = [...raw].sort((a, b) => a.batchId - b.batchId)
+      for (const r of orderedRaw) {
+        const colorKey = String(r.colorCode || r.colorLabel || r.key).trim().toUpperCase()
+        const existing = byColor.get(colorKey)
+        if (!existing) {
+          byColor.set(colorKey, {
+            ...r,
+            key: `merged-${colorKey}`,
+            isMerged: true,
+            batchCount: 1,
+            batchNumbers: [r.batchNumber],
+            _weightedCostSum: r.costPerKg != null ? r.costPerKg * r.availableKg : 0,
+            _costKg: r.costPerKg != null ? r.availableKg : 0,
+            _batches: [r.batchNumber],
+          })
+        } else {
+          existing.availableKg = +(existing.availableKg + r.availableKg).toFixed(3)
+          if (!existing._batches.includes(r.batchNumber)) existing._batches.push(r.batchNumber)
+          existing.batchCount = existing._batches.length
+          existing.batchNumbers = [...existing._batches]
+          if (r.costPerKg != null) {
+            existing._weightedCostSum += r.costPerKg * r.availableKg
+            existing._costKg += r.availableKg
+          }
+          existing.costPerKg =
+            existing._costKg > 0 ? +(existing._weightedCostSum / existing._costKg).toFixed(2) : null
+        }
+      }
+      out = Array.from(byColor.values()).map(({ _weightedCostSum, _costKg, _batches, ...row }) => ({
+        ...row,
+        batchNumber: `${row.batchCount || 1} ${(row.batchCount || 1) === 1 ? 'batch' : 'batches'}`,
+      }))
+    }
+
     const q = search.trim().toLowerCase()
     if (!q) return out
     return out.filter(
       (r) =>
         r.colorLabel.toLowerCase().includes(q) ||
-        r.batchNumber.toLowerCase().includes(q),
+        r.batchNumber.toLowerCase().includes(q) ||
+        (r.batchNumbers || []).some((bn) => bn.toLowerCase().includes(q)),
     )
-  }, [lotsQuery.data, search])
+  }, [lotsQuery.data, mergeByColor, search])
 
   const customers = customersQuery.data || []
   const isProductionTarget = allowPelletSaleToProduction && selectedCustomer === '__PRODUCTION__'
@@ -208,7 +255,9 @@ export function RecycledSaleForm({
               paymentStatus: balanceDue > 0.01 ? 'CREDIT' : 'PAID',
               notes: `${notes.trim()}${creditNote}`.trim() || undefined,
             }
-        const { data } = await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, payload)
+        const { data } = item.row.isMerged
+          ? await api.post('/recycle-store/sell-merged', payload)
+          : await api.post(`/recycle-store/${encodeURIComponent(item.row.batchNumber)}/sell`, payload)
         if (data?.saleNumber) lastSaleNumber = data.saleNumber
       }
       setOk(
@@ -309,9 +358,19 @@ export function RecycledSaleForm({
                           <Check className="size-2.5" /> Added
                         </span>
                       )}
-                      <span className="font-mono text-[10px] text-zinc-400">{l.batchNumber}</span>
+                      <span
+                        className="font-mono text-[10px] text-zinc-400"
+                        title={l.batchNumbers ? `FIFO batches: ${l.batchNumbers.join(', ')}` : undefined}
+                      >
+                        {l.batchNumber}
+                      </span>
                     </div>
                   </div>
+                  {l.isMerged && (l.batchNumbers || []).length > 1 ? (
+                    <p className="mt-1 truncate font-mono text-[10px] text-zinc-400">
+                      FIFO: {(l.batchNumbers || []).join(', ')}
+                    </p>
+                  ) : null}
                   <div className="mt-2 flex items-baseline justify-between gap-2 text-[11px] text-zinc-500">
                     <span>
                       Available: <strong className="font-mono text-zinc-900">{l.availableKg.toLocaleString()} kg</strong>
@@ -448,6 +507,7 @@ export function RecycledSaleForm({
                 {customers.map((c) => (
                   <SelectItem key={c.id} value={String(c.id)}>
                     {c.name}
+                    {String(c.distributorKind || '').toUpperCase() === 'FACTORY' ? ' (Factory)' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>

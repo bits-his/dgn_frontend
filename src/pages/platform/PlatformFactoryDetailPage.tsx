@@ -11,6 +11,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FACTORY_TYPE_DEFAULT_MENU_ACCESS, SIDEBAR_MENU_ACCESS } from '@/lib/menuAccess'
+import {
+  DEFAULT_FACTORY_FLAGS,
+  FactoryFlagsSection,
+  getPresetForFactoryType,
+  type FactoryFlagsState,
+} from './FactoryFlagsSection'
 import { MenuGrantPicker } from './MenuGrantPicker'
 import { BillingPill } from './status'
 import { mediaUrl } from '@/lib/maintenanceForm'
@@ -45,29 +51,12 @@ export function PlatformFactoryDetailPage() {
   const [resetSendEmail, setResetSendEmail] = useState(true)
   const [deleteSlug, setDeleteSlug] = useState('')
   const [menuAccess, setMenuAccess] = useState<string[]>([])
-  const [allowSalesDiscount, setAllowSalesDiscount] = useState(false)
-  const [maxDiscountPercent, setMaxDiscountPercent] = useState('0')
-  const [allowRawMaterialSale, setAllowRawMaterialSale] = useState(false)
-  const [allowPelletSaleToProduction, setAllowPelletSaleToProduction] = useState(false)
-  const [allowCrushedMaterialSale, setAllowCrushedMaterialSale] = useState(false)
-  const [enableWorkTargets, setEnableWorkTargets] = useState(false)
-  const [approvalMode, setApprovalMode] = useState('ADMIN_OR_MANAGER')
   const [factoryType, setFactoryType] = useState('FULL')
   const [parentId, setParentId] = useState('')
-  const [enableWallet, setEnableWallet] = useState(true)
-  const [enablePaymentVouchers, setEnablePaymentVouchers] = useState(true)
   const [scrapBuyMode, setScrapBuyMode] = useState('STANDARD')
-  const [requireScrapGpsPhoto, setRequireScrapGpsPhoto] = useState(true)
-  const [enableBulkProcessing, setEnableBulkProcessing] = useState(false)
-  const [enableOpenCrushing, setEnableOpenCrushing] = useState(false)
-  const [enableSieving, setEnableSieving] = useState(false)
-  const [enableSecondGrade, setEnableSecondGrade] = useState(true)
-  const [skipRecycleTransfer, setSkipRecycleTransfer] = useState(false)
-  const [enableMarketShops, setEnableMarketShops] = useState(true)
-  const [enableTeams, setEnableTeams] = useState(false)
-  const [allowDeleteScrapAnyStage, setAllowDeleteScrapAnyStage] = useState(false)
-  const [enableMultiPricing, setEnableMultiPricing] = useState(false)
-  const [masterbatchInGrams, setMasterbatchInGrams] = useState(false)
+  const [flags, setFlags] = useState<FactoryFlagsState>(DEFAULT_FACTORY_FLAGS)
+  const updateFlags = (patch: Partial<FactoryFlagsState>) =>
+    setFlags((prev) => ({ ...prev, ...patch }))
   const [showAddSub, setShowAddSub] = useState(false)
   const [subForm, setSubForm] = useState({
     name: '',
@@ -81,6 +70,7 @@ export function PlatformFactoryDetailPage() {
     enableSieving: true,
     enableSecondGrade: false,
     skipRecycleTransfer: false,
+    mergeRecycleStoreByColor: false,
     enableMarketShops: true,
     enableTeams: false,
     allowRawMaterialSale: true,
@@ -119,8 +109,9 @@ export function PlatformFactoryDetailPage() {
         enableSieving: true,
         enableSecondGrade: false,
         skipRecycleTransfer: false,
-    enableMarketShops: true,
-    enableTeams: false,
+        mergeRecycleStoreByColor: false,
+        enableMarketShops: true,
+        enableTeams: false,
         allowRawMaterialSale: true,
         allowPelletSaleToProduction: false,
         allowCrushedMaterialSale: false,
@@ -146,29 +137,32 @@ export function PlatformFactoryDetailPage() {
       country: factory.country || '',
     })
     setMenuAccess(factory.menuAccess || [])
-    setAllowSalesDiscount(Boolean(factory.allowSalesDiscount))
-    setMaxDiscountPercent(String(factory.maxDiscountPercent ?? 0))
-    setAllowRawMaterialSale(Boolean(factory.allowRawMaterialSale))
-    setAllowPelletSaleToProduction(Boolean(factory.allowPelletSaleToProduction))
-    setAllowCrushedMaterialSale(Boolean(factory.allowCrushedMaterialSale))
-    setEnableWorkTargets(Boolean(factory.enableWorkTargets))
-    setApprovalMode(factory.approvalMode || 'ADMIN_OR_MANAGER')
     setFactoryType(factory.factoryType || 'FULL')
     setParentId(factory.parentId ? String(factory.parentId) : '')
-    setEnableWallet(factory.enableWallet !== false)
-    setEnablePaymentVouchers(factory.enablePaymentVouchers !== false)
     setScrapBuyMode(factory.scrapBuyMode || 'STANDARD')
-    setRequireScrapGpsPhoto(factory.requireScrapGpsPhoto !== false)
-    setEnableBulkProcessing(Boolean(factory.enableBulkProcessing))
-    setEnableOpenCrushing(Boolean(factory.enableOpenCrushing))
-    setEnableSieving(Boolean(factory.enableSieving))
-    setEnableSecondGrade(factory.enableSecondGrade !== false)
-    setSkipRecycleTransfer(Boolean(factory.skipRecycleTransfer))
-    setEnableMarketShops(factory.enableMarketShops !== false)
-    setEnableTeams(Boolean(factory.enableTeams))
-    setAllowDeleteScrapAnyStage(Boolean(factory.allowDeleteScrapAnyStage))
-    setEnableMultiPricing(Boolean(factory.enableMultiPricing))
-    setMasterbatchInGrams(Boolean(factory.masterbatchInGrams))
+    setFlags({
+      allowSalesDiscount: Boolean(factory.allowSalesDiscount),
+      maxDiscountPercent: String(factory.maxDiscountPercent ?? 0),
+      allowRawMaterialSale: Boolean(factory.allowRawMaterialSale),
+      allowPelletSaleToProduction: Boolean(factory.allowPelletSaleToProduction),
+      allowCrushedMaterialSale: Boolean(factory.allowCrushedMaterialSale),
+      enableWorkTargets: Boolean(factory.enableWorkTargets),
+      approvalMode: factory.approvalMode || 'ADMIN_OR_MANAGER',
+      enableWallet: factory.enableWallet !== false,
+      enablePaymentVouchers: factory.enablePaymentVouchers !== false,
+      requireScrapGpsPhoto: factory.requireScrapGpsPhoto !== false,
+      enableBulkProcessing: Boolean(factory.enableBulkProcessing),
+      enableOpenCrushing: Boolean(factory.enableOpenCrushing),
+      enableSieving: Boolean(factory.enableSieving),
+      enableSecondGrade: factory.enableSecondGrade !== false,
+      skipRecycleTransfer: Boolean(factory.skipRecycleTransfer),
+      enableMarketShops: factory.enableMarketShops !== false,
+      enableTeams: Boolean(factory.enableTeams),
+      allowDeleteScrapAnyStage: Boolean(factory.allowDeleteScrapAnyStage),
+      enableMultiPricing: Boolean(factory.enableMultiPricing),
+      masterbatchInGrams: Boolean(factory.masterbatchInGrams),
+      mergeRecycleStoreByColor: Boolean(factory.mergeRecycleStoreByColor),
+    })
     setLogo('')
   }, [factory])
 
@@ -183,29 +177,11 @@ export function PlatformFactoryDetailPage() {
       await api.patch(`/platform/organizations/${id}`, {
         ...form,
         menuAccess,
-        allowSalesDiscount,
-        maxDiscountPercent: allowSalesDiscount ? Number(maxDiscountPercent) || 0 : 0,
-        allowRawMaterialSale,
-        allowPelletSaleToProduction,
-        allowCrushedMaterialSale,
-        enableWorkTargets,
-        approvalMode,
         factoryType,
         parentId: factoryType !== 'GROUP' && parentId ? Number(parentId) : null,
-        enableWallet,
-        enablePaymentVouchers,
         scrapBuyMode,
-        requireScrapGpsPhoto,
-        enableBulkProcessing,
-        enableOpenCrushing,
-        enableSieving,
-        enableSecondGrade,
-        skipRecycleTransfer,
-        enableMarketShops,
-        enableTeams,
-        allowDeleteScrapAnyStage,
-        enableMultiPricing,
-        masterbatchInGrams,
+        ...flags,
+        maxDiscountPercent: flags.allowSalesDiscount ? Number(flags.maxDiscountPercent) || 0 : 0,
         logo: logo || undefined,
       })
     },
@@ -305,17 +281,17 @@ export function PlatformFactoryDetailPage() {
 
   const allMenuKeys = SIDEBAR_MENU_ACCESS.map((item) => item.key)
   const allowedMenuKeys = allMenuKeys.filter((key) => {
-    if (!enableWallet && key === 'processing_money') return false
-    if (!enablePaymentVouchers && key === 'payment_vouchers') return false
-    if (!enableSecondGrade && key === 'second_grade') return false
+    if (!flags.enableWallet && key === 'processing_money') return false
+    if (!flags.enablePaymentVouchers && key === 'payment_vouchers') return false
+    if (!flags.enableSecondGrade && key === 'second_grade') return false
     if (factoryType === 'PRODUCTION') {
       if (['receiving', 'crushing', 'washing', 'second_grade', 'recycle_store', 'recrushing', 'recycling', 'tolling'].includes(key)) return false
     } else if (factoryType === 'RECYCLING') {
       if (['production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
-      if (!allowRawMaterialSale && !allowCrushedMaterialSale && key === 'distributors') return false
+      if (!flags.allowRawMaterialSale && !flags.allowCrushedMaterialSale && key === 'distributors') return false
     } else if (factoryType === 'WASH_ONLY') {
       if (['recrushing', 'recycling', 'tolling', 'production_store', 'store_labels', 'store_purchase', 'production', 'damaged', 'inventory', 'sales', 'pricing'].includes(key)) return false
-      if (!allowRawMaterialSale && !allowCrushedMaterialSale && key === 'distributors') return false
+      if (!flags.allowRawMaterialSale && !flags.allowCrushedMaterialSale && key === 'distributors') return false
     }
     return true
   })
@@ -513,6 +489,7 @@ export function PlatformFactoryDetailPage() {
                         ['enableSieving', 'Sieving stage'],
                         ['enableSecondGrade', 'Second grade'],
                         ['skipRecycleTransfer', 'Washing → Recycling → Store'],
+                        ['mergeRecycleStoreByColor', 'Merge store & sales by color'],
                         ['enableMarketShops', 'Market shops'],
                         ['enableTeams', 'Teams & multi-operator'],
                         ['allowRawMaterialSale', 'Raw / pellet sales'],
@@ -625,161 +602,12 @@ export function PlatformFactoryDetailPage() {
                 </div>
               ) : null}
             </div>
-            <div className="grid gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-              <ToggleCard
-                checked={enableWallet}
-                onChange={setEnableWallet}
-                title="Processing wallet"
-                description="Track operator float and pay stages from wallet"
-              />
-              <ToggleCard
-                checked={enablePaymentVouchers}
-                onChange={setEnablePaymentVouchers}
-                title="Payment vouchers (PV)"
-                description="Voucher request and approval workflow"
-              />
-              <ToggleCard
-                checked={requireScrapGpsPhoto}
-                onChange={setRequireScrapGpsPhoto}
-                title="Scrap GPS & photo"
-                description="Require live location and photo on buying"
-              />
-              <ToggleCard
-                checked={enableBulkProcessing}
-                onChange={setEnableBulkProcessing}
-                title="Bulk crushing / washing"
-                description="Merge multiple scrap lots before processing"
-              />
-              <ToggleCard
-                checked={enableOpenCrushing}
-                onChange={setEnableOpenCrushing}
-                title="Open crushing"
-                description="Keep a crush open, add more scrap lots, wash and recycle the same bat, then close the bat"
-              />
-              <ToggleCard
-                checked={enableSieving}
-                onChange={setEnableSieving}
-                title="Sieving stage"
-                description="Allow Wash or Sieve selection per lot"
-              />
-              <ToggleCard
-                checked={enableSecondGrade}
-                onChange={setEnableSecondGrade}
-                title="Second grade"
-                description="Track and separate second-grade material"
-              />
-              <ToggleCard
-                checked={skipRecycleTransfer}
-                onChange={setSkipRecycleTransfer}
-                title="Direct Washing → Recycling"
-                description="Skip manual transfer to Recycle store"
-              />
-              <ToggleCard
-                checked={enableMarketShops}
-                onChange={setEnableMarketShops}
-                title="Market shops"
-                description="Track internal shops, stock transfers, and shop sellers"
-              />
-              <ToggleCard
-                checked={enableTeams}
-                onChange={setEnableTeams}
-                title="Teams & multi-operator"
-                description="Allow selecting a team or 2+ operators per run"
-              />
-              <ToggleCard
-                checked={allowDeleteScrapAnyStage}
-                onChange={setAllowDeleteScrapAnyStage}
-                title="Delete scrap at any stage"
-                description="Allow admins to delete a scrap buy even after it has moved to crushing or later stages. Off = only deletable while still on scrap."
-              />
-              <ToggleCard
-                checked={enableMultiPricing}
-                onChange={setEnableMultiPricing}
-                title="Multiple price tiers per product"
-                description="Allow setting several named prices per product (e.g. Retail, Wholesale, Distributor). The salesperson picks the tier when creating a sale."
-              />
-              <ToggleCard
-                checked={masterbatchInGrams}
-                onChange={setMasterbatchInGrams}
-                title="Masterbatch in grams"
-                description="Record and display masterbatch material quantities in grams instead of kilograms."
-              />
-            </div>
-          </section>
-
-          <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <div>
-              <h2 className="text-sm font-semibold">Factory rules & approval flow</h2>
-              <p className="text-xs text-zinc-500">
-                Control discounts, optional shift/daily targets, and who approves sensitive actions.
-              </p>
-            </div>
-            <div className="grid gap-4 lg:grid-cols-3">
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:col-span-2">
-                <div className="space-y-2">
-                  <ToggleCard
-                    checked={allowSalesDiscount}
-                    onChange={setAllowSalesDiscount}
-                    title="Allow sales discounts"
-                    description="Let sales staff apply discounts at checkout"
-                  />
-                  {allowSalesDiscount ? (
-                    <div className="space-y-1 pl-1">
-                      <Label className="text-xs font-medium">Max discount % (0 = no cap)</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.5"
-                        className="h-8 max-w-[180px] text-xs"
-                        value={maxDiscountPercent}
-                        onChange={(e) => setMaxDiscountPercent(e.target.value)}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-                <ToggleCard
-                  checked={allowRawMaterialSale}
-                  onChange={setAllowRawMaterialSale}
-                  title="Raw material sales"
-                  description="Allow selling pellets or flakes directly"
-                />
-                <ToggleCard
-                  checked={allowCrushedMaterialSale}
-                  onChange={setAllowCrushedMaterialSale}
-                  title="Sell crushed material"
-                  description="Allow selling already crushed lots to material customers"
-                />
-                <ToggleCard
-                  checked={allowPelletSaleToProduction}
-                  onChange={setAllowPelletSaleToProduction}
-                  title="Sell pellets to production"
-                  description="Sell pellets to this factory's own Material Store from Pellet sales at a chosen price"
-                />
-                <ToggleCard
-                  checked={enableWorkTargets}
-                  onChange={setEnableWorkTargets}
-                  title="Shift targets & bonuses"
-                  description="Enable daily output targets for staff"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Approval flow</Label>
-                <Select value={approvalMode} onValueChange={setApprovalMode}>
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ADMIN_OR_MANAGER">Admin or Manager (single step)</SelectItem>
-                    <SelectItem value="MANAGER_THEN_ADMIN">Manager first, then Admin (two step)</SelectItem>
-                    <SelectItem value="ADMIN_ONLY">Admin only</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-[11px] text-zinc-500">
-                  Applies to approvals like payment vouchers, expenses, and payroll actions.
-                </p>
-              </div>
-            </div>
+            <FactoryFlagsSection
+              factoryType={factoryType}
+              flags={flags}
+              onChange={updateFlags}
+              onApplyPreset={() => updateFlags(getPresetForFactoryType(factoryType))}
+            />
           </section>
 
           <section>

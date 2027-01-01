@@ -493,10 +493,15 @@ export function NewSalePage() {
     String(
       selectedCustomer?.distributorKind || credit?.distributorKind || '',
     ).toUpperCase() === 'SHOP'
+  const isFactoryBuyer =
+    String(
+      selectedCustomer?.distributorKind || credit?.distributorKind || '',
+    ).toUpperCase() === 'FACTORY'
   const thisSaleDue = isShopIssue ? 0 : Math.max(0, computed.balance)
   const projectedOutstanding = (credit?.outstanding || 0) + thisSaleDue
   const creditBlocked = Boolean(
     !isShopIssue &&
+    !(isFactoryBuyer && Number(credit?.creditLimit || 0) <= 0.001) &&
     selectedIsDistributor &&
     credit &&
     thisSaleDue > 0.001 &&
@@ -1087,7 +1092,10 @@ export function NewSalePage() {
                                 setCustomerMenuOpen(false)
                               }}
                             >
-                              <span className="truncate">{c.name}</span>
+                              <span className="truncate">
+                                {c.name}
+                                {String(c.distributorKind || '').toUpperCase() === 'FACTORY' ? ' (Factory)' : ''}
+                              </span>
                               {selected && <Check className="size-3.5 shrink-0 text-zinc-700" />}
                             </button>
                           )

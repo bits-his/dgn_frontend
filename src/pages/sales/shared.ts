@@ -10,6 +10,7 @@ export type SaleCustomer = {
   creditLimit?: number
   paymentTermsDays?: number
   distributorKind?: string | null
+  siblingOrganizationId?: number | null
   isMaterialCustomer?: boolean
   materialCreditLimit?: number
   materialCredit?: {

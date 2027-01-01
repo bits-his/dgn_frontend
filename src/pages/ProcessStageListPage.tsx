@@ -348,7 +348,7 @@ export function ProcessStageListPage() {
               Number(row.original.qtyToRecycle || 0) <= 0.001 &&
               Number(row.original.qtyToWash || 0) <= 0.001 &&
               Number(row.original.qtyOnCrusher || 0) <= 0.001
-                ? t('Close bat')
+                ? t('Close batch')
                 : t('Process')
             }</span>
           </Button>
@@ -369,7 +369,7 @@ export function ProcessStageListPage() {
     if (stageSessions.isLoading) {
       return (
         <PageLayout title={t(meta.title)}>
-          <p className="text-sm text-zinc-500">Opening bat…</p>
+          <p className="text-sm text-zinc-500">Opening batch…</p>
         </PageLayout>
       )
     }
@@ -384,9 +384,9 @@ export function ProcessStageListPage() {
       title={t(meta.title)}
       description={
         isCrushing && openCrushing
-          ? t('Start a crush, add more lots if needed. The same bat goes through washing and recycling.')
+          ? t('Start a crush, add more lots if needed. The same batch goes through washing and recycling.')
           : batSessions
-            ? t('Open the same bat from crushing. Bats stay here while some kg is washed and some kg is still left.')
+            ? t('Open the same batch from crushing. Batches stay here while some kg is washed and some kg is still left.')
             : t(meta.queueTitle)
       }
       actions={
@@ -454,10 +454,10 @@ export function ProcessStageListPage() {
             </p>
             <p className="mt-0.5 text-xs text-amber-800">
               {isRecrushing
-                ? 'These bats stay open so you can keep re-crushing.'
+                ? 'These batches stay open so you can keep re-crushing.'
                 : isRecycling
-                  ? 'These bats stay open so you can keep recycling.'
-                  : 'These bats stay open so you can keep washing.'}
+                  ? 'These batches stay open so you can keep recycling.'
+                  : 'These batches stay open so you can keep washing.'}
             </p>
             <div className="mt-2 space-y-2">
               {(stageSessions.data || []).map((session) => {

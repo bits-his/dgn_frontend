@@ -144,10 +144,13 @@ export function CrushedSaleForm({
   const balanceDue = Math.max(0, +(grossValue - paidAmount).toFixed(2))
   const minOrderKg = Number(selected?.minOrderQty || 0)
   const belowMinKg = Boolean(selected) && minOrderKg > 0 && totalKg + 0.0001 < minOrderKg
+  const isFactoryCust = String(selected?.distributorKind || '').toUpperCase() === 'FACTORY'
+  const effectiveMaterialLimit = Number(credit?.creditLimit || selected?.materialCreditLimit || 0)
   const creditBlocked =
     Boolean(selected) &&
+    !(isFactoryCust && effectiveMaterialLimit <= 0.001) &&
     balanceDue > 0.01 &&
-    Number(credit?.creditLimit || selected?.materialCreditLimit || 0) + 0.001 <
+    effectiveMaterialLimit + 0.001 <
       Number(credit?.outstanding || 0) + balanceDue
 
   const hasCustomer = Boolean(selectedCustomer)
@@ -423,6 +426,7 @@ export function CrushedSaleForm({
                 {materialCustomers.map((d) => (
                   <SelectItem key={d.id} value={String(d.id)}>
                     {d.name}
+                    {String(d.distributorKind || '').toUpperCase() === 'FACTORY' ? ' (Factory)' : ''}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -441,7 +445,9 @@ export function CrushedSaleForm({
               />
               {creditBlocked ? (
                 <p className="text-[11px] font-semibold text-red-700">This unpaid amount would exceed the material credit limit.</p>
-              ) : Number(credit?.creditLimit || selected.materialCreditLimit || 0) <= 0 ? (
+              ) : isFactoryCust && effectiveMaterialLimit <= 0.001 ? (
+                <p className="text-[11px] text-zinc-500">Sister factory account · credit sales allowed (no cap).</p>
+              ) : effectiveMaterialLimit <= 0 ? (
                 <p className="text-[11px] text-zinc-500">Cash only. Collect the full amount.</p>
               ) : null}
               {minOrderKg > 0 ? (

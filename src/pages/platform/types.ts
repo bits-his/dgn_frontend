@@ -45,6 +45,7 @@ export type FactoryRow = {
   maxDiscountPercent?: number
   allowRawMaterialSale?: boolean
   allowPelletSaleToProduction?: boolean
+  mergeRecycleStoreByColor?: boolean
   allowCrushedMaterialSale?: boolean
   allowDeleteScrapAnyStage?: boolean
   enableMultiPricing?: boolean

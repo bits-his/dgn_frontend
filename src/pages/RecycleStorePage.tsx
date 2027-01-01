@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
 import { Button } from '@/components/ui/button'
@@ -132,6 +133,9 @@ type RecycleColorRow = BatchItem & {
   colorDot: string
   stage: string
   colorQty: number
+  isMerged?: boolean
+  batchCount?: number
+  batchNumbers?: string[]
 }
 
 function fmt(n: number, digits = 1) {
@@ -144,6 +148,7 @@ function fmt(n: number, digits = 1) {
 export function RecycleStorePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const mergeByColor = Boolean(useAuthStore((s) => s.user?.organization?.mergeRecycleStoreByColor))
   const [search, setSearch] = useState('')
   const [successBanner, setSuccessBanner] = useState('')
   const [errorBanner, setErrorBanner] = useState('')
@@ -214,18 +219,50 @@ export function RecycleStorePage() {
     return out
   }, [recycleBatches])
 
+  const displayRows = useMemo<RecycleColorRow[]>(() => {
+    if (!mergeByColor) return colorRows
+    const grouped = new Map<
+      string,
+      RecycleColorRow & { _stages: Set<string>; _batches: Set<string> }
+    >()
+    for (const row of colorRows) {
+      const codeKey = String(row.colorCode || row.colorLabel || row.rowKey).trim().toUpperCase()
+      const existing = grouped.get(codeKey)
+      if (!existing) {
+        grouped.set(codeKey, {
+          ...row,
+          rowKey: `merged-${codeKey}`,
+          isMerged: true,
+          batchCount: 1,
+          batchNumbers: [row.batchNumber],
+          _stages: new Set([row.stage]),
+          _batches: new Set([row.batchNumber]),
+        })
+      } else {
+        existing.colorQty = +(existing.colorQty + row.colorQty).toFixed(3)
+        existing._stages.add(row.stage)
+        existing._batches.add(row.batchNumber)
+        existing.batchCount = existing._batches.size
+        existing.batchNumbers = Array.from(existing._batches)
+        existing.stage = Array.from(existing._stages).join(' / ')
+      }
+    }
+    return Array.from(grouped.values()).map(({ _stages, _batches, ...rest }) => rest)
+  }, [colorRows, mergeByColor])
+
   const filteredBatches = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return colorRows
-    return colorRows.filter((b) => {
+    if (!q) return displayRows
+    return displayRows.filter((b) => {
       return (
         b.batchNumber.toLowerCase().includes(q) ||
+        (b.batchNumbers || []).some((bn) => bn.toLowerCase().includes(q)) ||
         b.colorLabel.toLowerCase().includes(q) ||
         b.stage.toLowerCase().includes(q) ||
         String(b.material?.name || '').toLowerCase().includes(q)
       )
     })
-  }, [colorRows, search])
+  }, [displayRows, search])
 
   const openTransferModal = (row: RecycleColorRow) => {
     setTransferBatch(row)
@@ -274,12 +311,18 @@ export function RecycleStorePage() {
     setErrorBanner('')
     setSuccessBanner('')
     try {
-      const { data } = await api.post(
-        `/recycle-store/${encodeURIComponent(writeOffBatch.batchNumber)}/write-off`,
-        { qty },
-      )
+      const { data } = writeOffBatch.isMerged
+        ? await api.post('/recycle-store/write-off-merged', {
+            colorCode: writeOffBatch.colorCode || writeOffBatch.colorLabel,
+            qty,
+          })
+        : await api.post(
+            `/recycle-store/${encodeURIComponent(writeOffBatch.batchNumber)}/write-off`,
+            { qty },
+          )
       setSuccessBanner(
-        data.message || `Wrote off ${fmt(qty, 1)} kg from ${writeOffBatch.batchNumber}`,
+        data.message ||
+          `Wrote off ${fmt(qty, 1)} kg (${writeOffBatch.colorLabel})`,
       )
       setWriteOffBatch(null)
       setWriteOffQty('')
@@ -327,15 +370,21 @@ export function RecycleStorePage() {
     setErrorBanner('')
     setSuccessBanner('')
     try {
-      const { data } = await api.post('/production/store/transfer', {
-        batchNumber: transferBatch.batchNumber,
-        qty,
-        colorCode: transferBatch.colorCode || undefined,
-        destination: toRecycling ? 'RECYCLING' : 'PROD-STORE',
-      })
+      const { data } = transferBatch.isMerged
+        ? await api.post('/production/store/transfer-merged', {
+            colorCode: transferBatch.colorCode || transferBatch.colorLabel,
+            qty,
+            destination: toRecycling ? 'RECYCLING' : 'PROD-STORE',
+          })
+        : await api.post('/production/store/transfer', {
+            batchNumber: transferBatch.batchNumber,
+            qty,
+            colorCode: transferBatch.colorCode || undefined,
+            destination: toRecycling ? 'RECYCLING' : 'PROD-STORE',
+          })
       setSuccessBanner(
         data.message ||
-          `Moved ${fmt(qty, 1)} kg from ${transferBatch.batchNumber} to ${toRecycling ? 'Recycling' : 'Material store'}`,
+          `Moved ${fmt(qty, 1)} kg (${transferBatch.colorLabel}) to ${toRecycling ? 'Recycling' : 'Material store'}`,
       )
       setTransferBatch(null)
       setTransferQty('')
@@ -359,16 +408,43 @@ export function RecycleStorePage() {
     () => [
       {
         id: 'batchNumber',
-        header: 'Lot',
+        header: mergeByColor ? 'Batches (FIFO)' : 'Lot',
         accessorKey: 'batchNumber',
-        cell: ({ row }) => (
-          <Link
-            to={`/batches/${row.original.batchNumber}`}
-            className="font-semibold text-xs text-[var(--accent-strong)] hover:underline font-mono"
-          >
-            {row.original.batchNumber}
-          </Link>
-        ),
+        cell: ({ row }) => {
+          const item = row.original as RecycleColorRow
+          if (item.isMerged) {
+            const list = item.batchNumbers || [item.batchNumber]
+            return (
+              <div className="space-y-0.5">
+                <span className="inline-flex items-center rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 border border-teal-200">
+                  {list.length} {list.length === 1 ? 'batch' : 'batches'}
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {list.slice(0, 2).map((bn) => (
+                    <Link
+                      key={bn}
+                      to={`/batches/${bn}`}
+                      className="text-[10px] font-mono text-[var(--accent-strong)] hover:underline"
+                    >
+                      {bn}
+                    </Link>
+                  ))}
+                  {list.length > 2 ? (
+                    <span className="text-[10px] text-zinc-400">+{list.length - 2}</span>
+                  ) : null}
+                </div>
+              </div>
+            )
+          }
+          return (
+            <Link
+              to={`/batches/${row.original.batchNumber}`}
+              className="font-semibold text-xs text-[var(--accent-strong)] hover:underline font-mono"
+            >
+              {row.original.batchNumber}
+            </Link>
+          )
+        },
       },
       {
         id: 'date',
@@ -446,7 +522,7 @@ export function RecycleStorePage() {
         ),
       },
     ],
-    [],
+    [mergeByColor],
   )
 
   const availableOnModal = transferBatch ? transferBatch.colorQty : 0
@@ -483,9 +559,9 @@ export function RecycleStorePage() {
             tone="success"
           />
           <StatPill
-            label="Color rows"
-            value={String(colorRows.length)}
-            tone={colorRows.length > 0 ? 'accent' : 'default'}
+            label={mergeByColor ? 'Merged colours' : 'Color rows'}
+            value={String(displayRows.length)}
+            tone={displayRows.length > 0 ? 'accent' : 'default'}
           />
         </div>
 
@@ -572,8 +648,14 @@ export function RecycleStorePage() {
             <form className="mt-3 space-y-4" onSubmit={handleTransfer}>
               <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 text-xs space-y-1">
                 <div className="flex justify-between gap-2">
-                  <span className="text-muted-foreground">Lot</span>
-                  <span className="font-mono font-semibold">{transferBatch.batchNumber}</span>
+                  <span className="text-muted-foreground">
+                    {transferBatch.isMerged ? 'Batches (FIFO)' : 'Lot'}
+                  </span>
+                  <span className="font-mono font-semibold text-right">
+                    {transferBatch.isMerged
+                      ? `${transferBatch.batchCount || 1} (${(transferBatch.batchNumbers || [transferBatch.batchNumber]).join(', ')})`
+                      : transferBatch.batchNumber}
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Color</span>
@@ -701,8 +783,14 @@ export function RecycleStorePage() {
             <form className="mt-3 space-y-4" onSubmit={reviewWriteOff}>
               <div className="rounded-xl border border-zinc-200 bg-zinc-50/80 p-3 text-xs space-y-1">
                 <div className="flex justify-between gap-2">
-                  <span className="text-muted-foreground">Lot</span>
-                  <span className="font-mono font-semibold">{writeOffBatch.batchNumber}</span>
+                  <span className="text-muted-foreground">
+                    {writeOffBatch.isMerged ? 'Batches (FIFO)' : 'Lot'}
+                  </span>
+                  <span className="font-mono font-semibold text-right">
+                    {writeOffBatch.isMerged
+                      ? `${writeOffBatch.batchCount || 1} (${(writeOffBatch.batchNumbers || [writeOffBatch.batchNumber]).join(', ')})`
+                      : writeOffBatch.batchNumber}
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-muted-foreground">Material</span>
@@ -790,8 +878,16 @@ export function RecycleStorePage() {
                 <p>
                   Write off{' '}
                   <span className="font-bold tabular-nums">{fmt(writeOffQtyNum, 1)} kg</span> of{' '}
-                  <span className="font-semibold">{writeOffBatch.colorLabel}</span> from lot{' '}
-                  <span className="font-mono font-bold">{writeOffBatch.batchNumber}</span>?
+                  <span className="font-semibold">{writeOffBatch.colorLabel}</span>{' '}
+                  {writeOffBatch.isMerged ? (
+                    <>across {writeOffBatch.batchCount || 1} batches (FIFO)</>
+                  ) : (
+                    <>
+                      from lot{' '}
+                      <span className="font-mono font-bold">{writeOffBatch.batchNumber}</span>
+                    </>
+                  )}
+                  ?
                 </p>
                 <p className="tabular-nums text-red-700">
                   {fmt(writeOffRemaining, 1)} kg will remain for this color in the Recycle Store.

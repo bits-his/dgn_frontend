@@ -1806,7 +1806,7 @@ export function BatchDetailPage() {
               <h2 className="text-base font-semibold text-zinc-900">Colors &amp; Recycling Progression</h2>
               <p className="text-xs text-[var(--ink-muted)] mt-0.5">
                 {batch.batchType === 'CRUSH'
-                  ? 'Same bat from crushing · Wash crushed kg, then recycle washed kg'
+                  ? 'Same batch from crushing · Wash crushed kg, then recycle washed kg'
                   : batch.batchType === 'WASH'
                   ? 'Washed colours · Ready for re-crushing'
                   : 'Re-crushed colours · Ready for recycle or material store'}

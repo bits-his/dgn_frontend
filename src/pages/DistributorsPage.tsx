@@ -76,7 +76,8 @@ export type DistributorRow = {
   materialCredit?: DistributorCredit | null
   advanceBalance?: number
   notes: string | null
-  distributorKind: 'INTERNAL' | 'EXTERNAL' | 'BUSINESS' | 'SHOP'
+  distributorKind: 'INTERNAL' | 'EXTERNAL' | 'BUSINESS' | 'SHOP' | 'FACTORY'
+  siblingOrganizationId?: number | null
   minOrderQty?: number | null
   isActive: boolean
   outletStock?: {
@@ -123,6 +124,7 @@ export function kindLabel(kind?: string | null) {
   if (k === 'INTERNAL') return 'Distributor'
   if (k === 'BUSINESS') return 'Business'
   if (k === 'SHOP') return 'Market shop'
+  if (k === 'FACTORY') return 'Factory'
   return 'Customer'
 }
 
@@ -155,13 +157,17 @@ export function DistributorsPage() {
   const canEdit = hasPermission(user, 'sales.create') || hasPermission(user, 'masters.manage')
   const canSell = hasPermission(user, 'sales.create')
   const crushedSalesOn = Boolean(user?.organization?.allowCrushedMaterialSale)
+  const rawSalesOn = Boolean(user?.organization?.allowRawMaterialSale)
+  const isRecycleOnlyOrg = ['RECYCLING', 'WASH_ONLY'].includes(
+    String(user?.organization?.factoryType || '').toUpperCase(),
+  )
   const qc = useQueryClient()
   const [form, setForm] = useState<FormState>(emptyForm)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [showInactive, setShowInactive] = useState(false)
-  const [filter, setFilter] = useState<'all' | 'internal' | 'external' | 'shop' | 'owing' | 'limit' | 'material'>(
+  const [filter, setFilter] = useState<'all' | 'internal' | 'external' | 'shop' | 'factory' | 'owing' | 'limit' | 'material'>(
     'all',
   )
   const [addOpen, setAddOpen] = useState(false)
@@ -183,6 +189,9 @@ export function DistributorsPage() {
         return false
       }
       if (filter === 'shop' && String(row.distributorKind || '').toUpperCase() !== 'SHOP') {
+        return false
+      }
+      if (filter === 'factory' && String(row.distributorKind || '').toUpperCase() !== 'FACTORY') {
         return false
       }
       if (
@@ -524,9 +533,11 @@ export function DistributorsPage() {
               >
                 <Link
                   to={
-                    crushedSalesOn && row.original.isMaterialCustomer
-                      ? `/pellet-sales/new?tab=crushed&customer=${row.original.id}`
-                      : `/sales/new?distributor=${encodeURIComponent(row.original.code)}`
+                    isRecycleOnlyOrg
+                      ? `/pellet-sales/new?${crushedSalesOn && !rawSalesOn ? 'tab=crushed&' : ''}customer=${row.original.id}`
+                      : crushedSalesOn && row.original.isMaterialCustomer
+                        ? `/pellet-sales/new?tab=crushed&customer=${row.original.id}`
+                        : `/sales/new?distributor=${encodeURIComponent(row.original.code)}`
                   }
                 >
                   {String(row.original.distributorKind || '').toUpperCase() === 'SHOP'
@@ -547,7 +558,7 @@ export function DistributorsPage() {
         ),
       },
     ],
-    [canSell, crushedSalesOn]
+    [canSell, crushedSalesOn, rawSalesOn, isRecycleOnlyOrg]
   )
 
   if (isOutletScoped(user)) {
@@ -659,7 +670,7 @@ export function DistributorsPage() {
               <Select
                 value={filter}
                 onValueChange={(val) =>
-                  setFilter(val as 'all' | 'internal' | 'external' | 'shop' | 'owing' | 'limit' | 'material')
+                  setFilter(val as 'all' | 'internal' | 'external' | 'shop' | 'factory' | 'owing' | 'limit' | 'material')
                 }
               >
                 <SelectTrigger className="w-full h-8 text-xs font-semibold">
@@ -668,6 +679,10 @@ export function DistributorsPage() {
                 <SelectContent>
                   <SelectItem value="all">All distributors ({distributors.data?.length ?? 0})</SelectItem>
                   <SelectItem value="internal">Internal network</SelectItem>
+                  {(user?.organization?.parentId ||
+                    (distributors.data || []).some((d) => String(d.distributorKind || '').toUpperCase() === 'FACTORY')) && (
+                    <SelectItem value="factory">Sister factories</SelectItem>
+                  )}
                   {user?.organization?.enableMarketShops !== false && (
                     <SelectItem value="shop">Market shops</SelectItem>
                   )}
@@ -747,9 +762,11 @@ export function DistributorsPage() {
                       <Button asChild size="sm" className="h-7 px-2.5 text-[11px] font-semibold">
                         <Link
                           to={
-                            crushedSalesOn && row.isMaterialCustomer
-                              ? `/pellet-sales/new?tab=crushed&customer=${row.id}`
-                              : `/sales/new?distributor=${encodeURIComponent(row.code)}`
+                            isRecycleOnlyOrg
+                              ? `/pellet-sales/new?${crushedSalesOn && !rawSalesOn ? 'tab=crushed&' : ''}customer=${row.id}`
+                              : crushedSalesOn && row.isMaterialCustomer
+                                ? `/pellet-sales/new?tab=crushed&customer=${row.id}`
+                                : `/sales/new?distributor=${encodeURIComponent(row.code)}`
                           }
                         >
                           {isShop ? 'Issue' : 'Sell'}
