@@ -857,7 +857,7 @@ export function NewSalePage() {
               const tiers = multiPricing ? priceTiersOf(product) : []
               const dozenPrice = dozenPriceForSale(product, input, multiPricing)
               const unitPriceNum = pieceUom ? 0 : unitPriceForSale(product, input, multiPricing)
-              const lineTotal = saleLineTotal(enteredQty, unitPriceNum, pieceUom, per)
+              const lineTotal = saleLineTotal(enteredQty, dozenPrice, pieceUom, per, unitPriceNum || undefined)
               const costTotal = enteredQty * (product.unitCost || 0)
               const lineMargin = lineTotal - costTotal
               const lineMarginPct = lineTotal > 0 ? (lineMargin / lineTotal) * 100 : 0
