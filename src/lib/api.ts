@@ -133,6 +133,7 @@ api.interceptors.response.use(
       const signedIn = getStoredUser()
       console.warn('[auth] Logging out after confirmed 401 from:', requestPath)
       queryClient.clear()
+      void import('@/lib/queryPersist').then((mod) => mod.clearPersistedQueryCache())
       localStorage.removeItem('dgn_token')
       localStorage.removeItem('dgn_user')
       localStorage.removeItem('dgn_active_org_id')

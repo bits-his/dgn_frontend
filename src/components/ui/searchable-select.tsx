@@ -2,6 +2,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { shouldAutoFocusSearch, usePressSelect } from '@/lib/pressSelect'
 
 export type SearchableSelectOption = {
   value: string
@@ -53,6 +54,7 @@ export function SearchableSelect({
   const menuRef = React.useRef<HTMLDivElement>(null)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
   const [menuPos, setMenuPos] = React.useState({ top: 0, left: 0, width: 0, maxHeight: 240 })
+  const pressSelect = usePressSelect()
 
   const selected = options.find((opt) => opt.value === value) ?? null
 
@@ -132,7 +134,9 @@ export function SearchableSelect({
     setOpen(next)
     onOpenChange?.(next)
     if (next) {
-      setTimeout(() => searchInputRef.current?.focus(), 60)
+      if (shouldAutoFocusSearch()) {
+        setTimeout(() => searchInputRef.current?.focus(), 60)
+      }
     } else {
       setQuery('')
     }
@@ -201,7 +205,7 @@ export function SearchableSelect({
       </div>
 
       <ul
-        className="overflow-y-auto p-1 text-xs"
+        className="overflow-y-auto overscroll-contain touch-pan-y p-1 text-xs"
         style={{ maxHeight: portal ? menuPos.maxHeight : 240 }}
       >
         {filtered.length === 0 ? (
@@ -216,14 +220,9 @@ export function SearchableSelect({
                 key={opt.value}
                 role="option"
                 aria-selected={isSelected}
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  handleSelect(opt.value)
-                }}
+                onPointerDown={pressSelect.onPointerDown}
                 onClick={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
+                  if (!pressSelect.consumeClick(e)) return
                   handleSelect(opt.value)
                 }}
                 className={cn(

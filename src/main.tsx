@@ -4,13 +4,17 @@ import './index.css'
 import App from './App.tsx'
 import { registerServiceWorker } from './registerServiceWorker'
 import { LanguageProvider } from './i18n/LanguageContext'
+import { restoreQueryCache, startQueryCachePersistence } from './lib/queryPersist'
 
 registerServiceWorker()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <LanguageProvider>
-      <App />
-    </LanguageProvider>
-  </StrictMode>,
-)
+void restoreQueryCache().finally(() => {
+  startQueryCachePersistence()
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>
+    </StrictMode>,
+  )
+})

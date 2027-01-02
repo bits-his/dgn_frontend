@@ -6,6 +6,7 @@ import * as React from 'react'
 import { Check, ChevronDown, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSortColors, type SortColorItem } from '@/hooks/useSortColors'
+import { shouldAutoFocusSearch, usePressSelect } from '@/lib/pressSelect'
 
 type Color = SortColorItem
 
@@ -35,6 +36,7 @@ export function ColorCombobox({
   const containerRef = React.useRef<HTMLDivElement>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
   const ignoreToggleRef = React.useRef(false)
+  const pressSelect = usePressSelect()
 
   const { colors: sortColors, hexOf } = useSortColors()
   const selected = sortColors.find((c) => c.code === value) ?? null
@@ -95,7 +97,9 @@ export function ColorCombobox({
     const next = !open
     setOpen(next)
     if (next) {
-      setTimeout(() => inputRef.current?.focus(), 50)
+      if (shouldAutoFocusSearch()) {
+        setTimeout(() => inputRef.current?.focus(), 50)
+      }
     } else {
       setQuery('')
     }
@@ -183,7 +187,7 @@ export function ColorCombobox({
           </div>
 
           {/* Options list */}
-          <ul className="max-h-60 overflow-y-auto py-1">
+          <ul className="max-h-60 overflow-y-auto overscroll-contain touch-pan-y py-1">
             {filtered.length === 0 && (
               <li className="px-3 py-4 text-center text-sm text-zinc-400">No colours found.</li>
             )}
@@ -194,9 +198,9 @@ export function ColorCombobox({
                   key={color.code}
                   role="option"
                   aria-selected={isSelected}
-                  onPointerDown={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
+                  onPointerDown={pressSelect.onPointerDown}
+                  onClick={(e) => {
+                    if (!pressSelect.consumeClick(e)) return
                     handleSelect(color)
                   }}
                   className={cn(

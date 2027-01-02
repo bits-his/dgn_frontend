@@ -101,8 +101,21 @@ type DistributorCreditView = {
 
 // money() imported from ./sales/shared
 
+function round2(n: number) {
+  return +Number(n || 0).toFixed(2)
+}
+
 function round3(n: number) {
   return +Number(n || 0).toFixed(3)
+}
+
+function saleLineTotal(qty: number, unitPrice: number, pieceUom: boolean, perDozen: number) {
+  if (pieceUom) {
+    const dozenPrice = dozenPriceFromUnit(unitPrice, perDozen)
+    const dozens = perDozen > 0 ? qty / perDozen : 0
+    return round2(dozens * dozenPrice)
+  }
+  return round2(qty * unitPrice)
 }
 
 function productStockKey(batch: Pick<SellableBatch, 'productId' | 'productName' | 'uom'>) {
@@ -444,7 +457,7 @@ export function NewSalePage() {
           product,
           qty: qtyNum,
           unitPrice: unitPriceNum,
-          lineTotal: qtyNum * unitPriceNum,
+          lineTotal: saleLineTotal(qtyNum, unitPriceNum, isPieceUom(product.uom), product.unitsPerDozen),
           lineCost: qtyNum * (product.unitCost || 0),
         })
       }
@@ -808,7 +821,7 @@ export function NewSalePage() {
               const tiers = multiPricing ? priceTiersOf(product) : []
               const unitPriceNum = unitPriceForSale(product, input, multiPricing)
               const dozenPrice = dozenPriceFromUnit(unitPriceNum, per)
-              const lineTotal = enteredQty * unitPriceNum
+              const lineTotal = saleLineTotal(enteredQty, unitPriceNum, pieceUom, per)
               const costTotal = enteredQty * (product.unitCost || 0)
               const lineMargin = lineTotal - costTotal
               const lineMarginPct = lineTotal > 0 ? (lineMargin / lineTotal) * 100 : 0
