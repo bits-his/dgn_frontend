@@ -65,6 +65,9 @@ import { BankAccountsPage } from '@/pages/BankAccountsPage'
 import { ExpensesPage } from '@/pages/ExpensesPage'
 import { LabourPage } from '@/pages/LabourPage'
 import { AttendancePage } from '@/pages/AttendancePage'
+import { LiveAttendancePage } from '@/pages/LiveAttendancePage'
+import { AttendanceDevicesPage } from '@/pages/AttendanceDevicesPage'
+import { AttendanceDeviceDetailPage } from '@/pages/AttendanceDeviceDetailPage'
 import { OperatorWorkPage } from '@/pages/OperatorWorkPage'
 import { PayrollPage, PayrollRunPage } from '@/pages/PayrollPage'
 import { OverheadPage } from '@/pages/OverheadPage'
@@ -186,6 +189,9 @@ function App() {
                 <Route path="/processing-money" element={<ProcessingMoneyPage />} />
                 <Route path="/bank-accounts" element={<BankAccountsPage />} />
                 <Route path="/attendance" element={<AttendancePage />} />
+                <Route path="/attendance/live" element={<LiveAttendancePage />} />
+                <Route path="/settings/attendance-devices" element={<AttendanceDevicesPage />} />
+                <Route path="/settings/attendance-devices/:id" element={<AttendanceDeviceDetailPage />} />
                 <Route path="/staff" element={<LabourPage directory="staff" />} />
                 <Route path="/operators/:id" element={<OperatorWorkPage />} />
                 <Route path="/operators" element={<LabourPage directory="operators" />} />

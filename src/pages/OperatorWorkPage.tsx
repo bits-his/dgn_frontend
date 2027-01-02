@@ -15,6 +15,7 @@ import {
 } from '@/lib/dateRange'
 import { formatDate } from '@/lib/dates'
 import { fmtDozenPcs } from '@/lib/units'
+import { EmployeeBiometricPanel } from '@/components/EmployeeBiometricPanel'
 
 type WorkRow = {
   id: string
@@ -222,6 +223,8 @@ export function OperatorWorkPage() {
         <p className="text-xs text-zinc-500">
           Showing work for <span className="font-semibold text-zinc-800">{rangeLabelText}</span>
         </p>
+
+        <EmployeeBiometricPanel employeeId={employee.id} />
 
         <div className="grid grid-cols-2 gap-1.5">
           <div className="rounded-lg border border-zinc-200 bg-white p-2.5 shadow-xs">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Save } from 'lucide-react'
+import { Save, ScanLine } from 'lucide-react'
 import { api } from '@/lib/api'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -101,9 +101,70 @@ export function AttendancePage() {
     <PageLayout
       title="Attendance"
       description="Mark who worked. Wages calculate later on Payroll."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/attendance/live">Live monitoring</Link>
+          </Button>
+          {canManage ? (
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/settings/attendance-devices">
+                <ScanLine className="size-3.5" />
+                Attendance devices
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      }
     >
+      <BiometricAttendanceStrip />
       <AttendanceSheet canManage={canManage} />
     </PageLayout>
+  )
+}
+
+function BiometricAttendanceStrip() {
+  const query = useQuery({
+    queryKey: ['attendance-device-dashboard'],
+    queryFn: async () => {
+      const { data } = await api.get('/attendance-devices/dashboard')
+      return data.data as {
+        registered: number
+        online: number
+        offline: number
+        totalTransactions: number
+        failedEvents: number
+        lastSyncAt: string | null
+        nextStep?: string
+      }
+    },
+    refetchInterval: 4000,
+  })
+  const dash = query.data
+  if (!dash || dash.registered === 0) return null
+  return (
+    <div className="mb-4 space-y-2">
+      {dash.nextStep ? (
+        <Link to="/settings/attendance-devices" className="block rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-950">
+          SF300: {dash.nextStep}
+        </Link>
+      ) : null}
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {[
+          ['Devices', dash.registered],
+          ['Online', dash.online],
+          ['Offline', dash.offline],
+          ['Scans', dash.totalTransactions],
+          ['Failed', dash.failedEvents],
+          ['Last sync', dash.lastSyncAt ? new Date(dash.lastSyncAt).toLocaleString() : '—'],
+        ].map(([label, value]) => (
+          <div key={String(label)} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <div className="text-[11px] uppercase tracking-wide text-slate-500">{label}</div>
+            <div className="text-sm font-semibold text-slate-900">{value}</div>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

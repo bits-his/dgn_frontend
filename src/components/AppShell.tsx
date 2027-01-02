@@ -168,6 +168,8 @@ const MENU_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   bank_accounts: Landmark,
   expenses: Receipt,
   attendance: ClipboardCheck,
+  attendance_live: ClipboardCheck,
+  attendance_devices: ClipboardCheck,
   staff: Users,
   operators: HardHat,
   payroll: Wallet,

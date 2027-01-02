@@ -23,6 +23,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import CustomTable1 from '@/components/CustomTable1'
+import { EmployeeBiometricPanel } from '@/components/EmployeeBiometricPanel'
 import { hasPermission } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import {
@@ -90,6 +91,9 @@ type Employee = {
   shiftNames?: string[]
   isActive: boolean
   createdAt?: string | null
+  enrolled?: boolean
+  enrollmentStatus?: string | null
+  deviceUserId?: string | null
   access?: EmployeeAccess | null
 }
 
@@ -256,6 +260,11 @@ function Workforce({
             ) : (
               <p className="font-semibold text-xs text-zinc-900">{row.original.name}</p>
             )}
+            {row.original.enrolled ? (
+              <span className="mt-1 inline-flex rounded-full border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                Enrolled
+              </span>
+            ) : null}
           </div>
         ),
       },
@@ -1564,6 +1573,8 @@ function EditEmployeeForm({
           ))}
         </div>
       </div>
+
+      <EmployeeBiometricPanel employeeId={employee.id} />
 
       {error && <p className="text-xs text-red-600 font-medium">{error}</p>}
 
