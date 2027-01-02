@@ -101,11 +101,11 @@ function qtyLabel(qty: number, uom?: string | null) {
 export function InventoryPage() {
   const user = useAuthStore((s) => s.user)
   const canAdjust = hasPermission(user, 'inventory.adjust')
-  const canAddInitialStock =
-    canAdjust &&
-    (user?.roleCode === 'ADMIN' ||
-      user?.roleCode === 'FACTORY_MANAGER' ||
-      Boolean(user?.isPlatformAdmin))
+  const roleCode = String(user?.roleCode || '').toUpperCase()
+  const canAddInitialStock = Boolean(
+    user?.isPlatformAdmin ||
+      (!user?.outletCustomerId && (roleCode === 'ADMIN' || roleCode === 'FACTORY_MANAGER')),
+  )
   const queryClient = useQueryClient()
   const [tab] = useState<TabKey>('finished')
   const [search, setSearch] = useState('')
@@ -126,7 +126,7 @@ export function InventoryPage() {
       const { data } = await api.get('/masters/products')
       return (data.data || []) as ProductOption[]
     },
-    enabled: canAdjust && tab === 'finished',
+    enabled: (canAdjust || canAddInitialStock) && tab === 'finished',
   })
 
   const materials = useQuery({

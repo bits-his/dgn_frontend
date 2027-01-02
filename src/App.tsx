@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, type ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { queryClient } from '@/lib/queryClient'
 import { api } from '@/lib/api'
@@ -139,6 +139,7 @@ import { TollingInvoicePage } from '@/pages/TollingInvoicePage'
 import { useAuthStore } from '@/stores/auth-store'
 import { installClearZeroOnNumberFocus } from '@/lib/clearZeroOnFocus'
 import { extractSlugFromPath, updatePwaManifest } from '@/lib/pwaManifest'
+import { consumePwaResumePath, rememberAppPath } from '@/lib/pwaResume'
 
 function HomeOrGroup() {
   const user = useAuthStore((s) => s.user)
@@ -222,6 +223,25 @@ function AuthHydrator({ children }: { children: ReactNode }) {
   return children
 }
 
+function PwaResume() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const hydrated = useAuthStore((s) => s.hydrated)
+  const user = useAuthStore((s) => s.user)
+
+  useEffect(() => {
+    if (!hydrated || !user) return
+    const resumeTo = consumePwaResumePath(location.pathname, location.search)
+    if (resumeTo) {
+      navigate(resumeTo, { replace: true })
+      return
+    }
+    rememberAppPath(location.pathname, location.search)
+  }, [hydrated, user, location.pathname, location.search, navigate])
+
+  return null
+}
+
 function App() {
   useEffect(() => {
     // Number inputs only — do not refetch every active query on focus/tab switch
@@ -237,6 +257,7 @@ function App() {
       <AuthHydrator>
         <BrowserRouter>
           <PwaManifestSync />
+          <PwaResume />
           <OfflineBanner />
           <ErrorBoundary>
           <ActivityTracker />

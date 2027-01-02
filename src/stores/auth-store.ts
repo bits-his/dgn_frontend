@@ -12,6 +12,8 @@ import {
 } from '@/lib/auth'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/queryClient'
+import { clearPersistedQueryCache } from '@/lib/queryPersist'
+import { clearRememberedAppPath } from '@/lib/pwaResume'
 
 type AuthState = {
   user: AuthUser | null
@@ -47,15 +49,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   hydrate: async () => {
     const token = getStoredToken()
     const cached = getStoredUser()
-    set({ user: cached, token, hydrated: false })
     if (!token) {
-      set({ hydrated: true })
+      set({ user: null, token: null, hydrated: true })
       return
     }
+    // Phones often kill a minimized PWA. Show the cached session immediately
+    // instead of blocking the whole app on /auth/me.
+    set({ user: cached, token, hydrated: Boolean(cached) })
     try {
       const { data } = await api.get('/auth/me')
       if (cached?.organization?.id && data?.organization?.id && cached.organization.id !== data.organization.id) {
         queryClient.clear()
+        void clearPersistedQueryCache()
       }
       storeSession(token, data)
       set({ user: data, token, hydrated: true })
@@ -65,6 +70,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Keep the session on temporary network blips, 502s, or backend restarts.
       if (status === 401) {
         clearSession()
+        clearRememberedAppPath()
+        void clearPersistedQueryCache()
         set({ user: null, token: null, hydrated: true })
       } else {
         set({ user: cached, token, hydrated: true })
@@ -127,6 +134,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     queryClient.clear()
     clearSession()
+    clearRememberedAppPath()
+    void clearPersistedQueryCache()
     set({ user: null, token: null })
   },
 }))

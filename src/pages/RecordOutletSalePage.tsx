@@ -298,7 +298,11 @@ export function RecordOutletSalePage() {
           pcs: input.pcs || (remPcs > 0 ? String(remPcs) : ''),
           unitPrice,
           dozenPrice,
-          lineTotal: Math.round(qty * unitPrice * 100) / 100,
+          lineTotal: isPiece
+            ? Math.round(
+                (Math.floor(qty / per) * dozenPrice + (qty % per) * unitPrice) * 100,
+              ) / 100
+            : Math.round(qty * unitPrice * 100) / 100,
           exceeded: qty > row.remaining + 0.0001,
         }
       })
@@ -672,10 +676,14 @@ export function RecordOutletSalePage() {
               const enteredQty = Number(input.qty) || 0
               const isSelected = enteredQty > 0
               const unitPriceNum = Number(input.unitPrice) || 0
-              const lineTotal = Math.round(enteredQty * unitPriceNum * 100) / 100
               const isExceeded = enteredQty > row.remaining + 0.0001
               const isPiece = isPieceUom(row.uom)
               const per = perDozenOf(row.unitsPerDozen)
+              const dozenPriceNum =
+                Number(input.dozenPrice) || (unitPriceNum > 0 ? dozenPriceFromUnit(unitPriceNum, per) : 0)
+              const lineTotal = isPiece
+                ? Math.round((Math.floor(enteredQty / per) * dozenPriceNum + (enteredQty % per) * unitPriceNum) * 100) / 100
+                : Math.round(enteredQty * unitPriceNum * 100) / 100
 
               return (
                 <div

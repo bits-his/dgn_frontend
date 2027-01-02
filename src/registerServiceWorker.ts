@@ -4,13 +4,33 @@ export function registerServiceWorker() {
     return;
   }
 
-  window.addEventListener('load', () => {
+  // Vite dev serves unhashed modules. A cache-first worker would pin stale files.
+  if (import.meta.env.DEV) {
+    void navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((registration) => {
+        void registration.unregister();
+      });
+    });
+    if (typeof caches !== 'undefined') {
+      void caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))));
+    }
+    return;
+  }
+
+  const register = () => {
     navigator.serviceWorker
       .register('/sw.js')
       .then((registration) => {
         console.log('[PWA] Service Worker registered with scope:', registration.scope);
 
-        // Check for updates
+        const refreshWorker = () => {
+          void registration.update();
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') refreshWorker();
+        });
+        window.addEventListener('focus', refreshWorker);
+
         registration.addEventListener('updatefound', () => {
           const installingWorker = registration.installing;
           if (installingWorker) {
@@ -26,5 +46,8 @@ export function registerServiceWorker() {
       .catch((error) => {
         console.warn('[PWA] Service Worker registration failed:', error);
       });
-  });
+  };
+
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register);
 }
