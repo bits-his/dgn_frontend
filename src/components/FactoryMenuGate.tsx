@@ -8,7 +8,9 @@ function menuKeyForPath(pathname: string) {
   )
   if (match) return match.key
   if (pathname.startsWith('/pellet-sales') || pathname.startsWith('/crushed-sales')) return 'sales'
-  if (pathname.startsWith('/analytics') || pathname.startsWith('/reports')) return 'analytics'
+  if (pathname.startsWith('/reports')) return 'reports'
+  if (pathname.startsWith('/analytics')) return 'analytics'
+  if (pathname.startsWith('/overhead') || pathname.startsWith('/costs/overhead')) return 'overhead'
   if (pathname.startsWith('/qc')) return 'qc'
   if (pathname.startsWith('/wallet') || pathname.startsWith('/processing-money')) return 'processing_money'
   if (pathname.startsWith('/shop/')) return 'distributors'

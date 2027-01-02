@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Check, X } from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +23,7 @@ export function RecycledSaleForm({
   onSuccess: (info: { saleNumber: string; amountPaid: number }) => void
 }) {
   const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const allowPelletSaleToProduction = Boolean(user?.organization?.allowPelletSaleToProduction)
   const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const factoryName = user?.organization?.name || 'Factory'
@@ -38,7 +40,7 @@ export function RecycledSaleForm({
   const [ok, setOk] = useState('')
 
   const lotsQuery = useQuery({
-    queryKey: ['recycle-store'],
+    queryKey: ['recycle-store', orgId],
     queryFn: async () => {
       const { data } = await api.get('/recycle-store')
       return (Array.isArray(data?.data) ? data.data : []) as Array<{
@@ -62,7 +64,7 @@ export function RecycledSaleForm({
   })
 
   const customersQuery = useQuery({
-    queryKey: ['distributors'],
+    queryKey: ['distributors', orgId],
     queryFn: async () => {
       const { data } = await api.get('/distributors')
       return (Array.isArray(data?.data) ? data.data : []) as Customer[]

@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react'
 import { api } from '@/lib/api'
 import { Field, NairaAmountInput } from '@/components/ui'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { CheckCircle2, ShieldCheck, Wallet } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -47,6 +49,7 @@ export function DistributorPaymentForm({
   advanceBalance = 0,
   unpaid = [],
   onSaved,
+  onCancel,
 }: {
   distributorIdOrCode: string | number
   distributorName?: string
@@ -54,6 +57,7 @@ export function DistributorPaymentForm({
   advanceBalance?: number
   unpaid?: UnpaidInvoice[]
   onSaved: () => void
+  onCancel?: () => void
 }) {
   const totalDebt = useMemo(() => {
     if (totalOutstanding > 0.001) return totalOutstanding
@@ -209,40 +213,46 @@ export function DistributorPaymentForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={method === 'ADVANCE' ? 'Amount to deduct from advance' : 'Amount received'}>
           <div className="space-y-1.5">
-            <NairaAmountInput
-              value={amount}
-              onChange={setAmount}
-              placeholder="0"
-            />
-            {totalDebt > 0.001 && (
-              <div className="flex items-center gap-3 text-[11px] flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setAmount(String(totalDebt))}
-                  className="font-semibold text-emerald-700 hover:underline"
-                >
-                  Pay full debt ({money(totalDebt)})
-                </button>
-                {advanceBalance > 0.001 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMethod('ADVANCE')
-                      setAmount(String(Math.min(advanceBalance, totalDebt)))
-                    }}
-                    className="font-semibold text-sky-700 hover:underline"
-                  >
-                    Pay from advance ({money(Math.min(advanceBalance, totalDebt))})
-                  </button>
-                )}
+            <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <NairaAmountInput
+                  value={amount}
+                  onChange={setAmount}
+                  placeholder="0"
+                />
               </div>
+              {totalDebt > 0.001 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 shrink-0 px-2.5 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
+                  onClick={() => setAmount(String(totalDebt))}
+                >
+                  Full
+                </Button>
+              )}
+            </div>
+            {totalDebt > 0.001 && advanceBalance > 0.001 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-[11px] font-semibold text-sky-700 border-sky-200 bg-sky-50/50 hover:bg-sky-100"
+                onClick={() => {
+                  setMethod('ADVANCE')
+                  setAmount(String(Math.min(advanceBalance, totalDebt)))
+                }}
+              >
+                Use advance ({money(Math.min(advanceBalance, totalDebt))})
+              </Button>
             )}
           </div>
         </Field>
 
         <Field label="Payment method">
           <Select value={method} onValueChange={(value) => setMethod(value as 'TRANSFER' | 'CASH' | 'POS' | 'ADVANCE')}>
-            <SelectTrigger>
+            <SelectTrigger className="h-9 text-xs bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -257,8 +267,8 @@ export function DistributorPaymentForm({
         </Field>
 
         <Field label="When received" hint="Africa/Lagos">
-          <input
-            className="dgn-input text-xs"
+          <Input
+            className="h-9 text-xs bg-white"
             type="datetime-local"
             value={receivedAt}
             onChange={(e) => setReceivedAt(e.target.value)}
@@ -270,8 +280,8 @@ export function DistributorPaymentForm({
             label={method === 'POS' ? 'POS slip / terminal ref' : 'Transfer reference'}
             hint={method === 'POS' ? 'RRN, receipt number' : 'Bank name & session ID'}
           >
-            <input
-              className="dgn-input text-xs"
+            <Input
+              className="h-9 text-xs bg-white"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder={method === 'POS' ? 'POS-8831' : 'GTBank / 9921…'}
@@ -280,8 +290,8 @@ export function DistributorPaymentForm({
           </Field>
         ) : (
           <Field label="Received from" hint="Who brought the cash">
-            <input
-              className="dgn-input text-xs"
+            <Input
+              className="h-9 text-xs bg-white"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Driver, representative…"
@@ -292,8 +302,8 @@ export function DistributorPaymentForm({
         {needsReference && (
           <div className="sm:col-span-2">
             <Field label="Notes / Memo (optional)">
-              <input
-                className="dgn-input text-xs"
+              <Input
+                className="h-9 text-xs bg-white"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Optional notes…"
@@ -364,15 +374,27 @@ export function DistributorPaymentForm({
 
       {error && <p className="text-xs font-medium text-red-700 bg-red-50 p-2 rounded">{error}</p>}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
-        <button
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+        {onCancel && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 px-3 text-xs font-semibold"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        )}
+        <Button
           type="button"
-          className="dgn-btn dgn-btn-primary"
+          size="sm"
+          className="h-8 px-3.5 text-xs font-semibold"
           disabled={saving || !(numAmount > 0)}
           onClick={submit}
         >
-          {saving ? 'Recording payment…' : `Confirm Payment of ${money(numAmount)}`}
-        </button>
+          {saving ? 'Recording…' : `Record payment (${money(numAmount)})`}
+        </Button>
       </div>
     </div>
   )

@@ -9,7 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { hasPermission } from '@/lib/auth'
+import {
+  Dialog as UiDialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { hasPermission, getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { useTranslation } from '@/i18n/LanguageContext'
 import { DistributorPaymentForm } from '@/pages/DistributorPaymentForm'
@@ -18,8 +24,10 @@ import { dozenPriceFromUnit, isPieceUom, perDozenOf, qtyDozenLabel } from '@/lib
 type SaleLine = {
   id: number
   productId?: number | null
-  batchNumber: string | null
+  batchNumber?: string | null
   productName: string | null
+  sortColor?: string | null
+  materialName?: string | null
   qty: number
   qtyReturned: number
   uom: string
@@ -56,6 +64,7 @@ type SaleDetail = {
     phone: string | null
     customerType?: string | null
     address?: string | null
+    advanceBalance?: number
   } | null
   saleType: string
   status: string
@@ -161,6 +170,7 @@ export function SaleDetailPage() {
       : '/sales'
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const canSell = hasPermission(user, 'sales.create')
   const isAdmin = user?.roleCode === 'ADMIN' || Boolean(user?.isPlatformAdmin)
   const [returningLine, setReturningLine] = useState<SaleLine | null>(null)
@@ -168,7 +178,7 @@ export function SaleDetailPage() {
   const [editOpen, setEditOpen] = useState(false)
 
   const sale = useQuery({
-    queryKey: ['sale', saleNumber],
+    queryKey: ['sale', orgId, saleNumber],
     queryFn: async () => {
       const { data } = await api.get(`/sales/${saleNumber}`)
       return data.data as SaleDetail
@@ -362,7 +372,7 @@ export function SaleDetailPage() {
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-zinc-900">
-                          {line.productName || '—'}
+                          {line.productName || line.sortColor || line.materialName || '—'}
                         </p>
                         <p className="text-[11px] text-zinc-500">
                           {line.batchNumber ? `${line.batchNumber} · ` : ''}
@@ -449,7 +459,7 @@ export function SaleDetailPage() {
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7 px-2.5 text-[11px] font-semibold gap-1"
+                    className="h-8 px-3 text-xs font-semibold gap-1.5"
                     onClick={() => setPayOpen(true)}
                   >
                     <CreditCard className="size-3.5" />
@@ -517,6 +527,7 @@ export function SaleDetailPage() {
             distributorIdOrCode={s.customer?.code || s.customer?.id || ''}
             distributorName={s.customer?.name}
             totalOutstanding={s.balanceDue}
+            advanceBalance={Number(s.customer?.advanceBalance || 0)}
             unpaid={[
               {
                 saleNumber: s.saleNumber,
@@ -527,6 +538,7 @@ export function SaleDetailPage() {
                 paymentStatus: s.paymentStatus,
               },
             ]}
+            onCancel={() => setPayOpen(false)}
             onSaved={() => {
               setPayOpen(false)
               refresh()
@@ -573,17 +585,14 @@ function Dialog({
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-6">
-      <div className="dgn-card max-h-[92vh] w-full overflow-y-auto rounded-b-none p-5 sm:max-w-2xl sm:rounded-2xl sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" className="dgn-btn dgn-btn-ghost" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        <div className="mt-4">{children}</div>
-      </div>
-    </div>
+    <UiDialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto p-4 sm:p-5">
+        <DialogHeader className="pb-2 border-b border-zinc-100">
+          <DialogTitle className="text-base font-bold">{title}</DialogTitle>
+        </DialogHeader>
+        <div className="pt-1">{children}</div>
+      </DialogContent>
+    </UiDialog>
   )
 }
 
@@ -811,8 +820,10 @@ function EditSaleDialog({
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const modalUser = useAuthStore((s) => s.user)
+  const modalOrgId = getEffectiveOrgId(modalUser)
   const customersQuery = useQuery({
-    queryKey: ['distributors'],
+    queryKey: ['distributors', modalOrgId],
     queryFn: async () => {
       const { data } = await api.get('/distributors')
       return (data.data || []) as Array<{ id: number; name: string; code?: string | null }>
@@ -820,7 +831,7 @@ function EditSaleDialog({
   })
 
   const sellableQuery = useQuery({
-    queryKey: ['sellable-batches'],
+    queryKey: ['sellable-batches', modalOrgId],
     queryFn: async () => {
       const { data } = await api.get('/sales/sellable-batches')
       return (data.data || []) as Array<{

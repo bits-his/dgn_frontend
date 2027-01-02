@@ -42,6 +42,7 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'Finance', key: 'payment_vouchers', label: 'Payment vouchers', to: '/payment-vouchers', permission: 'pv.request', nav: 'finance' },
   { group: 'Finance', key: 'bank_accounts', label: 'Bank accounts', to: '/bank-accounts', permission: 'float.give', nav: 'finance' },
   { group: 'Finance', key: 'expenses', label: 'Expenses', to: '/expenses', permission: 'expense.view', nav: 'finance' },
+  { group: 'Finance', key: 'overhead', label: 'Overhead', to: '/overhead', permission: 'costs.view', nav: 'finance' },
   // People & payroll
   { group: 'People & payroll', key: 'attendance', label: 'Attendance', to: '/attendance', permission: 'labour.view', nav: 'finance' },
   { group: 'People & payroll', key: 'payroll', label: 'Payroll', to: '/payroll', permission: 'labour.view', nav: 'finance' },
@@ -49,9 +50,9 @@ export const MENU_PAGES: MenuPage[] = [
   { group: 'People & payroll', key: 'operators', label: 'Operators', to: '/operators', permission: 'labour.view', nav: 'finance' },
   // Intelligence
   { group: 'Intelligence', key: 'dashboard', label: 'Command centre', to: '/dashboard', permission: 'dashboard.executive', nav: 'intelligence' },
-  { group: 'Intelligence', key: 'machines', label: 'Machines & maintenance', to: '/machines', permission: 'batch.view', nav: 'intelligence' },
-  { group: 'Intelligence', key: 'costs', label: 'Intelligence', to: '/intelligence', permission: 'costs.view', end: true, nav: 'intelligence' },
+  { group: 'Intelligence', key: 'reports', label: 'Factory report', to: '/reports', permission: 'dashboard.executive', nav: 'intelligence' },
   { group: 'Intelligence', key: 'analytics', label: 'Factory analytics', to: '/analytics', permission: 'dashboard.executive', nav: 'intelligence' },
+  { group: 'Intelligence', key: 'machines', label: 'Machines & maintenance', to: '/machines', permission: 'batch.view', nav: 'intelligence' },
   { group: 'Intelligence', key: 'alerts', label: 'Alerts', to: '/alerts', permission: 'alert.view', nav: 'intelligence' },
   // System
   { group: 'System', key: 'announcements', label: 'Announcements', to: '/announcements', permission: 'batch.view', nav: 'operations' },
@@ -281,6 +282,7 @@ export const ROLE_DEFAULT_MENU_ACCESS: Record<string, string[]> = {
     'pricing',
     'distributors',
     'sales_margins',
+    'reports',
     'alerts',
   ],
   FACTORY_MANAGER: ALL_KEYS,
@@ -349,5 +351,7 @@ export function userHasMenuKey(keys: string[] | undefined, menuKey: string | und
   if (!menuKey) return false
   if (!keys?.length) return false
   if (menuKey === 'analytics' && (keys.includes('analytics') || keys.includes('reports'))) return true
+  if (menuKey === 'reports' && (keys.includes('reports') || keys.includes('analytics') || keys.includes('costs'))) return true
+  if (menuKey === 'overhead' && (keys.includes('overhead') || keys.includes('costs') || keys.includes('expenses'))) return true
   return keys.includes(menuKey)
 }

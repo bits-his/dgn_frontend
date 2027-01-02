@@ -6,12 +6,13 @@ import { Card, Field, ErrorBanner } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { formatApiErrors, type ErrorItem } from '@/lib/errors'
 import { Button } from '@/components/ui/button'
+import {
+  ScrapMultiPriceGrades,
+  gradeLabelForIndex,
+  type ScrapGradeLine,
+} from '@/components/ScrapMultiPriceGrades'
 
-type PriceLine = { label: string; weightKg: string; pricePerKg: string }
-
-function gradeLabelForIndex(index: number) {
-  return index < 26 ? `Grade ${String.fromCharCode(65 + index)}` : `Grade ${index + 1}`
-}
+type PriceLine = ScrapGradeLine
 
 export function ScrapGradesPage() {
   const { id } = useParams<{ id: string }>()
@@ -203,76 +204,12 @@ export function ScrapGradesPage() {
             />
           </Field>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-slate-700">Grade amounts</p>
-              <span
-                className={`text-xs font-medium tabular-nums ${
-                  Math.abs(assignedKg - payableKg) <= 0.05 ? 'text-emerald-700' : 'text-amber-700'
-                }`}
-              >
-                {assignedKg} / {payableKg} kg assigned
-              </span>
-            </div>
-            {priceLines.map((line, idx) => (
-              <div key={idx} className="grid grid-cols-12 items-center gap-2">
-                <input
-                  className="dgn-input col-span-4 text-xs"
-                  placeholder="Label"
-                  value={line.label}
-                  onChange={(e) =>
-                    setPriceLines((prev) =>
-                      prev.map((row, i) => (i === idx ? { ...row, label: e.target.value } : row)),
-                    )
-                  }
-                />
-                <input
-                  type="number"
-                  step="any"
-                  className="dgn-input col-span-3 text-xs"
-                  placeholder="kg"
-                  value={line.weightKg}
-                  onChange={(e) =>
-                    setPriceLines((prev) =>
-                      prev.map((row, i) => (i === idx ? { ...row, weightKg: e.target.value } : row)),
-                    )
-                  }
-                />
-                <input
-                  type="number"
-                  step="any"
-                  className="dgn-input col-span-3 text-xs"
-                  placeholder="₦ / kg"
-                  value={line.pricePerKg}
-                  onChange={(e) =>
-                    setPriceLines((prev) =>
-                      prev.map((row, i) => (i === idx ? { ...row, pricePerKg: e.target.value } : row)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  disabled={priceLines.length <= 1}
-                  onClick={() => setPriceLines((prev) => prev.filter((_, i) => i !== idx))}
-                  className="col-span-2 rounded border border-slate-200 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                setPriceLines((prev) => [
-                  ...prev,
-                  { label: gradeLabelForIndex(prev.length), weightKg: '', pricePerKg: '' },
-                ])
-              }
-              className="text-xs font-semibold text-teal-700 hover:underline"
-            >
-              + Add grade
-            </button>
-          </div>
+          <ScrapMultiPriceGrades
+            availableKg={payableKg}
+            lines={priceLines}
+            onChange={setPriceLines}
+            title="Grade amounts"
+          />
         </Card>
 
         <Card className="p-3 sm:p-5">

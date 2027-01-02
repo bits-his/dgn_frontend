@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { SORT_COLORS } from '@/lib/sortColors'
 import { boughtAsLabel, materialKindLabel } from '@/lib/materialLabels'
 import { formatBusinessDate, formatDateTime } from '@/lib/dates'
-import { ArrowRight, ChevronDown, ChevronUp, Pencil, Wrench } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp, Pencil, Printer, Wrench } from 'lucide-react'
 import { PhotoGallery } from '@/components/MaintenanceLogExtras'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
 import type { PhotoMeta } from '@/lib/photoLocation'
@@ -965,6 +965,21 @@ export function BatchDetailPage() {
         </Button>
       ) : null
 
+    const printAction = receipt?.id ? (
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-8 shrink-0 px-2.5 text-xs font-semibold cursor-pointer sm:px-3"
+        asChild
+      >
+        <Link to={`/receiving/${receipt.id}/report`}>
+          <Printer className="h-3.5 w-3.5 shrink-0" />
+          <span className="sm:hidden">Summary</span>
+          <span className="hidden sm:inline">Purchase summary</span>
+        </Link>
+      </Button>
+    ) : null
+
     const editAction =
       receipt?.id && receipt.editable !== false ? (
         <Button
@@ -1282,8 +1297,9 @@ export function BatchDetailPage() {
         backLabel="Back"
         onBack={() => navigate(-1)}
         actions={
-          editAction || gradesAction || nextAction ? (
+          printAction || editAction || gradesAction || nextAction ? (
             <div className="flex items-center gap-2">
+              {printAction}
               {gradesAction}
               {editAction}
               {nextAction}

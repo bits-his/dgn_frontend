@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Plus, Eye, Pencil, Trash2, Layers } from 'lucide-react'
+import { Plus, Eye, Pencil, Trash2, Layers, Printer } from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import CustomTable1 from '@/components/CustomTable1'
@@ -115,7 +116,7 @@ export function ScrapReceivingListPage() {
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [gradesFilter, setGradesFilter] = useState<'all' | 'pending'>('all')
   const isMultiPriceMode = user?.organization?.scrapBuyMode === 'MULTI_PRICE_EXCLUDE_WASTE'
-  const orgId = user?.organization?.id ?? 0
+  const orgId = getEffectiveOrgId(user)
   const receiptsQuery = useQuery({
     queryKey: ['scrap-receipts', orgId],
     queryFn: async () => {
@@ -379,6 +380,16 @@ export function ScrapReceivingListPage() {
               >
                 <Eye className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                 <span>View</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs font-medium cursor-pointer"
+                title="View & print scrap purchase summary"
+                onClick={() => navigate(`/receiving/${receiptId}/report`)}
+              >
+                <Printer className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <span className="hidden sm:inline">Summary</span>
               </Button>
               {row.original.gradesPending || row.original.wastePending ? (
                 <Button

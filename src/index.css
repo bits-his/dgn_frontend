@@ -211,7 +211,13 @@ h3 {
 
 /* Screen + print share the same document padding so invoice and receipt match. */
 .dgn-doc {
-  padding: 2rem;
+  padding: 0.9rem;
+}
+
+@media (min-width: 640px) {
+  .dgn-doc {
+    padding: 2rem;
+  }
 }
 
 @media print {

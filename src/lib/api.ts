@@ -70,7 +70,11 @@ api.interceptors.response.use(
     const storedOrg = Number(getStoredUser()?.organization?.id || 0)
     const requestedOrg = Number(response.config?.headers?.['X-Organization-Id'] || 0)
     const scopedRead = requestedOrg > 0 && requestedOrg === headerOrg && requestedOrg !== storedOrg
-    if (headerOrg > 0 && storedOrg > 0 && headerOrg !== storedOrg && !scopedRead) {
+    if (requestedOrg > 0 && headerOrg > 0 && requestedOrg !== headerOrg) {
+      // Backend fell back to the user's permitted factory because requestedOrg was stale/unauthorised.
+      localStorage.setItem('dgn_active_org_id', String(headerOrg))
+      queryClient.clear()
+    } else if (headerOrg > 0 && storedOrg > 0 && headerOrg !== storedOrg && !scopedRead) {
       queryClient.clear()
     }
     return response

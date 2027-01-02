@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
+import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import { cn } from '@/lib/utils'
 
@@ -43,8 +45,10 @@ function fmt(n: number) {
 }
 
 export function SalesMarginPage({ embedded = false }: { embedded?: boolean }) {
+  const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const overview = useQuery({
-    queryKey: ['sales-overview'],
+    queryKey: ['sales-overview', orgId],
     queryFn: async () => {
       const { data } = await api.get('/sales/overview')
       return data.data as Overview

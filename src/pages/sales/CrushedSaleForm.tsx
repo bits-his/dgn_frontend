@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, Check, X } from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +24,7 @@ export function CrushedSaleForm({
   onSuccess: (info: { saleNumber: string; amountPaid: number }) => void
 }) {
   const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const mergeByColor = Boolean(user?.organization?.mergeRecycleStoreByColor)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -38,7 +40,7 @@ export function CrushedSaleForm({
   const initialBatch = searchParams.get('batch') || ''
 
   const lotsQuery = useQuery({
-    queryKey: ['crushed-stock'],
+    queryKey: ['crushed-stock', orgId],
     queryFn: async () => {
       const { data } = await api.get('/crushed-stock')
       return (Array.isArray(data?.data) ? data.data : []) as Array<{
@@ -60,7 +62,7 @@ export function CrushedSaleForm({
   })
 
   const customersQuery = useQuery({
-    queryKey: ['distributors'],
+    queryKey: ['distributors', orgId],
     queryFn: async () => {
       const { data } = await api.get('/distributors')
       return (Array.isArray(data?.data) ? data.data : []) as Customer[]

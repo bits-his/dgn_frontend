@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import { InitialRmStockDialog } from '@/components/InitialRmStockDialog'
@@ -151,6 +152,7 @@ export function RecycleStorePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const canAddInitialStock = Boolean(
     user?.isPlatformAdmin || user?.roleCode === 'ADMIN' || user?.roleCode === 'FACTORY_MANAGER',
   )
@@ -173,7 +175,7 @@ export function RecycleStorePage() {
   const [writingOff, setWritingOff] = useState(false)
 
   const recycleStoreQuery = useQuery({
-    queryKey: ['recycle-store'],
+    queryKey: ['recycle-store', orgId],
     queryFn: async () => {
       const { data } = await api.get('/recycle-store')
       return (data.data || []) as BatchItem[]
