@@ -1013,11 +1013,6 @@ export function NewSalePage() {
                         Exceeds stock ({qtyDozenLabel(product.qtyAvailable, product.uom, per)})
                       </p>
                     )}
-                    {!isShopIssue && unitPriceNum <= 0 && (
-                      <p className="text-[10px] text-amber-700 mt-0.5">
-                        Set this on Product pricing first
-                      </p>
-                    )}
 
                     {/* Live Line Calculation */}
                     {isSelected && (
