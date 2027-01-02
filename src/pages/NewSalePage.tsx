@@ -51,8 +51,9 @@ type SellableBatch = {
   unitCost: number | null
   sellingPrice?: number | null
   standardPrice?: number | null
+  dozenPrice?: number | null
   unitsPerDozen?: number | null
-  priceTiers?: Array<{ label: string; price: number }> | null
+  priceTiers?: Array<{ label: string; price: number; dozen?: number }> | null
   // API now returns one row per product with all contributing batches embedded
   batches?: {
     batchId: number
@@ -73,8 +74,9 @@ type SellableProduct = {
   unitCost: number | null
   sellingPrice: number | null
   standardPrice: number | null
+  dozenPrice: number | null
   unitsPerDozen: number
-  priceTiers: Array<{ label: string; price: number }>
+  priceTiers: Array<{ label: string; price: number; dozen?: number }>
   batches: SellableBatch[]
 }
 
@@ -109,23 +111,35 @@ function round3(n: number) {
   return +Number(n || 0).toFixed(3)
 }
 
-function saleLineTotal(qty: number, unitPrice: number, pieceUom: boolean, perDozen: number) {
-  if (pieceUom) {
-    const dozenPrice = dozenPriceFromUnit(unitPrice, perDozen)
-    const dozens = perDozen > 0 ? qty / perDozen : 0
-    return round2(dozens * dozenPrice)
-  }
-  return round2(qty * unitPrice)
+function saleLineTotal(qty: number, dozenPrice: number, pieceUom: boolean, perDozen: number, unitPrice?: number) {
+  if (pieceUom) return round2((perDozen > 0 ? qty / perDozen : 0) * dozenPrice)
+  return round2(qty * (unitPrice ?? dozenPrice))
 }
 
 function productStockKey(batch: Pick<SellableBatch, 'productId' | 'productName' | 'uom'>) {
   return `${batch.productId ?? 'none'}::${batch.productName || 'Finished Product'}::${batch.uom || 'pcs'}`
 }
 
-function priceTiersOf(row: { priceTiers?: Array<{ label: string; price: number }> | null }) {
+function priceTiersOf(row: { priceTiers?: Array<{ label: string; price: number; dozen?: number }> | null }) {
   return (row.priceTiers || []).filter((tier) => String(tier.label || '').trim() && Number(tier.price) > 0)
 }
 
+/** Dozen price straight from the API row/tier — the client never rebuilds it from a unit price. */
+function dozenPriceForSale(
+  product: Pick<SellableProduct, 'dozenPrice' | 'priceTiers' | 'unitsPerDozen'>,
+  input: ProductSaleInput | undefined,
+  multiPricing: boolean,
+) {
+  const tiers = priceTiersOf(product)
+  if (multiPricing && tiers.length > 0) {
+    const idx = Number(input?.tierIndex)
+    const chosen = Number.isInteger(idx) && tiers[idx] ? tiers[idx] : tiers[0]
+    if (chosen?.dozen && chosen.dozen > 0) return chosen.dozen
+    return dozenPriceFromUnit(Number(chosen.price) || 0, product.unitsPerDozen)
+  }
+  if (product.dozenPrice && product.dozenPrice > 0) return product.dozenPrice
+  return 0
+}
 function unitPriceForSale(
   product: Pick<SellableProduct, 'standardPrice' | 'sellingPrice' | 'priceTiers'>,
   input: ProductSaleInput | undefined,
@@ -198,6 +212,7 @@ function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
         unitCost: row.unitCost,
         sellingPrice: row.sellingPrice ?? null,
         standardPrice: row.standardPrice ?? null,
+        dozenPrice: row.dozenPrice ?? null,
         unitsPerDozen: perDozenOf(row.unitsPerDozen),
         priceTiers: priceTiersOf(row),
         batches: batchList,
@@ -206,24 +221,32 @@ function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
     .sort((a, b) => a.productName.localeCompare(b.productName))
 }
 
-function allocateQtyToBatches(product: SellableProduct, qty: number, unitPrice: number, pricing?: { dozenPrice?: number; tierLabel?: string | null }) {
+function allocateQtyToBatches(
+  product: SellableProduct,
+  qty: number,
+  pricing?: { unitPrice?: number; dozenPrice?: number; tierLabel?: string | null },
+) {
   // Backend handles FIFO internally — send one line per product.
   // batchNumber is kept as a hint (oldest batch) so the backend can validate
   // and resolve the product even if productId is missing.
+  // Piece goods bill by the dozen price only; non-piece goods still carry a unit price.
   const firstBatch = product.batches[0]
-  return {
-    lines: [
-      {
-        productId: product.productId,
-        batchNumber: firstBatch?.batchNumber ?? undefined,
-        qty: round3(qty),
-        unitPrice,
+  const base = {
+    productId: product.productId,
+    batchNumber: firstBatch?.batchNumber ?? undefined,
+    qty: round3(qty),
+  }
+  const line = isPieceUom(product.uom)
+    ? {
+        ...base,
         ...(pricing?.dozenPrice && pricing.dozenPrice > 0 ? { dozenPrice: pricing.dozenPrice } : {}),
         ...(pricing?.tierLabel ? { tierLabel: pricing.tierLabel } : {}),
-      },
-    ],
-    remaining: 0,
-  }
+      }
+    : {
+        ...base,
+        ...(pricing?.unitPrice && pricing.unitPrice > 0 ? { unitPrice: pricing.unitPrice } : {}),
+      }
+  return { lines: [line], remaining: 0 }
 }
 
 export function NewSalePage() {
@@ -454,21 +477,21 @@ export function NewSalePage() {
         ? pcsFromDozen(input?.dozen || 0, product.unitsPerDozen)
         : Number(input?.dozen) || 0
       if (qtyNum > 0) {
-        const unitPriceNum = unitPriceForSale(product, input, multiPricing)
+        const piece = isPieceUom(product.uom)
+        const dozenPriceNum = dozenPriceForSale(product, input, multiPricing)
         const tiers = multiPricing ? priceTiersOf(product) : []
         const tierIdx = Number(input?.tierIndex)
         const chosenTier = multiPricing && tiers.length > 0
           ? (Number.isInteger(tierIdx) && tiers[tierIdx] ? tiers[tierIdx] : tiers[0])
           : null
-        const piece = isPieceUom(product.uom)
-        const dozenPriceNum = piece ? dozenPriceFromUnit(unitPriceNum, product.unitsPerDozen) : 0
+        const unitPriceNum = piece ? 0 : unitPriceForSale(product, input, multiPricing)
         list.push({
           product,
           qty: qtyNum,
-          unitPrice: unitPriceNum,
+          unitPrice: unitPriceNum || undefined,
           dozenPrice: dozenPriceNum,
           tierLabel: chosenTier ? chosenTier.label : null,
-          lineTotal: saleLineTotal(qtyNum, unitPriceNum, piece, product.unitsPerDozen),
+          lineTotal: saleLineTotal(qtyNum, dozenPriceNum, piece, product.unitsPerDozen, unitPriceNum || undefined),
           lineCost: qtyNum * (product.unitCost || 0),
         })
       }
@@ -585,8 +608,9 @@ export function NewSalePage() {
         const allocated = allocateQtyToBatches(
           line.product,
           line.qty,
-          isShopIssue ? 0 : line.unitPrice,
-          isShopIssue ? undefined : { dozenPrice: line.dozenPrice, tierLabel: line.tierLabel },
+          isShopIssue
+            ? undefined
+            : { unitPrice: line.unitPrice, dozenPrice: line.dozenPrice, tierLabel: line.tierLabel },
         )
         if (allocated.remaining > 0.0001) {
           setError(
@@ -831,8 +855,8 @@ export function NewSalePage() {
               const enteredQty = pieceUom ? pcsFromDozen(enteredDozen, per) : enteredDozen
               const isSelected = enteredQty > 0
               const tiers = multiPricing ? priceTiersOf(product) : []
-              const unitPriceNum = unitPriceForSale(product, input, multiPricing)
-              const dozenPrice = dozenPriceFromUnit(unitPriceNum, per)
+              const dozenPrice = dozenPriceForSale(product, input, multiPricing)
+              const unitPriceNum = pieceUom ? 0 : unitPriceForSale(product, input, multiPricing)
               const lineTotal = saleLineTotal(enteredQty, unitPriceNum, pieceUom, per)
               const costTotal = enteredQty * (product.unitCost || 0)
               const lineMargin = lineTotal - costTotal
@@ -951,7 +975,7 @@ export function NewSalePage() {
                             </SelectTrigger>
                             <SelectContent>
                               {tiers.map((tier, index) => {
-                                const tierDozen = dozenPriceFromUnit(Number(tier.price), per)
+                                const tierDozen = tier.dozen && tier.dozen > 0 ? tier.dozen : dozenPriceFromUnit(Number(tier.price), per)
                                 const priceLabel = pieceUom ? `${money(tierDozen)}/dz` : money(Number(tier.price))
                                 return (
                                   <SelectItem key={`${tier.label}-${index}`} value={String(index)}>

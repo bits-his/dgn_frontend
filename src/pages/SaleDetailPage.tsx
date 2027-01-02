@@ -841,6 +841,7 @@ function EditSaleDialog({
         unitsPerDozen?: number | null
         qtyAvailable: number
         sellingPrice?: number | null
+        dozenPrice?: number | null
       }>
     },
   })
@@ -860,6 +861,7 @@ function EditSaleDialog({
     const per = perDozenOf(prod.unitsPerDozen)
     const isPcs = isPieceUom(prod.uom)
     const unitPrice = Number(prod.sellingPrice || 0)
+    const prodDozen = Number(prod.dozenPrice) || 0
     setLines((prev) => [
       ...prev,
       {
@@ -870,7 +872,9 @@ function EditSaleDialog({
         unitsPerDozen: per,
         qtyReturned: 0,
         qty: '1',
-        pricePerUnit: unitPrice > 0 ? String(isPcs ? dozenPriceFromUnit(unitPrice, per) : unitPrice) : '',
+        pricePerUnit: isPcs
+          ? String(prodDozen > 0 ? prodDozen : (unitPrice > 0 ? dozenPriceFromUnit(unitPrice, per) : ''))
+          : String(unitPrice > 0 ? unitPrice : ''),
       },
     ])
     setAddingProductId('')
@@ -888,17 +892,15 @@ function EditSaleDialog({
         const enteredQty = Number(l.qty) || 0
         const qty = isPcs ? +(enteredQty * l.unitsPerDozen).toFixed(3) : +enteredQty.toFixed(3)
         const enteredPrice = Number(l.pricePerUnit) || 0
-        const unitPrice = isPcs
-          ? +(enteredPrice / l.unitsPerDozen).toFixed(6)
-          : +enteredPrice.toFixed(6)
+        // Piece goods are billed by the dozen price only — the backend derives
+        // and stores the per-piece price. Non-piece goods still send a unit price.
         return {
           ...(l.id ? { id: l.id } : {}),
           productId: l.productId,
           qty,
-          unitPrice,
-          // Dozen price travels with the line so billing never depends on a
-          // per-piece rounding anywhere upstream.
-          ...(isPcs && enteredPrice > 0 ? { dozenPrice: enteredPrice } : {}),
+          ...(isPcs
+            ? { ...(enteredPrice > 0 ? { dozenPrice: enteredPrice } : {}) }
+            : { unitPrice: +enteredPrice.toFixed(6) }),
         }
       })
       .filter((l) => l.qty > 0 && l.productId > 0)

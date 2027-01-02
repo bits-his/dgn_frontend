@@ -40,6 +40,7 @@ type StockRow = {
   remaining: number
   sellingPrice?: number | null
   standardPrice?: number | null
+  dozenPrice?: number | null
   unitsPerDozen?: number | null
 }
 
@@ -243,10 +244,15 @@ export function RecordOutletSalePage() {
       for (const row of stock) {
         const key = String(row.productId)
         const price = Number(row.standardPrice ?? row.sellingPrice)
-        const defaultUnitPrice = Number.isFinite(price) && price > 0 ? String(price) : ''
         const per = perDozenOf(row.unitsPerDozen)
+        const piece = isPieceUom(row.uom)
+        const rowDozen = Number(row.dozenPrice) || 0
+        // Dozen price comes from the API row; the unit price stays for non-piece goods.
+        const defaultUnitPrice = !piece && Number.isFinite(price) && price > 0 ? String(price) : ''
         const defaultDozenPrice =
-          Number.isFinite(price) && price > 0 ? String(dozenPriceFromUnit(price, per)) : ''
+          rowDozen > 0
+            ? String(rowDozen)
+            : piece && price > 0 ? String(dozenPriceFromUnit(price, per)) : ''
 
         if (!next[key]) {
           next[key] = {
@@ -284,13 +290,16 @@ export function RecordOutletSalePage() {
           dozenPrice: '',
         }
         const qty = Number(input.qty) || 0
-        const unitPrice = Number(input.unitPrice) || 0
         const isPiece = isPieceUom(row.uom)
         const per = perDozenOf(row.unitsPerDozen)
+        const unitPrice = isPiece
+          ? 0
+          : Number(input.unitPrice) || Number(row.standardPrice ?? row.sellingPrice) || 0
+        const rowDozen = Number(row.dozenPrice) || 0
         const dz = isPiece ? Math.floor(qty / per) : 0
         const remPcs = isPiece ? qty % per : 0
         const dozenPrice =
-          Number(input.dozenPrice) || (unitPrice > 0 ? dozenPriceFromUnit(unitPrice, per) : 0)
+          Number(input.dozenPrice) || rowDozen || (unitPrice > 0 ? dozenPriceFromUnit(unitPrice, per) : 0)
         return {
           ...row,
           qty,
@@ -299,9 +308,7 @@ export function RecordOutletSalePage() {
           unitPrice,
           dozenPrice,
           lineTotal: isPiece
-            ? Math.round(
-                (Math.floor(qty / per) * dozenPrice + (qty % per) * unitPrice) * 100,
-              ) / 100
+            ? Math.round((qty / per) * dozenPrice * 100) / 100
             : Math.round(qty * unitPrice * 100) / 100,
           exceeded: qty > row.remaining + 0.0001,
         }
@@ -312,7 +319,9 @@ export function RecordOutletSalePage() {
   const subtotal = activeLines.reduce((sum, row) => sum + row.lineTotal, 0)
   const qtyTotal = activeLines.reduce((sum, row) => sum + row.qty, 0)
   const hasExceeded = activeLines.some((row) => row.exceeded)
-  const missingPrice = activeLines.some((row) => !(row.unitPrice > 0))
+  const missingPrice = activeLines.some((row) =>
+    isPieceUom(row.uom) ? !(Number(row.dozenPrice) > 0) : !(Number(row.unitPrice) > 0)
+  )
 
   const typingCustomer = customerQuery.trim().length > 0 && !hasNamedCustomer
 
@@ -500,13 +509,13 @@ export function RecordOutletSalePage() {
         // Never auto-create from free text — only selected / created customers
         buyerName: null,
         amountPaid: paidNow,
-        lines: activeLines.map((row) => ({
-          productId: row.productId,
-          qty: row.qty,
-          unitPrice: row.unitPrice,
-          // Exact dozen price wins over any per-piece rounding downstream.
-          ...(Number(row.dozenPrice) > 0 ? { dozenPrice: Number(row.dozenPrice) } : {}),
-        })),
+        // Piece goods bill by the dozen price only; non-piece goods keep a unit price.
+        lines: activeLines.map((row) => {
+          const base = { productId: row.productId, qty: row.qty }
+          return isPieceUom(row.uom)
+            ? { ...base, ...(Number(row.dozenPrice) > 0 ? { dozenPrice: Number(row.dozenPrice) } : {}) }
+            : { ...base, ...(Number(row.unitPrice) > 0 ? { unitPrice: Number(row.unitPrice) } : {}) }
+        }),
       })
       return data as {
         message?: string
@@ -677,14 +686,18 @@ export function RecordOutletSalePage() {
               }
               const enteredQty = Number(input.qty) || 0
               const isSelected = enteredQty > 0
-              const unitPriceNum = Number(input.unitPrice) || 0
+              const isPiece0 = isPieceUom(row.uom)
+              const unitPriceNum = isPiece0
+                ? 0
+                : Number(input.unitPrice) || Number(row.standardPrice ?? row.sellingPrice) || 0
               const isExceeded = enteredQty > row.remaining + 0.0001
               const isPiece = isPieceUom(row.uom)
               const per = perDozenOf(row.unitsPerDozen)
+              const rowDozen = Number(row.dozenPrice) || 0
               const dozenPriceNum =
-                Number(input.dozenPrice) || (unitPriceNum > 0 ? dozenPriceFromUnit(unitPriceNum, per) : 0)
+                Number(input.dozenPrice) || rowDozen || (unitPriceNum > 0 ? dozenPriceFromUnit(unitPriceNum, per) : 0)
               const lineTotal = isPiece
-                ? Math.round((Math.floor(enteredQty / per) * dozenPriceNum + (enteredQty % per) * unitPriceNum) * 100) / 100
+                ? Math.round((enteredQty / per) * dozenPriceNum * 100) / 100
                 : Math.round(enteredQty * unitPriceNum * 100) / 100
 
               return (
