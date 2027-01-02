@@ -205,7 +205,7 @@ function accumulateSellableProducts(rows: SellableBatch[]): SellableProduct[] {
     .sort((a, b) => a.productName.localeCompare(b.productName))
 }
 
-function allocateQtyToBatches(product: SellableProduct, qty: number, unitPrice: number) {
+function allocateQtyToBatches(product: SellableProduct, qty: number, unitPrice: number, pricing?: { dozenPrice?: number; tierLabel?: string | null }) {
   // Backend handles FIFO internally — send one line per product.
   // batchNumber is kept as a hint (oldest batch) so the backend can validate
   // and resolve the product even if productId is missing.
@@ -217,6 +217,8 @@ function allocateQtyToBatches(product: SellableProduct, qty: number, unitPrice: 
         batchNumber: firstBatch?.batchNumber ?? undefined,
         qty: round3(qty),
         unitPrice,
+        ...(pricing?.dozenPrice && pricing.dozenPrice > 0 ? { dozenPrice: pricing.dozenPrice } : {}),
+        ...(pricing?.tierLabel ? { tierLabel: pricing.tierLabel } : {}),
       },
     ],
     remaining: 0,
@@ -452,11 +454,20 @@ export function NewSalePage() {
         : Number(input?.dozen) || 0
       if (qtyNum > 0) {
         const unitPriceNum = unitPriceForSale(product, input, multiPricing)
+        const tiers = multiPricing ? priceTiersOf(product) : []
+        const tierIdx = Number(input?.tierIndex)
+        const chosenTier = multiPricing && tiers.length > 0
+          ? (Number.isInteger(tierIdx) && tiers[tierIdx] ? tiers[tierIdx] : tiers[0])
+          : null
+        const piece = isPieceUom(product.uom)
+        const dozenPriceNum = piece ? dozenPriceFromUnit(unitPriceNum, product.unitsPerDozen) : 0
         list.push({
           product,
           qty: qtyNum,
           unitPrice: unitPriceNum,
-          lineTotal: saleLineTotal(qtyNum, unitPriceNum, isPieceUom(product.uom), product.unitsPerDozen),
+          dozenPrice: dozenPriceNum,
+          tierLabel: chosenTier ? chosenTier.label : null,
+          lineTotal: saleLineTotal(qtyNum, unitPriceNum, piece, product.unitsPerDozen),
           lineCost: qtyNum * (product.unitCost || 0),
         })
       }
@@ -575,6 +586,7 @@ export function NewSalePage() {
           line.product,
           line.qty,
           isShopIssue ? 0 : line.unitPrice,
+          isShopIssue ? undefined : { dozenPrice: line.dozenPrice, tierLabel: line.tierLabel },
         )
         if (allocated.remaining > 0.0001) {
           setError(

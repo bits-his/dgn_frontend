@@ -885,6 +885,9 @@ function EditSaleDialog({
           productId: l.productId,
           qty,
           unitPrice,
+          // Dozen price travels with the line so billing never depends on a
+          // per-piece rounding anywhere upstream.
+          ...(isPcs && enteredPrice > 0 ? { dozenPrice: enteredPrice } : {}),
         }
       })
       .filter((l) => l.qty > 0 && l.productId > 0)

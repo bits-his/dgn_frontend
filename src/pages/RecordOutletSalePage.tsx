@@ -504,6 +504,8 @@ export function RecordOutletSalePage() {
           productId: row.productId,
           qty: row.qty,
           unitPrice: row.unitPrice,
+          // Exact dozen price wins over any per-piece rounding downstream.
+          ...(Number(row.dozenPrice) > 0 ? { dozenPrice: Number(row.dozenPrice) } : {}),
         })),
       })
       return data as {
