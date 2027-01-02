@@ -121,6 +121,13 @@ export function startQueryCachePersistence() {
   window.addEventListener('pagehide', () => {
     void saveNow().catch(() => undefined)
   })
+  // Phones routinely kill a backgrounded PWA without ever firing pagehide,
+  // so snapshot the cache the moment the app goes to the background too.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      void saveNow().catch(() => undefined)
+    }
+  })
 }
 
 export async function clearPersistedQueryCache() {

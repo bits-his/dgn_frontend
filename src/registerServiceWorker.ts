@@ -46,6 +46,16 @@ export function registerServiceWorker() {
       .catch((error) => {
         console.warn('[PWA] Service Worker registration failed:', error);
       });
+
+    // The shell is served cache-first, so after a deploy the page can keep running
+    // the previous bundle. Reload exactly once when a NEW worker takes control;
+    // skip the very first install (no existing controller at page load).
+    let reloadOnNextController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!reloadOnNextController) return;
+      reloadOnNextController = false;
+      window.location.reload();
+    });
   };
 
   if (document.readyState === 'complete') register();
