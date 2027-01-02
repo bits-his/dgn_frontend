@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Printer } from 'lucide-react'
+import { ArrowLeft, Download, Printer } from 'lucide-react'
 import { api } from '@/lib/api'
 import { BrandMark } from '@/components/BrandMark'
+import { Button } from '@/components/ui/button'
 import { formatBusinessDate, formatDateTime } from '@/lib/dates'
+import { downloadSaleDocumentImage } from '@/lib/invoiceImage'
 import { dozenPriceFromUnit, isPieceUom, perDozenOf, qtyDozenLabel } from '@/lib/units'
 
 type DocPayload = {
@@ -42,6 +44,7 @@ type DocPayload = {
     batchNumber?: string | null
     productName?: string | null
     sortColor?: string | null
+    materialName?: string | null
     qty: number
     qtyReturned: number
     uom: string
@@ -111,8 +114,36 @@ function DocRow({
   )
 }
 
+function groupLineGoodsLabel(line: DocPayload['lines'][number]) {
+  if (line.productName && line.sortColor) {
+    return `${line.productName} · ${line.sortColor}`
+  }
+  return line.productName || line.sortColor || line.materialName || '—'
+}
+
+function groupPriceColLabel(lines: DocPayload['lines']) {
+  if (!lines.length) return 'Unit price'
+  const uoms = lines.filter((l) => l.uom !== 'lot').map((l) => String(l.uom || '').toLowerCase())
+  if (!uoms.length) return 'Unit price'
+  if (uoms.every((u) => isPieceUom(u))) return 'Price / dz'
+  if (uoms.every((u) => u === 'kg')) return 'Price / kg'
+  return 'Unit price'
+}
+
+function formatGroupLinePrice(line: DocPayload['lines'][number]) {
+  if (line.uom === 'lot') return money(line.unitPrice)
+  if (isPieceUom(line.uom)) {
+    return `${money(dozenPriceFromUnit(line.unitPrice, perDozenOf(line.unitsPerDozen)))}/dz`
+  }
+  if (String(line.uom || '').toLowerCase() === 'kg') {
+    return `${money(line.unitPrice)}/kg`
+  }
+  return money(line.unitPrice)
+}
+
 function GroupSaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
   const { orgId, saleId } = useParams()
+  const [savingImage, setSavingImage] = useState(false)
 
   const q = useQuery({
     queryKey: ['group-sale-detail', orgId, saleId],
@@ -208,110 +239,181 @@ function GroupSaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
   const meta = [d.factory.currency || 'NGN', d.factory.timezone || 'Africa/Lagos']
     .filter(Boolean)
     .join(' · ')
+  const priceHeader = groupPriceColLabel(invoiceLines)
+
+  const handleSaveImage = async () => {
+    setSavingImage(true)
+    try {
+      const customerDetails = [
+        s.customer?.contactPerson || null,
+        s.customer?.phone || null,
+        s.customer?.address || null,
+        s.customer?.region || null,
+        s.saleType !== 'CASH' && s.customer?.paymentTermsDays
+          ? `Payment terms: ${s.customer.paymentTermsDays} days`
+          : null,
+      ].filter(Boolean) as string[]
+
+      await downloadSaleDocumentImage({
+        kind,
+        factoryName: d.factory.name,
+        factoryMeta: meta,
+        logoSrc: d.factory.logoUrl || null,
+        saleNumber: s.saleNumber,
+        dateLabel: formatBusinessDate(s.businessDate),
+        statusLine: `${saleKind} · ${statusLabel(s)}`,
+        customerName: s.customer?.name || '—',
+        customerDetails,
+        recordedBy: s.recordedBy || '—',
+        priceColHeader: priceHeader,
+        lines: invoiceLines.map((line) => ({
+          goods: groupLineGoodsLabel(line),
+          subtext:
+            line.qtyReturned > 0
+              ? `${qtyDozenLabel(line.qtyReturned, line.uom, line.unitsPerDozen)} returned`
+              : null,
+          qty:
+            line.uom === 'lot'
+              ? '1'
+              : qtyDozenLabel(line.qty, line.uom, line.unitsPerDozen),
+          unitPrice: formatGroupLinePrice(line),
+          lineTotal: money(line.lineTotal),
+        })),
+        payments: collected.map((row) => ({
+          when: row.businessDate
+            ? formatBusinessDate(row.businessDate)
+            : formatDateTime(row.createdAt),
+          how: methodLabel(row.paymentMethod),
+          reference: row.reference || row.notes || '—',
+          amount: money(row.amount),
+        })),
+        subtotalLabel: money(s.subtotal),
+        discountLabel: `− ${money(s.discount)}`,
+        totalLabel: money(s.totalAmount),
+        paidLabel: money(s.amountPaid),
+        balanceDueLabel: money(s.balanceDue),
+        isBalanceDue: s.balanceDue > 0.001,
+        returnsNote:
+          d.returns.length > 0 && kind === 'invoice'
+            ? `Returns recorded on this invoice: ${d.returns.length}. Totals above are after refunds.`
+            : null,
+      })
+    } finally {
+      setSavingImage(false)
+    }
+  }
 
   return (
-    <div className="bg-[var(--bg)] px-3 py-4 sm:px-6 print:bg-white print:p-0">
-      <div className="dgn-print-hide mx-auto flex max-w-[210mm] flex-wrap items-center justify-between gap-3 pb-4">
-        <Link className="dgn-btn dgn-btn-ghost" to={`/group/sales/${orgId}/${saleId}`}>
-          <ArrowLeft className="h-4 w-4" /> Back to sale
-        </Link>
-        <button type="button" className="dgn-btn dgn-btn-primary" onClick={() => window.print()}>
-          <Printer className="h-4 w-4" /> Print
-        </button>
+    <div className="bg-[var(--bg)] px-2.5 py-3 sm:px-6 sm:py-4 print:bg-white print:p-0">
+      <div className="dgn-print-hide mx-auto flex max-w-[210mm] items-center justify-between gap-2 pb-3 sm:pb-4">
+        <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs font-semibold gap-1.5" asChild>
+          <Link to={`/group/sales/${orgId}/${saleId}`}>
+            <ArrowLeft className="size-3.5" /> Back to sale
+          </Link>
+        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 px-2.5 text-xs font-semibold gap-1.5 bg-white"
+            disabled={savingImage}
+            onClick={handleSaveImage}
+          >
+            <Download className="size-3.5" /> {savingImage ? 'Saving…' : 'Save image'}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 px-2.5 text-xs font-semibold gap-1.5"
+            onClick={() => window.print()}
+          >
+            <Printer className="size-3.5" /> Print
+          </Button>
+        </div>
       </div>
 
       <article className="dgn-doc mx-auto mb-8 max-w-[210mm] rounded-xl border border-zinc-200/80 bg-white shadow-xs print:mb-0 print:max-w-none print:rounded-none print:border-0 print:shadow-none">
-        <header className="flex flex-wrap items-start justify-between gap-6 border-b border-zinc-300 pb-5">
-          <div className="flex items-center gap-3">
-            <BrandMark size={56} src={d.factory.logoUrl} alt={d.factory.name} />
-            <div>
-              <p className="text-xl font-semibold tracking-tight">{d.factory.name}</p>
-              <p className="mt-0.5 text-sm text-zinc-600">{meta}</p>
+        <header className="flex items-start justify-between gap-3 border-b border-zinc-300 pb-3 sm:gap-6 sm:pb-5">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <BrandMark size={56} className="size-8 sm:size-14" src={d.factory.logoUrl} alt={d.factory.name} />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold leading-tight tracking-tight sm:text-xl">{d.factory.name}</p>
+              <p className="mt-0.5 text-[9px] text-zinc-600 sm:text-sm">{meta}</p>
             </div>
           </div>
-          <div className="text-right">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+          <div className="shrink-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500 sm:text-[11px]">
               {kind === 'invoice' ? 'Invoice' : 'Payment receipt'}
             </p>
-            <p className="mt-1 font-mono text-lg font-semibold">{s.saleNumber}</p>
-            <p className="mt-1 text-sm text-zinc-700">{formatBusinessDate(s.businessDate)}</p>
-            <p className="mt-1 text-sm font-semibold">
+            <p className="mt-0.5 font-mono text-xs font-semibold sm:mt-1 sm:text-lg">{s.saleNumber}</p>
+            <p className="mt-0.5 text-[10px] text-zinc-700 sm:mt-1 sm:text-sm">{formatBusinessDate(s.businessDate)}</p>
+            <p className="mt-0.5 text-[10px] font-semibold sm:mt-1 sm:text-sm">
               {saleKind} · {statusLabel(s)}
             </p>
           </div>
         </header>
 
-        <section className="mt-6 grid gap-6 sm:grid-cols-2">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+        <section className="mt-4 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-6">
+          <div className="min-w-0">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500 sm:text-[11px]">
               Bill to
             </p>
-            <p className="mt-1 font-semibold">{s.customer?.name || '—'}</p>
-            {s.customer?.code && (
-              <p className="font-mono text-xs text-zinc-600">{s.customer.code}</p>
-            )}
+            <p className="mt-0.5 text-[11px] font-semibold leading-snug sm:mt-1 sm:text-base">{s.customer?.name || '—'}</p>
             {s.customer?.contactPerson && (
-              <p className="mt-1 text-sm text-zinc-700">{s.customer.contactPerson}</p>
+              <p className="mt-0.5 text-[10px] text-zinc-700 sm:mt-1 sm:text-sm">{s.customer.contactPerson}</p>
             )}
-            {s.customer?.phone && <p className="text-sm text-zinc-700">{s.customer.phone}</p>}
-            {s.customer?.address && <p className="text-sm text-zinc-700">{s.customer.address}</p>}
-            {s.customer?.region && <p className="text-sm text-zinc-700">{s.customer.region}</p>}
+            {s.customer?.phone && <p className="text-[10px] text-zinc-700 sm:text-sm">{s.customer.phone}</p>}
+            {s.customer?.address && <p className="text-[10px] text-zinc-700 sm:text-sm">{s.customer.address}</p>}
+            {s.customer?.region && <p className="text-[10px] text-zinc-700 sm:text-sm">{s.customer.region}</p>}
             {s.saleType !== 'CASH' && s.customer?.paymentTermsDays ? (
-              <p className="mt-2 text-sm text-zinc-700">
+              <p className="mt-1 text-[10px] text-zinc-700 sm:mt-2 sm:text-sm">
                 Payment terms: {s.customer.paymentTermsDays} days
               </p>
             ) : null}
           </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+          <div className="min-w-0">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500 sm:text-[11px]">
               {kind === 'invoice' ? 'Invoice' : 'Receipt'}
             </p>
-            <p className="mt-1 text-sm text-zinc-800">Date: {formatBusinessDate(s.businessDate)}</p>
-            <p className="text-sm text-zinc-800">Recorded by: {s.recordedBy || '—'}</p>
+            <p className="mt-0.5 text-[10px] text-zinc-800 sm:mt-1 sm:text-sm">Date: {formatBusinessDate(s.businessDate)}</p>
+            <p className="text-[10px] text-zinc-800 sm:text-sm">Recorded by: {s.recordedBy || '—'}</p>
           </div>
         </section>
 
-        <section className="mt-8">
+        <section className="mt-5 sm:mt-8">
           {kind === 'invoice' ? (
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-[10px] sm:text-sm">
               <thead>
-                <tr className="border-y border-zinc-300 text-[11px] uppercase tracking-wide text-zinc-500">
-                  <th className="py-2 pr-3">#</th>
-                  <th className="py-2 pr-3">Goods</th>
-                  <th className="py-2 pr-3">Batch</th>
-                  <th className="py-2 pr-3 text-right">Qty</th>
-                  <th className="py-2 pr-3 text-right">Price / dz</th>
-                  <th className="py-2 text-right">Amount</th>
+                <tr className="border-y border-zinc-300 text-[9px] uppercase tracking-wide text-zinc-500 sm:text-[11px]">
+                  <th className="py-1.5 pr-2 sm:py-2 sm:pr-3">#</th>
+                  <th className="py-1.5 pr-2 sm:py-2 sm:pr-3">Goods</th>
+                  <th className="py-1.5 pr-2 text-right sm:py-2 sm:pr-3">Qty</th>
+                  <th className="py-1.5 pr-2 text-right sm:py-2 sm:pr-3">{priceHeader}</th>
+                  <th className="py-1.5 text-right sm:py-2">Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {invoiceLines.map((line, index) => (
                   <tr key={line.id || `syn-${index}`} className="border-b border-zinc-200">
-                    <td className="py-2.5 pr-3 text-zinc-500">{index + 1}</td>
-                    <td className="py-2.5 pr-3 text-zinc-900">
-                      {line.productName || line.sortColor || '—'}
+                    <td className="py-1.5 pr-2 text-zinc-500 sm:py-2.5 sm:pr-3">{index + 1}</td>
+                    <td className="py-1.5 pr-2 font-medium text-zinc-900 sm:py-2.5 sm:pr-3">
+                      {groupLineGoodsLabel(line)}
                       {line.qtyReturned > 0 && (
-                        <span className="block text-xs text-zinc-600">
+                        <span className="block text-[9px] font-normal text-zinc-600 sm:text-xs">
                           {qtyDozenLabel(line.qtyReturned, line.uom, line.unitsPerDozen)} returned
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-xs text-zinc-700">
-                      {line.batchNumber || '—'}
-                    </td>
-                    <td className="py-2.5 pr-3 text-right text-zinc-900">
+                    <td className="py-1.5 pr-2 text-right whitespace-nowrap text-zinc-900 sm:py-2.5 sm:pr-3">
                       {line.uom === 'lot'
                         ? '1'
                         : qtyDozenLabel(line.qty, line.uom, line.unitsPerDozen)}
                     </td>
-                    <td className="py-2.5 pr-3 text-right text-zinc-900">
-                      {line.uom === 'lot'
-                        ? money(line.unitPrice)
-                        : isPieceUom(line.uom)
-                          ? `${money(dozenPriceFromUnit(line.unitPrice, perDozenOf(line.unitsPerDozen)))}/dz`
-                          : money(line.unitPrice)}
+                    <td className="py-1.5 pr-2 text-right whitespace-nowrap text-zinc-900 sm:py-2.5 sm:pr-3">
+                      {formatGroupLinePrice(line)}
                     </td>
-                    <td className="py-2.5 text-right font-semibold text-zinc-900">
+                    <td className="py-1.5 text-right whitespace-nowrap font-semibold text-zinc-900 sm:py-2.5">
                       {money(line.lineTotal)}
                     </td>
                   </tr>
@@ -320,34 +422,34 @@ function GroupSaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
             </table>
           ) : (
             <>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500 sm:text-[11px]">
                 Payments received
               </p>
               {collected.length === 0 ? (
-                <p className="mt-3 text-sm text-zinc-700">No payments recorded on this sale yet.</p>
+                <p className="mt-2 text-[11px] text-zinc-700 sm:mt-3 sm:text-sm">No payments recorded on this sale yet.</p>
               ) : (
-                <table className="mt-3 w-full text-left text-sm">
+                <table className="mt-2 w-full text-left text-[10px] sm:mt-3 sm:text-sm">
                   <thead>
-                    <tr className="border-y border-zinc-300 text-[11px] uppercase tracking-wide text-zinc-500">
-                      <th className="py-2 pr-3">When</th>
-                      <th className="py-2 pr-3">How</th>
-                      <th className="py-2 pr-3">Reference</th>
-                      <th className="py-2 text-right">Amount</th>
+                    <tr className="border-y border-zinc-300 text-[9px] uppercase tracking-wide text-zinc-500 sm:text-[11px]">
+                      <th className="py-1.5 pr-2 sm:py-2 sm:pr-3">When</th>
+                      <th className="py-1.5 pr-2 sm:py-2 sm:pr-3">How</th>
+                      <th className="py-1.5 pr-2 sm:py-2 sm:pr-3">Reference</th>
+                      <th className="py-1.5 text-right sm:py-2">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {collected.map((row) => (
                       <tr key={String(row.id)} className="border-b border-zinc-200">
-                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <td className="py-1.5 pr-2 whitespace-nowrap sm:py-2.5 sm:pr-3">
                           {row.businessDate
                             ? formatBusinessDate(row.businessDate)
                             : formatDateTime(row.createdAt)}
                         </td>
-                        <td className="py-2.5 pr-3">{methodLabel(row.paymentMethod)}</td>
-                        <td className="py-2.5 pr-3 font-mono text-xs">
+                        <td className="py-1.5 pr-2 sm:py-2.5 sm:pr-3">{methodLabel(row.paymentMethod)}</td>
+                        <td className="py-1.5 pr-2 font-mono text-[9px] sm:py-2.5 sm:pr-3 sm:text-xs">
                           {row.reference || row.notes || '—'}
                         </td>
-                        <td className="py-2.5 text-right font-semibold">{money(row.amount)}</td>
+                        <td className="py-1.5 text-right font-semibold sm:py-2.5">{money(row.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -357,7 +459,7 @@ function GroupSaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
           )}
         </section>
 
-        <section className="mt-6 ml-auto w-full max-w-xs space-y-1.5 text-sm">
+        <section className="mt-4 ml-auto w-[64%] space-y-1 text-[10px] sm:mt-6 sm:w-full sm:max-w-xs sm:space-y-1.5 sm:text-sm">
           {kind === 'invoice' && (
             <>
               <DocRow label="Goods value" value={money(s.subtotal)} />
@@ -375,20 +477,20 @@ function GroupSaleDocument({ kind }: { kind: 'invoice' | 'receipt' }) {
         </section>
 
         {d.returns.length > 0 && kind === 'invoice' && (
-          <p className="mt-6 text-xs text-zinc-600">
+          <p className="mt-4 text-[10px] text-zinc-600 sm:mt-6 sm:text-xs">
             Returns recorded on this invoice: {d.returns.length}. Totals above are after refunds.
           </p>
         )}
 
-        <footer className="mt-10 grid gap-10 sm:grid-cols-2">
-          <div className="border-t border-zinc-400 pt-2 text-sm text-zinc-700">
+        <footer className="mt-7 grid grid-cols-2 gap-4 sm:mt-10 sm:gap-10">
+          <div className="border-t border-zinc-400 pt-1.5 text-[10px] text-zinc-700 sm:pt-2 sm:text-sm">
             Received by / cashier
           </div>
-          <div className="border-t border-zinc-400 pt-2 text-sm text-zinc-700">
+          <div className="border-t border-zinc-400 pt-1.5 text-[10px] text-zinc-700 sm:pt-2 sm:text-sm">
             Customer / driver
           </div>
         </footer>
-        <p className="mt-8 text-xs text-zinc-500">
+        <p className="mt-5 text-[9px] text-zinc-500 sm:mt-8 sm:text-xs">
           Please check quantity and condition. Balance on credit sales is due per the terms above.
         </p>
       </article>

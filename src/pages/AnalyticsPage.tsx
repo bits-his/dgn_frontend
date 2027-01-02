@@ -61,8 +61,8 @@ type Dashboard = Record<string, unknown> & {
     rejectPercent: number; avgOeePercent: number | null
     processYieldPercent: number
   }
-  sales?: { revenue: number; factoryRevenue?: number; shopRevenue?: number; saleCount: number }
-  spend?: { approvedExpenses: number; wageBill?: number }
+  sales?: { revenue: number; factoryRevenue?: number; shopRevenue?: number; costOfGoodsSold?: number; grossMargin?: number; grossMarginPercent?: number; saleCount: number }
+  spend?: { approvedExpenses: number; factoryPoolExpenses?: number; wageBill?: number }
   money?: { receivables: number; cashIn: number; cashOut: number; netCash: number }
   inventory?: { rawKg: number; fgUnits: number; fgValue?: number; lowStockCount: number; availableMaterialKg?: number }
   materialFlow?: { boughtRawKg?: number; boughtCost?: number; wasteKg?: number; availableMaterialKg?: number; crushedKg?: number; washedKg?: number; driedKg?: number }
@@ -442,6 +442,11 @@ export function AnalyticsPage() {
         Math.max(1, machines.filter(m => m.oeePercent != null).length))
     : null
   const totalRevenue = (sales?.factoryRevenue ?? sales?.revenue ?? 0) + (sales?.shopRevenue ?? 0)
+  const totalCogs = Number(sales?.costOfGoodsSold ?? 0)
+  const factoryOperatingExpenses = Number(spend?.factoryPoolExpenses ?? spend?.approvedExpenses ?? 0)
+  const wageBill = Number(spend?.wageBill ?? 0)
+  const grossProfit = totalRevenue - totalCogs
+  const netProfit = grossProfit - factoryOperatingExpenses - wageBill
 
   const activeStages = (pipeline?.byStage || []).filter(s => s.inputKg > 0)
   const yieldStages = (pipeline?.byStage || []).filter(s => s.runs > 0)
@@ -507,8 +512,9 @@ export function AnalyticsPage() {
   }))
   const revExp = [
     { name: 'Revenue', value: totalRevenue, color: '#16a34a' },
-    { name: 'Expenses', value: spend?.approvedExpenses ?? 0, color: '#dc2626' },
-    { name: 'Wages', value: spend?.wageBill ?? 0, color: '#f59e0b' },
+    { name: 'Cost of goods', value: totalCogs, color: '#f97316' },
+    { name: 'Expenses', value: factoryOperatingExpenses, color: '#dc2626' },
+    { name: 'Wages', value: wageBill, color: '#f59e0b' },
   ]
 
   const loading = dashQ.isLoading || pipelineQ.isLoading || (isGroupScope && factoriesQ.isLoading)
@@ -636,10 +642,13 @@ export function AnalyticsPage() {
                 <KpiCard label="Internal transfers" value={money(interCompanyTransfers)}
                   sub="Sister-factory orders, kept out of sales" />
               )}
+              <KpiCard label="Cost of goods" value={money(totalCogs)}
+                sub="Material & processing COGS" />
               <KpiCard label="Expenses" value={money(spend?.approvedExpenses)} icon={Banknote}
                 sub={money(spend?.wageBill)} />
-              <KpiCard label="Gross profit" value={money(totalRevenue - (spend?.approvedExpenses ?? 0))}
-                tone={totalRevenue > (spend?.approvedExpenses ?? 0) ? 'ok' : 'bad'} />
+              <KpiCard label="Gross profit" value={money(grossProfit)}
+                sub={totalRevenue > 0 ? `${((grossProfit / totalRevenue) * 100).toFixed(1)}% margin · Net ${money(netProfit)}` : undefined}
+                tone={netProfit >= 0 ? 'ok' : 'bad'} />
               <KpiCard label="FG stock value" value={money(inv?.fgValue ?? 0)}
                 sub={`${fmtDozenPcs(inv?.fgUnits)} on hand`} icon={Boxes} />
               <KpiCard label="Receivables" value={money(moneyData?.receivables)} />

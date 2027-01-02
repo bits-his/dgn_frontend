@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import CustomTable1 from '@/components/CustomTable1'
-import { hasPermission } from '@/lib/auth'
+import { hasPermission, getEffectiveOrgId } from '@/lib/auth'
 import { formatBusinessDate } from '@/lib/dates'
 import { useAuthStore } from '@/stores/auth-store'
 import { useTranslation } from '@/i18n/LanguageContext'
@@ -135,7 +135,7 @@ export function SalesPage() {
     }
   }, [searchParams, navigate, salesBasePath])
 
-  const orgId = user?.organization?.id ?? 0
+  const orgId = getEffectiveOrgId(user)
   const sales = useQuery({
     queryKey: ['sales', orgId],
     queryFn: async () => {

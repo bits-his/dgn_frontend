@@ -255,13 +255,13 @@ const financeAll = navItemsFor('finance')
 const financeOnlyNav: NavItem[] = [
   { to: '/requisitions', label: 'Payment requisition', icon: FileText },
   ...financeAll.filter((item) =>
-    ['payment_vouchers', 'processing_money', 'expenses', 'bank_accounts'].includes(item.menuKey || ''),
+    ['payment_vouchers', 'processing_money', 'expenses', 'overhead', 'bank_accounts'].includes(item.menuKey || ''),
   ),
 ]
 const intelligenceAll = navItemsFor('intelligence')
 const overviewExtraNav = intelligenceAll.filter((item) => item.menuKey === 'dashboard')
 const intelligenceNav = intelligenceAll.filter((item) =>
-  ['costs', 'machines', 'analytics'].includes(item.menuKey || ''),
+  ['reports', 'analytics', 'machines'].includes(item.menuKey || ''),
 )
 const systemNav: NavItem[] = [
   ...intelligenceAll.filter((item) => item.menuKey === 'alerts'),
@@ -354,6 +354,8 @@ export function AppShell() {
     const chosen = user?.accessibleFactories?.find((f) => f.id === nextId)
     setSwitchingFactory(true)
     const prevStored = localStorage.getItem('dgn_active_org_id')
+    await queryClient.cancelQueries()
+    queryClient.clear()
     localStorage.setItem('dgn_active_org_id', String(nextId))
     try {
       await useAuthStore.getState().refreshSession()
@@ -367,6 +369,20 @@ export function AppShell() {
       setSwitchingFactory(false)
     }
   }
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'dgn_active_org_id' || e.key === 'dgn_token') {
+        void queryClient.cancelQueries()
+        queryClient.clear()
+        if (e.key === 'dgn_active_org_id') {
+          void useAuthStore.getState().refreshSession().catch(() => {})
+        }
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
     getNotificationPermission(),
   )

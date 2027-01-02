@@ -123,6 +123,10 @@ export function getActiveOrgId(): number | null {
   return n > 0 ? n : null
 }
 
+export function getEffectiveOrgId(user?: AuthUser | null): number {
+  return getActiveOrgId() || Number(user?.organization?.id || 0) || 0
+}
+
 export function setActiveOrgId(orgId: number | null) {
   if (orgId && orgId > 0) {
     localStorage.setItem(ACTIVE_ORG_KEY, String(orgId))

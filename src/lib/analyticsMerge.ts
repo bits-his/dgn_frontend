@@ -32,8 +32,8 @@ export type AnalyticsDashboard = {
     avgOeePercent: number | null
     processYieldPercent: number
   }
-  sales?: { revenue: number; factoryRevenue?: number; shopRevenue?: number; saleCount: number }
-  spend?: { approvedExpenses: number; wageBill?: number }
+  sales?: { revenue: number; factoryRevenue?: number; shopRevenue?: number; costOfGoodsSold?: number; grossMargin?: number; grossMarginPercent?: number; saleCount: number }
+  spend?: { approvedExpenses: number; factoryPoolExpenses?: number; wageBill?: number }
   money?: { receivables: number; cashIn: number; cashOut: number; netCash: number }
   inventory?: { rawKg: number; fgUnits: number; fgValue?: number; lowStockCount: number; availableMaterialKg?: number }
   materialFlow?: {
@@ -167,15 +167,19 @@ export function factoryComparisonRows(
     const d = row.data
     const p = pipelines.find((item) => item.id === row.id)?.data
     const revenue = n(d?.sales?.factoryRevenue ?? d?.sales?.revenue) + n(d?.sales?.shopRevenue)
-    const expenses = n(d?.spend?.approvedExpenses)
+    const cogs = n(d?.sales?.costOfGoodsSold)
+    const expenses = n(d?.spend?.factoryPoolExpenses ?? d?.spend?.approvedExpenses)
+    const wages = n(d?.spend?.wageBill)
     return {
       id: row.id,
       name: shortName(row.name),
       fullName: row.name,
       factoryType: row.factoryType,
       revenue,
-      expenses,
-      profit: revenue - expenses,
+      cogs,
+      expenses: expenses + wages,
+      grossProfit: revenue - cogs,
+      profit: revenue - cogs - expenses - wages,
       scrapKg: n(d?.materialFlow?.boughtRawKg ?? p?.summary.scrapBoughtKg),
       produced: n(d?.production?.unitsProduced),
       good: n(d?.production?.unitsGood),
@@ -259,14 +263,23 @@ export function mergeDashboards(
       avgOeePercent: oeeWeight > 0 ? r2(oeeWeighted / oeeWeight) : null,
       processYieldPercent: yieldWeight > 0 ? r2(yieldWeighted / yieldWeight) : (yieldVals.length ? r2(yieldVals.reduce((s, v) => s + v, 0) / yieldVals.length) : 0),
     },
-    sales: {
-      revenue: list.reduce((s, row) => s + n(row.data.sales?.revenue), 0),
-      factoryRevenue: list.reduce((s, row) => s + n(row.data.sales?.factoryRevenue ?? row.data.sales?.revenue), 0),
-      shopRevenue: list.reduce((s, row) => s + n(row.data.sales?.shopRevenue), 0),
-      saleCount: list.reduce((s, row) => s + n(row.data.sales?.saleCount), 0),
-    },
+    sales: (() => {
+      const factoryRevenue = list.reduce((s, row) => s + n(row.data.sales?.factoryRevenue ?? row.data.sales?.revenue), 0)
+      const cogs = list.reduce((s, row) => s + n(row.data.sales?.costOfGoodsSold), 0)
+      const grossMargin = factoryRevenue - cogs
+      return {
+        revenue: list.reduce((s, row) => s + n(row.data.sales?.revenue), 0),
+        factoryRevenue,
+        shopRevenue: list.reduce((s, row) => s + n(row.data.sales?.shopRevenue), 0),
+        costOfGoodsSold: cogs,
+        grossMargin: r2(grossMargin),
+        grossMarginPercent: pct(grossMargin, factoryRevenue),
+        saleCount: list.reduce((s, row) => s + n(row.data.sales?.saleCount), 0),
+      }
+    })(),
     spend: {
       approvedExpenses: list.reduce((s, row) => s + n(row.data.spend?.approvedExpenses), 0),
+      factoryPoolExpenses: list.reduce((s, row) => s + n(row.data.spend?.factoryPoolExpenses ?? row.data.spend?.approvedExpenses), 0),
       wageBill: list.reduce((s, row) => s + n(row.data.spend?.wageBill), 0),
     },
     money: {

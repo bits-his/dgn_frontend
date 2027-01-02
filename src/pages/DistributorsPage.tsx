@@ -24,7 +24,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import CustomTable1 from '@/components/CustomTable1'
-import { hasPermission } from '@/lib/auth'
+import { hasPermission, getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { isOutletScoped, outletHomePath } from '@/lib/outlet'
 import { type UnpaidInvoice } from '@/pages/DistributorPaymentForm'
@@ -154,6 +154,7 @@ export function unpaidSummary(c: DistributorCredit) {
 
 export function DistributorsPage() {
   const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const canEdit = hasPermission(user, 'sales.create') || hasPermission(user, 'masters.manage')
   const canSell = hasPermission(user, 'sales.create')
   const crushedSalesOn = Boolean(user?.organization?.allowCrushedMaterialSale)
@@ -173,7 +174,7 @@ export function DistributorsPage() {
   const [addOpen, setAddOpen] = useState(false)
 
   const distributors = useQuery({
-    queryKey: ['distributors'],
+    queryKey: ['distributors', orgId],
     queryFn: async () => {
       const { data } = await api.get('/distributors', { params: { includeInactive: '1' } })
       return data.data as DistributorRow[]

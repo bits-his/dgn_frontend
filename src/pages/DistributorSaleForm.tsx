@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Truck } from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
+import { useAuthStore } from '@/stores/auth-store'
 import { Card, Field } from '@/components/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { fmtDozenPcs, isPieceUom } from '@/lib/units'
@@ -49,18 +51,19 @@ export function DistributorSaleForm({
   nested?: boolean
 }) {
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const [productKey, setProductKey] = useState('')
   const [qty, setQty] = useState('')
   const [unitPrice, setUnitPrice] = useState('')
   const [saleType, setSaleType] = useState('CASH')
   const [amountPaid, setAmountPaid] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [warning, setWarning] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<string | null>(null)
 
   const sellable = useQuery({
-    queryKey: ['sellable-batches'],
+    queryKey: ['sellable-batches', orgId],
     queryFn: async () => {
       const { data } = await api.get('/sales/sellable-batches')
       return data.data as SellableProduct[]
@@ -95,10 +98,9 @@ export function DistributorSaleForm({
     selectedProduct && qtyNum > 0 && priceNum > 0 && !saving && !creditBlocked && !overQty,
   )
 
-  const submit = async (confirmLowMargin: boolean) => {
+  const submit = async () => {
     if (!selectedProduct) return
     setError(null)
-    setWarning(null)
     setSaving(true)
     try {
       const { data } = await api.post('/sales', {
@@ -115,7 +117,7 @@ export function DistributorSaleForm({
         ],
         amountPaid: paidNum,
         destination: destination || undefined,
-        confirmLowMargin,
+        confirmLowMargin: true,
       })
       setResult(data.saleNumber)
       setQty('')
@@ -133,8 +135,6 @@ export function DistributorSaleForm({
       const body = (err as { response?: { data?: Record<string, unknown> } }).response?.data
       if (body && body.code === 'CREDIT_LIMIT_EXCEEDED') {
         setError(String(body.err || 'Credit limit reached'))
-      } else if (body && body.warning) {
-        setWarning(String(body.message))
       } else if (body && body.errors) {
         setError(Object.values(body.errors as Record<string, string>).join(' · '))
       } else {
@@ -286,26 +286,13 @@ export function DistributorSaleForm({
       )}
 
       {error && <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {warning && (
-        <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          <p>{warning}</p>
-          <button
-            type="button"
-            className="dgn-btn dgn-btn-secondary mt-2"
-            disabled={saving}
-            onClick={() => submit(true)}
-          >
-            Sell anyway
-          </button>
-        </div>
-      )}
 
       {selectedProduct && (
         <button
           type="button"
           className="dgn-btn dgn-btn-primary mt-4"
           disabled={!canSubmit}
-          onClick={() => submit(false)}
+          onClick={() => submit()}
         >
           <Truck className="h-4 w-4" />
           {saving ? 'Recording…' : creditBlocked ? 'Credit limit reached' : 'Record sale'}

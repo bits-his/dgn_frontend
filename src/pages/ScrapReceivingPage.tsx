@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { ColorCombobox } from '@/components/ui/color-combobox'
 import { ProcessingWalletPayBox } from '@/components/ProcessingWalletPayBox'
 import { MaintenancePhotoPicker } from '@/components/MaintenanceLogExtras'
+import { ScrapMultiPriceGrades, gradeLabelForIndex } from '@/components/ScrapMultiPriceGrades'
 import { parsePhotoUrls } from '@/lib/maintenanceForm'
 import { hasCoords, metaFor, parsePhotoMeta, getDeviceLocation, type PhotoMeta } from '@/lib/photoLocation'
 
@@ -36,10 +37,6 @@ type FormValues = {
   unloadingCost: string
   otherCost: string
   notes: string
-}
-
-function gradeLabelForIndex(index: number) {
-  return index < 26 ? `Grade ${String.fromCharCode(65 + index)}` : `Grade ${index + 1}`
 }
 
 async function fetchMaster(path: string) {
@@ -790,26 +787,26 @@ export function ScrapReceivingPage() {
             </div>
           </Card>
         ) : isMultiPriceMode ? (
-          <Card className="space-y-4 p-3 sm:p-5">
+          <Card className="space-y-3 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold tracking-tight">Weights & multi-price tiers</h2>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Waste and Grade A / Grade B can wait until sorting is finished. Sorting fee is calculated on gross weight ({rawKg} kg).
+                <h2 className="text-sm sm:text-base font-semibold tracking-tight">Weights & multi-price tiers</h2>
+                <p className="text-[11px] text-[var(--ink-muted)]">
+                  Waste and grades can wait until sorting finishes · sorting fee on {rawKg} kg gross.
                 </p>
               </div>
-              <div className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 tabular-nums">
-                Payable good: {payableGoodKg} kg
+              <div className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 tabular-nums">
+                Payable: {payableGoodKg} kg
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <Field label="Gross weight (kg)">
                 <input
                   type="number"
                   step="any"
                   inputMode="decimal"
                   placeholder="e.g. 1000"
-                  className="dgn-input w-full font-semibold"
+                  className="dgn-input h-8 w-full text-xs font-semibold"
                   {...register('kg', { required: !isColorInbound })}
                 />
               </Field>
@@ -819,96 +816,29 @@ export function ScrapReceivingPage() {
                   step="any"
                   inputMode="decimal"
                   placeholder="e.g. 100"
-                  className="dgn-input w-full"
+                  className="dgn-input h-8 w-full text-xs"
                   value={wasteKgInput}
                   onChange={(e) => setWasteKgInput(e.target.value)}
                 />
               </Field>
-              <Field label="Sorting price / kg (₦)">
-                <input
-                  type="number"
-                  step="any"
-                  inputMode="decimal"
-                  placeholder="e.g. 20"
-                  className="dgn-input w-full"
-                  {...register('sortingPricePerKg')}
-                />
-              </Field>
-            </div>
-            <div className="space-y-2 border-t border-slate-100 pt-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-slate-700">Grades</p>
-                {gradesFilled ? (
-                  <span
-                    className={`text-xs font-medium tabular-nums ${
-                      Math.abs(activePriceLinesTotalKg - payableGoodKg) <= 0.05
-                        ? 'text-emerald-700'
-                        : 'text-amber-700'
-                    }`}
-                  >
-                    {activePriceLinesTotalKg} / {payableGoodKg} kg assigned
-                  </span>
-                ) : null}
+              <div className="col-span-2 sm:col-span-1">
+                <Field label="Sorting price / kg (₦)">
+                  <input
+                    type="number"
+                    step="any"
+                    inputMode="decimal"
+                    placeholder="e.g. 20"
+                    className="dgn-input h-8 w-full text-xs"
+                    {...register('sortingPricePerKg')}
+                  />
+                </Field>
               </div>
-              {priceLines.map((line, idx) => (
-                <div key={idx} className="grid grid-cols-12 items-center gap-2">
-                  <input
-                    className="dgn-input col-span-4 text-xs"
-                    placeholder="Label (e.g. Grade A)"
-                    value={line.label}
-                    onChange={(e) =>
-                      setPriceLines((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, label: e.target.value } : row)),
-                      )
-                    }
-                  />
-                  <input
-                    type="number"
-                    step="any"
-                    className="dgn-input col-span-3 text-xs"
-                    placeholder="kg"
-                    value={line.weightKg}
-                    onChange={(e) =>
-                      setPriceLines((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, weightKg: e.target.value } : row)),
-                      )
-                    }
-                  />
-                  <input
-                    type="number"
-                    step="any"
-                    className="dgn-input col-span-3 text-xs"
-                    placeholder="₦ / kg"
-                    value={line.pricePerKg}
-                    onChange={(e) =>
-                      setPriceLines((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, pricePerKg: e.target.value } : row)),
-                      )
-                    }
-                  />
-                  <button
-                    type="button"
-                    disabled={priceLines.length <= 1}
-                    onClick={() => setPriceLines((prev) => prev.filter((_, i) => i !== idx))}
-                    className="col-span-2 rounded border border-slate-200 px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setPriceLines((prev) => [
-                    ...prev,
-                    { label: gradeLabelForIndex(prev.length), weightKg: '', pricePerKg: '' },
-                  ])
-                }
-                className="text-xs font-semibold text-teal-700 hover:underline"
-              >
-                + Add price line
-              </button>
             </div>
+            <ScrapMultiPriceGrades
+              availableKg={payableGoodKg}
+              lines={priceLines}
+              onChange={setPriceLines}
+            />
           </Card>
         ) : (
           <Card className="p-3 sm:p-5">

@@ -38,12 +38,14 @@ const PlatformAdminsPage = lazy(() => import('@/pages/platform/PlatformAdminsPag
 const PlatformAdminCreatePage = lazy(() => import('@/pages/platform/PlatformAdminCreatePage').then((m) => ({ default: m.PlatformAdminCreatePage })))
 const PlatformDbHealthPage = lazy(() => import('@/pages/platform/PlatformDbHealthPage').then((m) => ({ default: m.PlatformDbHealthPage })))
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })))
+const FactoryReportPage = lazy(() => import('@/pages/FactoryReportPage').then((m) => ({ default: m.FactoryReportPage })))
 import { FactoryMenuGate } from '@/components/FactoryMenuGate'
 import { HomePage } from '@/pages/HomePage'
 import { ScrapReceivingListPage } from '@/pages/ScrapReceivingListPage'
 import { ScrapReceivingPage } from '@/pages/ScrapReceivingPage'
 import { ScrapGradesPage } from '@/pages/ScrapGradesPage'
 import { ScrapReceivingDetailPage } from '@/pages/ScrapReceivingDetailPage'
+import { ScrapReceiptDocumentPage } from '@/pages/ScrapReceiptDocumentPage'
 import { BatchesPage } from '@/pages/BatchesPage'
 import { BatchDetailPage } from '@/pages/BatchDetailPage'
 import { SuppliersPage } from '@/pages/SuppliersPage'
@@ -53,7 +55,7 @@ import { ProcessStageListPage } from '@/pages/ProcessStageListPage'
 import { ProcessStagePage } from '@/pages/ProcessStagePage'
 import { CrushSessionPage } from '@/pages/CrushSessionPage'
 import { WashSessionPage } from '@/pages/WashSessionPage'
-import { IntelligencePage } from '@/pages/IntelligencePage'
+import { OverheadPage } from '@/pages/OverheadPage'
 import { ProductionPage } from '@/pages/ProductionPage'
 import { MachineProductionPage } from '@/pages/MachineProductionPage'
 import { MachineWorkLogPage } from '@/pages/MachineWorkLogPage'
@@ -346,7 +348,10 @@ function App() {
                 <Route path="/receiving/new" element={<ScrapReceivingPage />} />
                 <Route path="/receiving/:id/edit" element={<ScrapReceivingPage />} />
                 <Route path="/receiving/:id/grades" element={<ScrapGradesPage />} />
+                <Route path="/receiving/:id/report" element={<ScrapReceiptDocumentPage />} />
                 <Route path="/receiving/:id" element={<ScrapReceivingDetailPage />} />
+                <Route path="/receiving/:id/invoice" element={<ScrapReceiptDocumentPage />} />
+                <Route path="/receiving/:id/print" element={<ScrapReceiptDocumentPage />} />
                 <Route path="/process/second-grade" element={<SecondGradePage />} />
                 <Route path="/process/crushing/sessions/:id" element={<CrushSessionPage />} />
                 <Route path="/process/washing/sessions/:id" element={<WashSessionPage stage="washing" />} />
@@ -433,9 +438,10 @@ function App() {
                 <Route path="/work-targets" element={<WorkTargetsPage />} />
                 <Route path="/payroll/new" element={<PayrollNewPage />} />
                 <Route path="/payroll/:runNumber" element={<PayrollRunPage />} />
-                <Route path="/intelligence" element={<IntelligencePage />} />
-                {/* Pipeline report now lives on Factory Analytics. */}
-                <Route path="/reports" element={<Navigate to="/analytics" replace />} />
+                <Route path="/overhead" element={<OverheadPage />} />
+                <Route path="/costs/overhead" element={<OverheadPage />} />
+                <Route path="/intelligence" element={<Navigate to="/reports" replace />} />
+                <Route path="/reports" element={<FactoryReportPage />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/suppliers" element={<SuppliersPage />} />
                 <Route path="/masters" element={<MastersPage />} />

@@ -106,6 +106,9 @@ export function ProductionPage() {
       description="Machines and what they produced for the selected period."
       actions={
         <div className="flex items-center gap-2 flex-wrap justify-end">
+          <Button asChild type="button" size="sm" variant="outline" className="h-8 px-2.5 text-xs">
+            <Link to="/production/damaged">Damaged</Link>
+          </Button>
           <Button
             type="button"
             size="sm"

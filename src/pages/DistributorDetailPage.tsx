@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ChevronDown,
+  CreditCard,
+  Pencil,
   Plus,
   ExternalLink,
   Boxes,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react'
 import { fmtDozenPcs, isPieceUom, qtyDozenLabel } from '@/lib/units'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { Card, Field, NairaAmountInput } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -68,6 +71,8 @@ type SaleRow = {
     id: number
     batchNumber?: string | null
     productName: string | null
+    sortColor?: string | null
+    materialName?: string | null
     qty: number
     qtyReturned: number
     uom: string
@@ -199,7 +204,7 @@ type LedgerEntry = {
 
 function entryTypeLabel(entryType: string) {
   const t = String(entryType || '').toUpperCase()
-  if (t === 'SALE') return 'Sale'
+  if (t === 'SALE' || t === 'SALE_CHARGE') return 'Sale'
   if (t === 'PAYMENT') return 'Payment'
   if (t === 'OPENING_RECEIVABLE') return 'Opening receivable'
   if (t === 'OPENING_ADVANCE') return 'Opening advance'
@@ -207,6 +212,15 @@ function entryTypeLabel(entryType: string) {
   if (t === 'ADVANCE_APPLY') return 'Advance applied'
   if (t === 'SALE_RETURN') return 'Return'
   return entryType || 'Entry'
+}
+
+function saleHref(saleNo?: string | null) {
+  if (!saleNo) return undefined
+  const s = String(saleNo).trim()
+  if (/^(SHOP|OUT)-/i.test(s)) return `/shop/sales/${s}`
+  if (/^SL-(RAW|CRUSH)-/i.test(s)) return `/pellet-sales/${s}`
+  if (/^SL-/i.test(s)) return `/sales/${s}`
+  return undefined
 }
 
 function buildLedgerFromServer(
@@ -275,11 +289,12 @@ function buildLedgerFromServer(
       debit,
       credit,
       balanceAfter: netDue,
+      href: saleHref(saleNo),
       saleNumber: saleNo,
       entryType,
-      // Factory and shop sales expand with line items
+      // Factory, raw/pellet, and shop sales expand with line items
       expandable:
-        (entryType === 'SALE' || entryType === 'SALE_RETURN') &&
+        (entryType === 'SALE' || entryType === 'SALE_CHARGE' || entryType === 'SALE_RETURN') &&
         Boolean(t.saleId || t.saleNumber || t.reference),
     }
   })
@@ -378,17 +393,14 @@ function Dialog({
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-6">
-      <div className="dgn-card max-h-[92vh] w-full overflow-y-auto rounded-b-none p-5 sm:max-w-2xl sm:rounded-2xl sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" className="dgn-btn dgn-btn-ghost" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        <div className="mt-4">{children}</div>
-      </div>
-    </div>
+    <UiDialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto p-4 sm:p-5">
+        <DialogHeader className="pb-2 border-b border-zinc-100">
+          <DialogTitle className="text-base font-bold">{title}</DialogTitle>
+        </DialogHeader>
+        <div className="pt-1">{children}</div>
+      </DialogContent>
+    </UiDialog>
   )
 }
 
@@ -397,6 +409,7 @@ export function DistributorDetailPage() {
   const qc = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canEdit = hasPermission(user, 'sales.create') || hasPermission(user, 'masters.manage')
+  const orgId = getEffectiveOrgId(user)
   const canSell = hasPermission(user, 'sales.create')
   const canOutletSell = hasPermission(user, 'outlet.sell') || hasPermission(user, 'sales.create')
   const [editing, setEditing] = useState(false)
@@ -431,7 +444,7 @@ export function DistributorDetailPage() {
   })
 
   const detail = useQuery({
-    queryKey: ['distributor', code],
+    queryKey: ['distributor', orgId, code],
     enabled: Boolean(code),
     queryFn: async () => {
       const { data } = await api.get(`/distributors/${code}`)
@@ -443,7 +456,7 @@ export function DistributorDetailPage() {
     String(detail.data?.distributorKind || '').toUpperCase() === 'SHOP'
 
   const shopBuyers = useQuery({
-    queryKey: ['outlet-buyers', detail.data?.id],
+    queryKey: ['outlet-buyers', orgId, detail.data?.id],
     enabled: Boolean(detail.data?.id) && isShopKind,
     queryFn: async () => {
       const { data } = await api.get('/outlet-sales/buyers', {
@@ -614,7 +627,7 @@ export function DistributorDetailPage() {
       backTo="/distributors"
       backLabel="Back"
       actions={
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
           {isFactory ? (
             <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap" asChild>
               <Link to="/inter-company">Factory orders</Link>
@@ -1533,22 +1546,24 @@ export function DistributorDetailPage() {
                     title="Unpaid"
                     action={
                       canSell && (unpaid.length > 0 || c.outstanding > 0.001) ? (
-                        <button
+                        <Button
                           type="button"
-                          className="text-[11px] font-semibold text-amber-800 hover:underline"
+                          size="sm"
+                          className="h-7 px-2.5 text-[11px] font-semibold gap-1"
                           onClick={() => setPaying(unpaid)}
                         >
+                          <CreditCard className="size-3" />
                           Record payment
-                        </button>
+                        </Button>
                       ) : null
                     }
                   >
                     {unpaid.length > 0 ? (
-                      <>
+                      <div className="space-y-2 sm:space-y-0">
                         {unpaid.slice(0, 4).map((row) => (
                           <div
                             key={row.saleNumber}
-                            className="flex items-center justify-between gap-2 border-b border-zinc-100 py-1.5 last:border-0 last:pb-0 first:pt-0"
+                            className="flex items-center justify-between gap-2.5 rounded-lg border border-zinc-200/80 bg-zinc-50/50 px-2.5 py-2 sm:rounded-none sm:border-0 sm:border-b sm:border-zinc-100 sm:bg-transparent sm:px-0 sm:py-2 sm:last:border-0 sm:last:pb-0 sm:first:pt-0"
                           >
                             <div className="min-w-0">
                               <Link
@@ -1561,11 +1576,11 @@ export function DistributorDetailPage() {
                                         ? `/pellet-sales/${row.saleNumber}`
                                         : `/sales/${row.saleNumber}`
                                 }
-                                className="font-mono text-[11px] font-semibold text-amber-800 hover:underline"
+                                className="font-mono text-xs font-semibold text-amber-800 hover:underline sm:text-[11px]"
                               >
                                 {row.saleNumber}
                               </Link>
-                              <p className="text-[10px] text-zinc-500">
+                              <p className="mt-0.5 text-[11px] text-zinc-500 sm:text-[10px]">
                                 {row.isOutletSale ? (
                                   <span className="font-medium text-emerald-800">
                                     Shop{row.outletName ? ` · ${row.outletName}` : ''} ·{' '}
@@ -1575,18 +1590,20 @@ export function DistributorDetailPage() {
                                 {row.overdue ? ' · overdue' : ''}
                               </p>
                             </div>
-                            <div className="shrink-0 text-right">
-                              <p className="text-[11px] font-semibold tabular-nums text-red-700">
+                            <div className="flex shrink-0 items-center gap-2">
+                              <p className="text-xs font-bold tabular-nums text-red-700 sm:text-[11px]">
                                 {money(row.balanceDue)}
                               </p>
                               {canSell && (
-                                <button
+                                <Button
                                   type="button"
-                                  className="text-[10px] font-semibold text-amber-800 hover:underline"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2.5 text-[11px] font-semibold border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100 hover:text-amber-950"
                                   onClick={() => setPaying([row])}
                                 >
                                   Pay
-                                </button>
+                                </Button>
                               )}
                             </div>
                           </div>
@@ -1596,7 +1613,7 @@ export function DistributorDetailPage() {
                             +{unpaid.length - 4} more unpaid
                           </p>
                         ) : null}
-                      </>
+                      </div>
                     ) : (
                       <div className="py-2 text-xs">
                         <p className="text-zinc-600 font-medium">No unpaid invoices</p>
@@ -1609,18 +1626,21 @@ export function DistributorDetailPage() {
                     title="Details"
                     action={
                       canEdit && !editing ? (
-                        <button
+                        <Button
                           type="button"
-                          className="text-[11px] font-semibold text-amber-800"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2.5 text-[11px] font-semibold gap-1"
                           onClick={() => setEditing(true)}
                         >
+                          <Pencil className="size-3" />
                           Edit
-                        </button>
+                        </Button>
                       ) : null
                     }
                   >
                     {!editing ? (
-                      <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                         <Fact label="Contact" value={d.contactPerson || '—'} />
                         <Fact label="Phone" value={d.phone || '—'} />
                         <Fact label="Region" value={d.region || '—'} />
@@ -1782,24 +1802,27 @@ export function DistributorDetailPage() {
                             />
                           </Field>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                          <button
-                            type="submit"
-                            className="dgn-btn dgn-btn-primary"
-                            disabled={saveMutation.isPending}
-                          >
-                            {saveMutation.isPending ? 'Saving…' : 'Save changes'}
-                          </button>
-                          <button
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1 sm:col-span-2">
+                          <Button
                             type="button"
-                            className="dgn-btn dgn-btn-ghost"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-3 text-xs font-semibold"
                             onClick={() => {
                               setEditing(false)
                               setError('')
                             }}
                           >
                             Cancel
-                          </button>
+                          </Button>
+                          <Button
+                            type="submit"
+                            size="sm"
+                            className="h-8 px-3.5 text-xs font-semibold"
+                            disabled={saveMutation.isPending}
+                          >
+                            {saveMutation.isPending ? 'Saving…' : 'Save changes'}
+                          </Button>
                         </div>
                       </form>
                     )}
@@ -1816,26 +1839,26 @@ export function DistributorDetailPage() {
                   </div>
                 )}
 
-                <article className="overflow-hidden rounded-lg border border-zinc-300 bg-white shadow-xs sm:rounded-xl">
-                  <header className="space-y-2 border-b border-zinc-300 px-3 py-2.5 sm:space-y-0 sm:flex sm:items-start sm:justify-between sm:gap-3 sm:px-5 sm:py-4">
-                    <div className="min-w-0 w-full sm:w-auto">
-                      <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                        Account statement
-                      </p>
-                      <p className="mt-0.5 text-xs sm:text-sm font-semibold text-zinc-900">{d.name}</p>
-                      <p className="font-mono text-[10px] sm:text-[11px] text-zinc-600">{d.code}</p>
-                      {d.region ? (
-                        <p className="mt-0.5 text-[10px] sm:text-[11px] text-zinc-500">{d.region}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex w-full items-end justify-between gap-3 border-t border-zinc-200 pt-2 sm:w-auto sm:flex-col sm:items-end sm:border-0 sm:pt-0 sm:text-right">
-                      <div>
-                        <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+                <article className="overflow-hidden rounded-xl border border-zinc-200/90 bg-white shadow-2xs sm:border-zinc-300">
+                  <header className="space-y-2.5 border-b border-zinc-200 bg-zinc-50/40 px-3.5 py-3 sm:bg-white sm:border-zinc-300 sm:space-y-0 sm:flex sm:items-start sm:justify-between sm:gap-3 sm:px-5 sm:py-4">
+                    <div className="flex items-start justify-between gap-2 sm:block sm:min-w-0">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+                          Account statement
+                        </p>
+                        <p className="mt-0.5 truncate text-sm font-semibold text-zinc-900">{d.name}</p>
+                        <p className="font-mono text-[11px] text-zinc-500">{d.code}</p>
+                        {d.region ? (
+                          <p className="mt-0.5 text-[11px] text-zinc-500">{d.region}</p>
+                        ) : null}
+                      </div>
+                      <div className="shrink-0 text-right sm:hidden">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
                           Balance due
                         </p>
                         <p
                           className={cn(
-                            'mt-0.5 text-sm sm:text-base font-black tabular-nums',
+                            'mt-0.5 text-base font-black tabular-nums',
                             (d.ledger?.net ?? c.outstanding) > 0.001
                               ? 'text-red-700'
                               : 'text-teal-800',
@@ -1844,7 +1867,32 @@ export function DistributorDetailPage() {
                           {money(d.ledger?.net ?? c.outstanding)}
                         </p>
                       </div>
-                      <div className="max-w-[12rem] text-right text-[9.5px] leading-snug text-zinc-500 sm:max-w-none sm:text-[11px]">
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-zinc-200/80 pt-2 text-[11px] text-zinc-600 sm:hidden">
+                      <span>Debit = owed · Credit = paid</span>
+                      {d.ledger ? (
+                        <span className="font-semibold text-sky-800 tabular-nums">
+                          Adv {money(d.ledger.held ?? Math.max(0, d.ledger.advance - d.ledger.receivable))}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="hidden sm:flex sm:flex-col sm:items-end sm:text-right">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+                          Balance due
+                        </p>
+                        <p
+                          className={cn(
+                            'mt-0.5 text-base font-black tabular-nums',
+                            (d.ledger?.net ?? c.outstanding) > 0.001
+                              ? 'text-red-700'
+                              : 'text-teal-800',
+                          )}
+                        >
+                          {money(d.ledger?.net ?? c.outstanding)}
+                        </p>
+                      </div>
+                      <div className="text-[11px] leading-snug text-zinc-500">
                         <p>Debit = they owe · Credit = paid / advance</p>
                         {d.ledger ? (
                           <p className="mt-0.5">
@@ -1860,7 +1908,161 @@ export function DistributorDetailPage() {
                       No ledger transactions yet.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto border-b border-zinc-200">
+                    <>
+                      {/* Mobile card rows */}
+                      <div className="divide-y divide-zinc-100 border-b border-zinc-200 sm:hidden">
+                        {[...ledger].reverse().map((row) => {
+                          const isDebit = row.debit > 0.001
+                          const open = expandedLedgerId === row.id
+                          const sale = row.saleNumber
+                            ? d.sales.find((s) => s.saleNumber === row.saleNumber)
+                            : null
+                          const lines = sale?.lines || []
+                          const canExpand = Boolean(row.expandable && row.saleNumber)
+                          const targetHref = row.href || saleHref(row.saleNumber)
+
+                          const cardBody = (
+                            <div className="flex items-start gap-2.5 px-3.5 py-3 text-left">
+                              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-zinc-500">
+                                {canExpand ? (
+                                  <ChevronDown
+                                    className={cn(
+                                      'size-3.5 transition-transform duration-200',
+                                      open && 'rotate-180 text-zinc-800',
+                                    )}
+                                  />
+                                ) : targetHref ? (
+                                  <ExternalLink className="size-3" />
+                                ) : (
+                                  <span className="size-1.5 rounded-full bg-zinc-300" />
+                                )}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-xs font-semibold text-zinc-900 leading-snug">
+                                        {row.title}
+                                      </span>
+                                      {sale?.isOutletSale ? (
+                                        <span className="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 border border-emerald-200/80">
+                                          Shop{sale.outletName ? ` · ${sale.outletName}` : ''}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p className="mt-0.5 text-[11px] text-zinc-500 truncate">
+                                      {row.dateLabel}
+                                      {row.meta ? ` · ${row.meta}` : ''}
+                                    </p>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <p
+                                      className={cn(
+                                        'text-xs font-bold tabular-nums',
+                                        isDebit ? 'text-zinc-900' : 'text-teal-700',
+                                      )}
+                                    >
+                                      {isDebit ? `+${money(row.debit)}` : `−${money(row.credit)}`}
+                                    </p>
+                                    <p
+                                      className={cn(
+                                        'mt-0.5 text-[10px] font-semibold tabular-nums',
+                                        row.balanceAfter > 0.001
+                                          ? 'text-zinc-600'
+                                          : row.balanceAfter < -0.001
+                                            ? 'text-teal-700'
+                                            : 'text-zinc-400',
+                                      )}
+                                    >
+                                      Bal {money(row.balanceAfter)}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )
+
+                          return (
+                            <div key={`m-${row.id}`}>
+                              {canExpand ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedLedgerId(open ? null : row.id)}
+                                  className="block w-full transition-colors active:bg-zinc-50"
+                                >
+                                  {cardBody}
+                                </button>
+                              ) : targetHref ? (
+                                <Link
+                                  to={targetHref}
+                                  className="block w-full transition-colors active:bg-zinc-50"
+                                >
+                                  {cardBody}
+                                </Link>
+                              ) : (
+                                <div>{cardBody}</div>
+                              )}
+                              {open && canExpand ? (
+                                <div className="border-t border-zinc-200/70 bg-zinc-50/80 px-3.5 py-2.5">
+                                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                                    <span className="font-mono text-[11px] text-zinc-600">
+                                      {sale?.isOutletSale
+                                        ? `${sale.outletName || 'Shop'} · #${sale.saleNumber}`
+                                        : `#${sale?.saleNumber || row.saleNumber}`}
+                                    </span>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 px-2.5 text-[11px] font-semibold gap-1 bg-white"
+                                      asChild
+                                    >
+                                      <Link
+                                        to={
+                                          sale?.isOutletSale
+                                            ? `/shop/sales/${sale.saleNumber}`
+                                            : saleHref(sale?.saleNumber || row.saleNumber) || '/sales'
+                                        }
+                                      >
+                                        <span>{sale?.isOutletSale ? 'View shop sale' : 'View invoice'}</span>
+                                        <ExternalLink className="size-3" />
+                                      </Link>
+                                    </Button>
+                                  </div>
+                                  {lines.length === 0 ? (
+                                    <p className="text-[11px] text-zinc-500">No line items.</p>
+                                  ) : (
+                                    <div className="divide-y divide-zinc-200/70 rounded-lg border border-zinc-200/80 bg-white px-2.5">
+                                      {lines.map((line) => (
+                                        <div key={line.id} className="flex items-center justify-between gap-2 py-1.5 text-[11px]">
+                                          <div className="min-w-0">
+                                            <p className="font-medium text-zinc-900 truncate">
+                                              {line.productName && line.sortColor
+                                                ? `${line.productName} · ${line.sortColor}`
+                                                : line.productName || line.sortColor || line.materialName || line.batchNumber || 'Item'}
+                                            </p>
+                                            <p className="text-[10px] text-zinc-500 tabular-nums">
+                                              {isPieceUom(line.uom)
+                                                ? fmtDozenPcs(line.qty)
+                                                : `${fmt(line.qty)} ${line.uom || ''}`.trim()}{' '}
+                                              × {money(line.unitPrice)}
+                                            </p>
+                                          </div>
+                                          <span className="shrink-0 font-semibold tabular-nums text-zinc-900">
+                                            {money(line.lineTotal)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : null}
+                            </div>
+                          )
+                        })}
+                      </div>
+
+                      {/* Desktop 5-column ledger table */}
+                      <div className="hidden overflow-x-auto border-b border-zinc-200 sm:block">
                       <div className="w-full sm:min-w-[640px]">
                         <div className="grid grid-cols-[1rem_minmax(0,1.2fr)_3.9rem_3.9rem_4.4rem] sm:grid-cols-[2.25rem_minmax(220px,1.5fr)_8.5rem_8.5rem_9.5rem] items-center gap-x-1.5 sm:gap-x-4 border-b border-zinc-200 bg-zinc-50/90 px-2.5 py-1.5 sm:px-5 sm:py-2 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-500">
                           <span className="w-4 sm:w-5" />
@@ -1878,21 +2080,13 @@ export function DistributorDetailPage() {
                               : null
                             const lines = sale?.lines || []
                             const canExpand = Boolean(row.expandable && row.saleNumber)
-                            return (
-                              <div key={row.id}>
-                                <button
-                                  type="button"
-                                  disabled={!canExpand}
-                                  onClick={() =>
-                                    canExpand &&
-                                    setExpandedLedgerId(open ? null : row.id)
-                                  }
-                                  className={cn(
-                                    'grid w-full grid-cols-[1rem_minmax(0,1.2fr)_3.9rem_3.9rem_4.4rem] sm:grid-cols-[2.25rem_minmax(220px,1.5fr)_8.5rem_8.5rem_9.5rem] items-center gap-x-1.5 sm:gap-x-4 px-2.5 py-2 sm:px-5 sm:py-2.5 text-left text-xs sm:text-sm transition-colors',
-                                    canExpand && 'hover:bg-zinc-50/80 cursor-pointer',
-                                    !canExpand && 'cursor-default',
-                                  )}
-                                >
+                            const targetHref = row.href || saleHref(row.saleNumber)
+                            const rowClass = cn(
+                              'grid w-full grid-cols-[1rem_minmax(0,1.2fr)_3.9rem_3.9rem_4.4rem] sm:grid-cols-[2.25rem_minmax(220px,1.5fr)_8.5rem_8.5rem_9.5rem] items-center gap-x-1.5 sm:gap-x-4 px-2.5 py-2 sm:px-5 sm:py-2.5 text-left text-xs sm:text-sm transition-colors',
+                              (canExpand || targetHref) ? 'hover:bg-zinc-50/80 cursor-pointer' : 'cursor-default',
+                            )
+                            const rowInner = (
+                              <>
                                   <span className="flex w-4 sm:w-5 items-center justify-center">
                                     {canExpand ? (
                                       <ChevronDown
@@ -1901,6 +2095,8 @@ export function DistributorDetailPage() {
                                           open && 'rotate-180 text-zinc-700',
                                         )}
                                       />
+                                    ) : targetHref ? (
+                                      <ExternalLink className="size-3 text-zinc-400" />
                                     ) : (
                                       <span className="size-3 sm:size-3.5" />
                                     )}
@@ -1949,7 +2145,25 @@ export function DistributorDetailPage() {
                                   >
                                     {money(row.balanceAfter)}
                                   </span>
-                                </button>
+                              </>
+                            )
+                            return (
+                              <div key={row.id}>
+                                {canExpand ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedLedgerId(open ? null : row.id)}
+                                    className={rowClass}
+                                  >
+                                    {rowInner}
+                                  </button>
+                                ) : targetHref ? (
+                                  <Link to={targetHref} className={rowClass}>
+                                    {rowInner}
+                                  </Link>
+                                ) : (
+                                  <div className={rowClass}>{rowInner}</div>
+                                )}
                                 {open && canExpand ? (
                                   <div className="border-t border-zinc-200/70 bg-zinc-50/70 py-2 sm:py-3 pl-[2rem] sm:pl-[4.5rem] pr-2.5 sm:pr-5">
                                     {sale?.isOutletSale ? (
@@ -1996,7 +2210,7 @@ export function DistributorDetailPage() {
                                       <table className="w-full text-left text-[10px] sm:text-[11px]">
                                         <thead className="text-zinc-500 border-b border-zinc-200">
                                           <tr>
-                                            <th className="py-1 pr-1.5 sm:py-1.5 sm:pr-2 font-medium">Product</th>
+                                            <th className="py-1 pr-1.5 sm:py-1.5 sm:pr-2 font-medium">Goods</th>
                                             <th className="py-1 px-1.5 sm:py-1.5 sm:px-2 text-right font-medium">Qty</th>
                                             <th className="py-1 px-1.5 sm:py-1.5 sm:px-2 text-right font-medium">Unit Price</th>
                                             <th className="py-1 pl-1.5 sm:py-1.5 sm:pl-2 text-right font-medium">Value</th>
@@ -2006,7 +2220,9 @@ export function DistributorDetailPage() {
                                           {lines.map((line) => (
                                             <tr key={line.id}>
                                               <td className="py-1 pr-1.5 sm:py-1.5 sm:pr-2 font-medium text-zinc-900">
-                                                {line.productName || line.batchNumber || 'Item'}
+                                                {line.productName && line.sortColor
+                                                  ? `${line.productName} · ${line.sortColor}`
+                                                  : line.productName || line.sortColor || line.materialName || line.batchNumber || 'Item'}
                                               </td>
                                               <td className="py-1 px-1.5 sm:py-1.5 sm:px-2 text-right tabular-nums">
                                                 {isPieceUom(line.uom)
@@ -2032,9 +2248,10 @@ export function DistributorDetailPage() {
                         </div>
                       </div>
                     </div>
+                    </>
                   )}
 
-                  <section className="ml-auto w-full max-w-[14rem] space-y-1 px-3 py-2.5 text-xs sm:px-5 sm:py-4 sm:text-sm">
+                  <section className="px-3.5 py-3 text-xs sm:ml-auto sm:w-full sm:max-w-[15rem] sm:px-5 sm:py-4 sm:text-sm space-y-1.5">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-zinc-600">They owe</span>
                       <span className="font-semibold tabular-nums">
@@ -2075,6 +2292,7 @@ export function DistributorDetailPage() {
               totalOutstanding={d.credit?.outstanding || d.ledger?.owed || 0}
               advanceBalance={advanceBalance}
               unpaid={paying}
+              onCancel={() => setPaying(null)}
               onSaved={refreshAfterPayment}
             />
           </Dialog>

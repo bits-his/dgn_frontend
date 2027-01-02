@@ -192,12 +192,15 @@ export function MachineProductionPage() {
                   {fmtDozenPcs(d?.totals.qtyGood || 0)}
                 </p>
               </div>
-              <div className="rounded-md sm:rounded-lg bg-zinc-50 border border-zinc-100 px-1.5 py-1.5 sm:px-2.5 sm:py-2 text-center">
+              <Link
+                to="/production/damaged"
+                className="rounded-md sm:rounded-lg bg-zinc-50 border border-zinc-100 px-1.5 py-1.5 sm:px-2.5 sm:py-2 text-center hover:border-red-200 hover:bg-red-50/40 transition-colors"
+              >
                 <p className="text-[8px] sm:text-[9px] uppercase font-bold text-zinc-400">Damage</p>
                 <p className="text-xs sm:text-sm font-bold tabular-nums text-red-700">
-                  {fmt(d?.totals.qtyDamage || 0)}
+                  {fmt(d?.totals.qtyDamage || 0)} kg
                 </p>
-              </div>
+              </Link>
               <div className="rounded-md sm:rounded-lg bg-zinc-50 border border-zinc-100 px-1.5 py-1.5 sm:px-2.5 sm:py-2 text-center">
                 <p className="text-[8px] sm:text-[9px] uppercase font-bold text-zinc-400">Runs</p>
                 <p className="text-xs sm:text-sm font-bold tabular-nums text-zinc-900">

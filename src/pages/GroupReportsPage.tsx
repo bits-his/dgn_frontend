@@ -23,6 +23,8 @@ type FactoryReportRow = {
   name: string
   factoryType: string
   revenue: number
+  cogs?: number
+  grossProfit?: number
   expenses: number
   profit: number
   receivables: number
@@ -40,6 +42,8 @@ type ReportData = {
   factories: FactoryReportRow[]
   totals: {
     grossRevenue: number
+    cogs?: number
+    grossProfit?: number
     interCompanyElimination: number
     interCompanyTransfers?: number
     netRevenue: number
@@ -171,8 +175,9 @@ export function GroupReportsPage() {
               </Button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
               <Stat label="Revenue" value={formatMoney(selected.revenue, 'NGN', { maximumFractionDigits: 0 })} />
+              <Stat label="Cost of goods" value={formatMoney(selected.cogs || 0, 'NGN', { maximumFractionDigits: 0 })} />
               <Stat label="Expenses" value={formatMoney(selected.expenses, 'NGN', { maximumFractionDigits: 0 })} />
               <Stat
                 label="Profit"
@@ -192,6 +197,7 @@ export function GroupReportsPage() {
                   <BarChart
                     data={[
                       { name: 'Revenue', Amount: Math.round(selected.revenue) },
+                      { name: 'Cost of goods', Amount: Math.round(selected.cogs || 0) },
                       { name: 'Expenses', Amount: Math.round(selected.expenses) },
                       { name: 'Profit', Amount: Math.round(selected.profit) },
                     ]}
@@ -213,7 +219,7 @@ export function GroupReportsPage() {
         ) : (
           /* All factories comparison view */
           <>
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
               <Stat
                 label="Sales revenue"
                 value={formatMoney(d.totals.netRevenue, 'NGN', { maximumFractionDigits: 0 })}
@@ -221,6 +227,7 @@ export function GroupReportsPage() {
                   ? `Internal transfers ${formatMoney(d.totals.interCompanyTransfers || 0, 'NGN', { maximumFractionDigits: 0 })} kept separate`
                   : undefined}
               />
+              <Stat label="Cost of goods" value={formatMoney(d.totals.cogs || 0, 'NGN', { maximumFractionDigits: 0 })} />
               <Stat label="Expenses" value={formatMoney(d.totals.expenses, 'NGN', { maximumFractionDigits: 0 })} />
               <Stat label="Net profit" value={formatMoney(d.totals.profit, 'NGN', { maximumFractionDigits: 0 })} tone={d.totals.profit < 0 ? 'bad' : 'good'} />
               <Stat label="Receivables" value={formatMoney(d.totals.receivables, 'NGN', { maximumFractionDigits: 0 })} tone={d.totals.receivables > 0 ? 'warn' : 'neutral'} />
@@ -253,6 +260,7 @@ export function GroupReportsPage() {
                   <tr>
                     <th className="px-4 py-2">Factory</th>
                     <th className="px-3 py-2 text-right">Revenue</th>
+                    <th className="px-3 py-2 text-right">COGS</th>
                     <th className="px-3 py-2 text-right">Expenses</th>
                     <th className="px-3 py-2 text-right">Profit</th>
                     <th className="hidden px-3 py-2 text-right sm:table-cell">Receivables</th>
@@ -272,6 +280,7 @@ export function GroupReportsPage() {
                         <p className="text-[10px] text-slate-500">{f.factoryType} · {f.saleCount} sales</p>
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatMoney(f.revenue, 'NGN', { maximumFractionDigits: 0 })}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{formatMoney(f.cogs || 0, 'NGN', { maximumFractionDigits: 0 })}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{formatMoney(f.expenses, 'NGN', { maximumFractionDigits: 0 })}</td>
                       <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${f.profit < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
                         {formatMoney(f.profit, 'NGN', { maximumFractionDigits: 0 })}

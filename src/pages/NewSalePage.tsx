@@ -12,6 +12,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
@@ -229,6 +230,7 @@ export function NewSalePage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
+  const orgId = getEffectiveOrgId(user)
   const isAdminUser = user?.roleCode === 'ADMIN' || Boolean(user?.isPlatformAdmin)
   const canGiveDiscount = isAdminUser || Boolean(user?.organization?.allowSalesDiscount)
   const multiPricing = Boolean(user?.organization?.enableMultiPricing)
@@ -264,7 +266,6 @@ export function NewSalePage() {
   const [notes, setNotes] = useState('')
   const [itemSearch, setItemSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [warning, setWarning] = useState<string | null>(null)
   const [result, setResult] = useState<{
     saleNumber: string
     amountPaid: number
@@ -277,7 +278,7 @@ export function NewSalePage() {
   const [productInputs, setProductInputs] = useState<Record<string, ProductSaleInput>>({})
 
   const customers = useQuery({
-    queryKey: ['customers'],
+    queryKey: ['customers', orgId],
     queryFn: async () => {
       const { data } = await api.get('/distributors')
       return data.data as Customer[]
@@ -285,7 +286,7 @@ export function NewSalePage() {
   })
 
   const sellable = useQuery({
-    queryKey: ['sellable-batches'],
+    queryKey: ['sellable-batches', orgId],
     queryFn: async () => {
       const { data } = await api.get('/sales/sellable-batches')
       return data.data as SellableBatch[]
@@ -309,7 +310,7 @@ export function NewSalePage() {
   const selectedIsDistributor = selectedCustomer?.customerType === 'DISTRIBUTOR'
 
   const distributorCredit = useQuery({
-    queryKey: ['distributor-credit', selectedCustomer?.code],
+    queryKey: ['distributor-credit', orgId, selectedCustomer?.code],
     enabled: Boolean(selectedIsDistributor && selectedCustomer?.code),
     queryFn: async () => {
       const { data } = await api.get(`/distributors/${selectedCustomer!.code}`)
@@ -564,9 +565,8 @@ export function NewSalePage() {
               : 'Recording sale…'
             : null
 
-  const submit = async (confirmLowMargin: boolean) => {
+  const submit = async () => {
     setError(null)
-    setWarning(null)
     setSaving(true)
     try {
       const termsDays = Number(
@@ -606,7 +606,7 @@ export function NewSalePage() {
         amountPaid: isShopIssue ? 0 : Number(amountPaid) || 0,
         advanceApplied: isShopIssue ? 0 : Number(advanceApplied) || 0,
         notes,
-        confirmLowMargin: isShopIssue ? true : confirmLowMargin,
+        confirmLowMargin: true,
       })
       setResult({
         saleNumber: data.saleNumber,
@@ -630,8 +630,6 @@ export function NewSalePage() {
         setError(String(body.err || body.message || 'Credit limit reached'))
       } else if (body && body.code === 'BELOW_MIN_ORDER_QTY') {
         setError(String(body.err || 'This sale is below the distributor minimum'))
-      } else if (body && body.warning) {
-        setWarning(String(body.message))
       } else if (body && body.errors) {
         setError(Object.values(body.errors as Record<string, string>).join(' · '))
       } else {
@@ -1343,20 +1341,6 @@ export function NewSalePage() {
                 {error}
               </div>
             )}
-            {warning && (
-              <div className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
-                <p className="font-semibold mb-1.5">{warning}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs bg-white font-semibold inline-flex flex-row items-center gap-1.5"
-                  onClick={() => submit(true)}
-                >
-                  Proceed anyway with low margin
-                </Button>
-              </div>
-            )}
 
             {/* Action Buttons arranged horizontally */}
             <div className="space-y-2 pt-1">
@@ -1374,7 +1358,7 @@ export function NewSalePage() {
                   type="button"
                   className="flex-1 h-9 font-semibold text-xs gap-1.5 whitespace-nowrap inline-flex flex-row items-center justify-center"
                   disabled={!canSubmit}
-                  onClick={() => submit(false)}
+                  onClick={() => submit()}
                 >
                   {saving
                     ? isShopIssue

@@ -1,25 +1,63 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CheckCircle2, Loader2, Recycle, Trash2, Warehouse } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  GitMerge,
+  Loader2,
+  Plus,
+  Recycle,
+  Trash2,
+  Warehouse,
+} from 'lucide-react'
 import { api } from '@/lib/api'
+import { getEffectiveOrgId } from '@/lib/auth'
 import { useAuthStore } from '@/stores/auth-store'
-import { Card, Field, ErrorBanner } from '@/components/ui'
+import { ErrorBanner } from '@/components/ui'
 import { PageLayout } from '@/components/PageLayout'
 import { Button } from '@/components/ui/button'
 import { ColorCombobox } from '@/components/ui/color-combobox'
 import { formatApiErrors, type ErrorItem } from '@/lib/errors'
 import { colorName } from '@/pages/ProcessStagePage'
+import { cn } from '@/lib/utils'
 
 type DamagedLot = {
   id: number
+  kgRemaining?: number
   piecesRemaining: number
-  pieces?: number
+  qtyKg?: number
   productName?: string | null
   outputBatchNumber?: string | null
   sourceBatchNumber?: string | null
   sortColor?: string | null
   createdAt?: string | null
+}
+
+type RecycleTargetBatch = {
+  id: number
+  batchNumber: string
+  batchType: string
+  locationCode: string | null
+  locationName: string
+  sortColor: string | null
+  availableKg: number
+  businessDate: string | null
+  colors: Array<{ color: string; qtyKg: number }>
+}
+
+type DamagedHistoryRow = {
+  id: number
+  batchNumber: string
+  sortColor: string | null
+  qtyKg: number
+  qtyRemaining: number
+  locationName: string
+  locationCode: string | null
+  businessDate: string | null
+  createdAt: string | null
+  notes: string | null
+  colors: Array<{ color: string; qtyKg: number }>
 }
 
 type ColorLine = {
@@ -28,13 +66,26 @@ type ColorLine = {
 }
 
 export function DamagedPage() {
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
-  const isInGroup = Boolean(user?.isGroupAdmin || user?.organization?.parentId || (user?.accessibleFactories?.length || 0) > 1)
-  const [mode, setMode] = useState<'recrush' | 'return'>('recrush')
+  const orgId = getEffectiveOrgId(user)
+  const isProductionOnly = user?.organization?.factoryType === 'PRODUCTION'
+  const isInGroup = Boolean(
+    user?.isGroupAdmin ||
+      user?.organization?.parentId ||
+      (user?.accessibleFactories?.length || 0) > 1,
+  )
+
+  const [mode, setMode] = useState<'recrush' | 'return'>(
+    isProductionOnly && isInGroup ? 'return' : 'recrush',
+  )
+  const [targetMode, setTargetMode] = useState<'new_batch' | 'merge_batch'>('new_batch')
+  const [targetBatchId, setTargetBatchId] = useState('')
   const [targetFactoryId, setTargetFactoryId] = useState('')
   const [pricePerKg, setPricePerKg] = useState('')
+  const [selectedDamagedIds, setSelectedDamagedIds] = useState<number[]>([])
+  const [selectionTouched, setSelectionTouched] = useState(false)
+
   const [colorLines, setColorLines] = useState<ColorLine[]>([])
   const [pickColor, setPickColor] = useState('')
   const [pickKg, setPickKg] = useState('')
@@ -44,19 +95,25 @@ export function DamagedPage() {
   const [electricUnits, setElectricUnits] = useState('')
   const [otherCost, setOtherCost] = useState('')
   const [errors, setErrors] = useState<ErrorItem[]>([])
-  const [success, setSuccess] = useState('')
+  const [success, setSuccess] = useState<{ text: string; linkTo: string; linkLabel: string } | null>(
+    null,
+  )
   const [saving, setSaving] = useState(false)
 
   const query = useQuery({
-    queryKey: ['damaged-goods'],
+    queryKey: ['damaged-goods', orgId],
     queryFn: async () => {
       const { data } = await api.get('/production/damaged')
-      return (data.data || []) as DamagedLot[]
+      return {
+        openLots: (data.data || []) as DamagedLot[],
+        history: (data.history || []) as DamagedHistoryRow[],
+        recycleBatches: (data.recycleBatches || []) as RecycleTargetBatch[],
+      }
     },
   })
 
   const sistersQuery = useQuery({
-    queryKey: ['inter-company-sisters'],
+    queryKey: ['inter-company-sisters', orgId],
     enabled: isInGroup,
     queryFn: async () => {
       const { data } = await api.get('/inter-company/sisters')
@@ -67,21 +124,76 @@ export function DamagedPage() {
       }>
     },
   })
-  const recyclingFactories = (sistersQuery.data || []).filter(
-    (f) => f.id !== user?.organization?.id && (f.factoryType === 'RECYCLING' || f.factoryType === 'FULL'),
+
+  const recyclingFactories = useMemo(
+    () =>
+      (sistersQuery.data || []).filter(
+        (f) => f.id !== orgId && (f.factoryType === 'RECYCLING' || f.factoryType === 'FULL'),
+      ),
+    [sistersQuery.data, orgId],
   )
 
-  const rows = query.data || []
-  const hasDamaged = rows.length > 0
+  useEffect(() => {
+    if (isProductionOnly && recyclingFactories.length > 0) {
+      setMode('return')
+    } else if (!isProductionOnly) {
+      setMode('recrush')
+    }
+  }, [isProductionOnly, recyclingFactories.length, orgId])
+
+  const openLots = query.data?.openLots || []
+  const history = query.data?.history || []
+  const recycleBatches = query.data?.recycleBatches || []
+
+  useEffect(() => {
+    if (!selectionTouched) {
+      setSelectedDamagedIds(openLots.map((r) => r.id))
+    } else {
+      const validSet = new Set(openLots.map((r) => r.id))
+      setSelectedDamagedIds((prev) => prev.filter((id) => validSet.has(id)))
+    }
+  }, [openLots, selectionTouched])
+
+  const selectedLotsKg = useMemo(
+    () =>
+      +openLots
+        .filter((r) => selectedDamagedIds.includes(r.id))
+        .reduce((s, r) => s + Number(r.kgRemaining ?? r.piecesRemaining ?? 0), 0)
+        .toFixed(3),
+    [openLots, selectedDamagedIds],
+  )
+
   const totalKg = useMemo(
     () => +colorLines.reduce((sum, line) => sum + Number(line.qtyKg || 0), 0).toFixed(3),
     [colorLines],
   )
+
   const labourTotal = useMemo(() => {
     const rate = Number(labourRatePerKg || 0)
     if (!(rate > 0) || !(totalKg > 0)) return 0
     return +(rate * totalKg).toFixed(2)
   }, [labourRatePerKg, totalKg])
+
+  const selectedTargetBatch = useMemo(
+    () => recycleBatches.find((b) => String(b.id) === targetBatchId) || null,
+    [recycleBatches, targetBatchId],
+  )
+
+  function toggleLot(id: number) {
+    setSelectionTouched(true)
+    setSelectedDamagedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    )
+  }
+
+  function toggleAllLots() {
+    setSelectionTouched(true)
+    if (selectedDamagedIds.length === openLots.length) {
+      setSelectedDamagedIds([])
+    } else {
+      setSelectedDamagedIds(openLots.map((r) => r.id))
+    }
+  }
 
   function addColorLine() {
     setColorError('')
@@ -111,11 +223,13 @@ export function DamagedPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setErrors([])
-    setSuccess('')
+    setSuccess(null)
+
     if (!colorLines.length) {
       setErrors([{ label: 'Colours', message: 'Add at least one colour with kg.' }])
       return
     }
+
     if (mode === 'return') {
       const chosenId = targetFactoryId || (recyclingFactories[0] ? String(recyclingFactories[0].id) : '')
       if (!chosenId) {
@@ -124,9 +238,10 @@ export function DamagedPage() {
       }
       setSaving(true)
       try {
-        await api.post('/inter-company/orders', {
+        const { data } = await api.post('/inter-company/orders', {
           buyerOrgId: Number(chosenId),
           orderType: 'DAMAGED_RETURN',
+          damagedIds: openLots.length > 0 ? selectedDamagedIds : undefined,
           items: colorLines.map((l) => ({
             colorCode: l.color,
             dispatchedKg: l.qtyKg,
@@ -134,31 +249,58 @@ export function DamagedPage() {
           })),
           notes: notes.trim() || undefined,
         })
-        setSuccess('Sent damaged return to recycling factory.')
+        const orderNum = data?.data?.orderNumber
+        setSuccess({
+          text: `${totalKg.toLocaleString()} kg sent to recycling factory${orderNum ? ` (${orderNum})` : ''}.`,
+          linkTo: '/inter-company',
+          linkLabel: 'View factory orders',
+        })
         setColorLines([])
         setNotes('')
         setPricePerKg('')
+        setSelectionTouched(false)
         await queryClient.invalidateQueries({ queryKey: ['ic-orders'] })
         await queryClient.invalidateQueries({ queryKey: ['damaged-goods'] })
-        navigate('/inter-company')
       } catch (err: unknown) {
         const axiosErr = err as { response?: { data?: { err?: string; message?: string } } }
-        setErrors(formatApiErrors(undefined, axiosErr.response?.data?.err || axiosErr.response?.data?.message || 'Could not send damaged return.'))
+        setErrors(
+          formatApiErrors(
+            undefined,
+            axiosErr.response?.data?.err ||
+              axiosErr.response?.data?.message ||
+              'Could not send damaged return.',
+          ),
+        )
       } finally {
         setSaving(false)
       }
       return
     }
+
+    if (targetMode === 'merge_batch' && !targetBatchId) {
+      setErrors([{ label: 'Batch', message: 'Pick an existing Recycle Store batch to join.' }])
+      return
+    }
+
     setSaving(true)
     try {
       const { data } = await api.post('/production/damaged/recrush', {
         colorLines,
+        damagedIds: openLots.length > 0 ? selectedDamagedIds : undefined,
+        targetMode,
+        targetBatchId: targetMode === 'merge_batch' ? Number(targetBatchId) : undefined,
+        destinationStore: isProductionOnly ? 'PROD_STORE' : 'RECYCLE_STORE',
         notes: notes.trim() || undefined,
         labourRatePerKg: Number(labourRatePerKg || 0) || undefined,
         electricUnits: Number(electricUnits || 0) || undefined,
         otherCost: Number(otherCost || 0) || undefined,
       })
-      setSuccess(data.message || 'Sent to the material store.')
+
+      setSuccess({
+        text: data.message || `${totalKg.toLocaleString()} kg moved to Recycle Store.`,
+        linkTo: isProductionOnly ? '/production/store' : '/process/recycle-store',
+        linkLabel: isProductionOnly ? 'Open material store' : 'Open recycle store',
+      })
       setColorLines([])
       setPickColor('')
       setPickKg('')
@@ -166,10 +308,13 @@ export function DamagedPage() {
       setLabourRatePerKg('')
       setElectricUnits('')
       setOtherCost('')
+      setTargetBatchId('')
+      setTargetMode('new_batch')
+      setSelectionTouched(false)
       await queryClient.invalidateQueries({ queryKey: ['damaged-goods'] })
+      await queryClient.invalidateQueries({ queryKey: ['recycle-store'] })
       await queryClient.invalidateQueries({ queryKey: ['production-store'] })
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      navigate('/production/store', { replace: true })
     } catch (err: unknown) {
       const axiosErr = err as {
         response?: { data?: { errors?: Record<string, string>; message?: string; err?: string } }
@@ -190,91 +335,147 @@ export function DamagedPage() {
   return (
     <PageLayout
       title="Damaged"
-      description="Combine damaged plastic by colour to re-crush into Material store or return to a recycling factory."
+      description="Weigh damaged plastic by colour (kg) to re-crush into Recycle Store or send to a sister recycling factory."
+      actions={
+        recyclingFactories.length > 0 ? (
+          <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMode('recrush')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-semibold transition',
+                mode === 'recrush' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900',
+              )}
+            >
+              {isProductionOnly ? 'Re-crush (Material Store)' : 'Re-crush → Recycle Store'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('return')}
+              className={cn(
+                'rounded-md px-2.5 py-1 font-semibold transition',
+                mode === 'return' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900',
+              )}
+            >
+              Send to Sister Factory
+            </button>
+          </div>
+        ) : undefined
+      }
     >
-      <div className="w-full space-y-3">
-        {success && (
-          <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-800">
-            <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
-            <span>
-              {success}{' '}
-              <Link to="/production/store" className="underline">
-                Open material store
+      <div className="space-y-4">
+        {success ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+              <span>{success.text}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <Link to={success.linkTo} className="font-semibold underline">
+                {success.linkLabel} →
               </Link>
-            </span>
+              {!isProductionOnly ? (
+                <Link to="/process/recycling" className="font-semibold underline">
+                  Go to Recycling →
+                </Link>
+              ) : null}
+            </div>
           </div>
-        )}
+        ) : null}
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <div className="rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Waiting lots</p>
-            <p className="mt-0.5 font-mono text-lg font-bold text-zinc-900 tabular-nums">{rows.length}</p>
-          </div>
-          <div className="rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Colours entered</p>
-            <p className="mt-0.5 font-mono text-lg font-bold text-zinc-900 tabular-nums">{colorLines.length}</p>
-          </div>
-          <div className="col-span-2 sm:col-span-1 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Total weight</p>
-            <p className="mt-0.5 font-mono text-lg font-bold text-emerald-800 tabular-nums">
-              {totalKg.toLocaleString()} <span className="text-xs font-medium">kg</span>
-            </p>
-          </div>
-        </div>
+        <ErrorBanner items={errors} />
 
-        {hasDamaged && (
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-            <div className="border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 flex items-center justify-between">
-              <h2 className="text-xs font-semibold text-zinc-800">Damaged from production</h2>
-              <span className="font-mono text-[11px] font-semibold text-zinc-600">
-                {rows.reduce((s, r) => s + Number(r.piecesRemaining || 0), 0).toLocaleString()} kg waiting
+        {/* 1. Waiting damaged from production (kg) */}
+        {openLots.length > 0 ? (
+          <section className="rounded-lg border border-zinc-200 bg-white overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50/70 px-3.5 py-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={selectedDamagedIds.length === openLots.length && openLots.length > 0}
+                  onChange={toggleAllLots}
+                  className="size-3.5 rounded border-zinc-300 accent-zinc-900 cursor-pointer"
+                  aria-label="Select all damaged lots"
+                />
+                <h2 className="text-xs font-semibold text-zinc-900">
+                  Damaged waiting from production ({openLots.length})
+                </h2>
+              </div>
+              <span className="text-xs text-zinc-600 tabular-nums">
+                Selected: <strong className="text-rose-700">{selectedLotsKg.toLocaleString()} kg</strong>
               </span>
             </div>
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-100 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-                <tr>
-                  <th className="px-3.5 py-2">Batch</th>
-                  <th className="px-3.5 py-2">Product</th>
-                  <th className="px-3.5 py-2">Date</th>
-                  <th className="px-3.5 py-2 text-right">Weight (kg)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {rows.map((lot) => (
-                  <tr key={lot.id} className="hover:bg-zinc-50/70">
-                    <td className="px-3.5 py-2 font-mono font-semibold text-zinc-900">
-                      {lot.outputBatchNumber || lot.sourceBatchNumber || `#${lot.id}`}
-                    </td>
-                    <td className="px-3.5 py-2 text-zinc-700">{lot.productName || '—'}</td>
-                    <td className="px-3.5 py-2 text-zinc-500">
-                      {lot.createdAt ? new Date(lot.createdAt).toLocaleDateString() : '—'}
-                    </td>
-                    <td className="px-3.5 py-2 text-right font-mono font-bold text-rose-700 tabular-nums">
-                      {Number(lot.piecesRemaining || 0).toLocaleString()} kg
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-100 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <th className="w-8 py-1.5 pl-3.5 pr-1"></th>
+                    <th className="py-1.5 pr-3">Production Batch</th>
+                    <th className="py-1.5 pr-3">Product</th>
+                    <th className="py-1.5 pr-3">Date</th>
+                    <th className="py-1.5 pr-3.5 text-right">Damaged (kg)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {openLots.map((lot) => {
+                    const checked = selectedDamagedIds.includes(lot.id)
+                    const kgVal = Number(lot.kgRemaining ?? lot.piecesRemaining ?? 0)
+                    return (
+                      <tr
+                        key={lot.id}
+                        onClick={() => toggleLot(lot.id)}
+                        className={cn(
+                          'cursor-pointer transition-colors hover:bg-zinc-50/70',
+                          !checked && 'opacity-50',
+                        )}
+                      >
+                        <td className="py-2 pl-3.5 pr-1" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleLot(lot.id)}
+                            className="size-3.5 rounded border-zinc-300 accent-zinc-900 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2 pr-3 font-mono font-semibold text-zinc-900">
+                          {lot.outputBatchNumber || lot.sourceBatchNumber || `#${lot.id}`}
+                        </td>
+                        <td className="py-2 pr-3 text-zinc-700">{lot.productName || '—'}</td>
+                        <td className="py-2 pr-3 text-zinc-500 whitespace-nowrap">
+                          {lot.createdAt ? new Date(lot.createdAt).toLocaleDateString() : '—'}
+                        </td>
+                        <td className="py-2 pr-3.5 text-right font-mono font-semibold text-rose-700 tabular-nums">
+                          {kgVal.toLocaleString()} kg
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
 
-        <form className="space-y-3" onSubmit={submit}>
-          <ErrorBanner items={errors} />
-
-          <Card className="!p-4">
+        {/* 2. Weigh by colour + destination */}
+        <form onSubmit={submit} className="space-y-3">
+          <section className="rounded-lg border border-zinc-200 bg-white p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-900">Bulk damaged colours</h2>
-                <p className="text-xs text-zinc-500">
-                  Add every colour you weighed together.{hasDamaged ? ` ${rows.length} waiting lot${rows.length === 1 ? '' : 's'} will close automatically.` : ''}
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-700">
+                  Weigh damaged by colour
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  Pick each colour and enter its weight in kg.
                 </p>
               </div>
+              <span className="text-xs font-semibold text-zinc-900 tabular-nums">
+                Total: <strong className="text-emerald-700">{totalKg.toLocaleString()} kg</strong>
+              </span>
             </div>
 
-            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-end">
-              <div className="flex-1 shrink-0 min-w-0">
-                <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1 min-w-0">
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                   Colour
                 </label>
                 <ColorCombobox
@@ -282,23 +483,24 @@ export function DamagedPage() {
                   onChange={(code) => {
                     setPickColor(code)
                     setColorError('')
-                    setTimeout(() => {
-                      document.getElementById('damaged-pick-kg')?.focus()
-                    }, 80)
+                    setTimeout(() => document.getElementById('damaged-pick-kg')?.focus(), 60)
                   }}
                   exclude={colorLines.map((l) => l.color)}
                   placeholder="Pick a colour…"
                 />
               </div>
-              <div className="flex-1 min-w-0">
-                <label className="mb-1 block text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide">
-                  Kg
+              <div className="sm:w-36">
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Weight (kg)
                 </label>
                 <input
                   id="damaged-pick-kg"
                   inputMode="decimal"
-                  className={`dgn-input w-full ${colorError ? 'border-red-400 focus:border-red-500' : ''}`}
-                  placeholder="0.000"
+                  className={cn(
+                    'dgn-input h-9 w-full',
+                    colorError && 'border-red-400 focus:border-red-500',
+                  )}
+                  placeholder="0.00"
                   value={pickKg}
                   onChange={(e) => {
                     setPickKg(e.target.value)
@@ -307,166 +509,305 @@ export function DamagedPage() {
                   onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addColorLine())}
                 />
               </div>
-              <div className="sm:shrink-0 sm:w-28">
-                <Button type="button" className="w-full h-11 font-semibold" onClick={addColorLine}>
-                  + Add
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 px-3.5 text-xs font-semibold gap-1 shrink-0"
+                onClick={addColorLine}
+              >
+                <Plus className="size-3.5" />
+                Add
+              </Button>
             </div>
 
-            {colorError && (
-              <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-600">
-                <AlertCircle className="size-4 shrink-0" />
+            {colorError ? (
+              <div className="flex items-center gap-2 rounded-md bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700">
+                <AlertCircle className="size-3.5 shrink-0" />
                 <span>{colorError}</span>
               </div>
-            )}
+            ) : null}
 
-            {colorLines.length > 0 && (
-              <ul className="mt-4 divide-y divide-zinc-100 rounded-xl border border-zinc-100 overflow-hidden">
+            {colorLines.length > 0 ? (
+              <div className="divide-y divide-zinc-100 rounded-md border border-zinc-100">
                 {colorLines.map((line) => (
-                  <li key={line.color} className="flex items-center gap-3 px-3 py-3 sm:px-4">
-                    <span className="flex-1 text-sm font-medium">{colorName(line.color)}</span>
-                    <span className="text-sm font-semibold tabular-nums text-zinc-800">
-                      {line.qtyKg.toLocaleString()} kg
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 w-8 p-0 shrink-0"
-                      onClick={() => removeColorLine(line.color)}
-                      title="Remove colour"
-                    >
-                      <Trash2 className="size-3.5 text-zinc-500" />
-                    </Button>
-                  </li>
+                  <div key={line.color} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                    <span className="font-medium text-zinc-900">{colorName(line.color)}</span>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-semibold text-zinc-800 tabular-nums">
+                        {line.qtyKg.toLocaleString()} kg
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeColorLine(line.color)}
+                        className="text-zinc-400 hover:text-red-600 transition-colors"
+                        title="Remove colour"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 ))}
-              </ul>
-            )}
-          </Card>
+              </div>
+            ) : null}
+          </section>
 
-          <Card className="!p-2.5 sm:!p-3.5">
-            {recyclingFactories.length > 0 && (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
-                <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setMode('recrush')}
-                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                      mode === 'recrush' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
-                    }`}
-                  >
-                    Re-crush (Material Store)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode('return')}
-                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                      mode === 'return' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
-                    }`}
-                  >
-                    Sell / return to Recycling
-                  </button>
-                </div>
-                {mode === 'return' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      className="h-9 rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
-                      value={targetFactoryId || String(recyclingFactories[0].id)}
-                      onChange={(e) => setTargetFactoryId(e.target.value)}
-                    >
-                      {recyclingFactories.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
+          {/* 3. Batch placement & costs */}
+          <section className="rounded-lg border border-zinc-200 bg-white p-3.5 space-y-3">
+            {mode === 'recrush' ? (
+              <>
+                {!isProductionOnly ? (
+                  <div className="space-y-2">
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      How to store in Recycle Store
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTargetMode('new_batch')
+                          setTargetBatchId('')
+                        }}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition',
+                          targetMode === 'new_batch'
+                            ? 'border-zinc-900 bg-zinc-900 text-white'
+                            : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50',
+                        )}
+                      >
+                        <Warehouse className="size-3.5" />
+                        One merged batch
+                      </button>
+                      <button
+                        type="button"
+                        disabled={recycleBatches.length === 0}
+                        onClick={() => setTargetMode('merge_batch')}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition',
+                          targetMode === 'merge_batch'
+                            ? 'border-zinc-900 bg-zinc-900 text-white'
+                            : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50',
+                          recycleBatches.length === 0 && 'opacity-50 cursor-not-allowed',
+                        )}
+                      >
+                        <GitMerge className="size-3.5" />
+                        Join existing crushed batch ({recycleBatches.length})
+                      </button>
+                    </div>
+
+                    {targetMode === 'merge_batch' ? (
+                      <div className="space-y-1.5 pt-1">
+                        <select
+                          className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
+                          value={targetBatchId}
+                          onChange={(e) => setTargetBatchId(e.target.value)}
+                        >
+                          <option value="">Choose batch in Recycle Store…</option>
+                          {recycleBatches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.batchNumber} · {b.locationName} · {b.availableKg.toLocaleString()} kg
+                              {b.colors.length
+                                ? ` (${b.colors.map((c) => `${c.color} ${c.qtyKg}kg`).join(', ')})`
+                                : b.sortColor
+                                  ? ` (${b.sortColor})`
+                                  : ''}
+                            </option>
+                          ))}
+                        </select>
+                        {selectedTargetBatch && selectedTargetBatch.colors.length > 0 ? (
+                          <p className="text-[11px] text-zinc-500">
+                            Currently in {selectedTargetBatch.batchNumber}:{' '}
+                            {selectedTargetBatch.colors
+                              .map((c) => `${colorName(c.color)} ${c.qtyKg} kg`)
+                              .join(' · ')}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 pt-1">
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Labour / kg (₦)
+                    </label>
                     <input
                       inputMode="decimal"
-                      className="dgn-input h-9 w-28 text-xs"
-                      placeholder="₦ / kg"
-                      value={pricePerKg}
-                      onChange={(e) => setPricePerKg(e.target.value)}
+                      className="dgn-input h-9"
+                      value={labourRatePerKg}
+                      onChange={(e) => setLabourRatePerKg(e.target.value)}
+                      placeholder="Optional"
                     />
                   </div>
-                )}
-              </div>
-            )}
-            {mode === 'recrush' && (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-                <Field label="Labour rate / kg (₦) · optional">
-                  <input
-                    inputMode="decimal"
-                    className="dgn-input"
-                    value={labourRatePerKg}
-                    onChange={(e) => setLabourRatePerKg(e.target.value)}
-                    placeholder="0 if none"
-                  />
-                </Field>
-                <Field label="Electric units · optional">
-                  <input
-                    inputMode="decimal"
-                    className="dgn-input"
-                    value={electricUnits}
-                    onChange={(e) => setElectricUnits(e.target.value)}
-                    placeholder="Units consumed"
-                  />
-                </Field>
-                <Field label="Other costs (₦) · optional">
-                  <input
-                    inputMode="decimal"
-                    className="dgn-input"
-                    value={otherCost}
-                    onChange={(e) => setOtherCost(e.target.value)}
-                    placeholder="0 if none"
-                  />
-                </Field>
-              </div>
-            )}
-            {mode === 'recrush' && labourTotal > 0 && (
-              <p className="mt-2 text-xs text-zinc-500">
-                Labour total: ₦{labourTotal.toLocaleString()} ({Number(labourRatePerKg).toLocaleString()}/kg ×{' '}
-                {totalKg.toLocaleString()} kg)
-              </p>
-            )}
-            <div className="mt-3">
-              <Field label="Note">
-                <input
-                  className="dgn-input"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional note"
-                />
-              </Field>
-            </div>
-          </Card>
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Electric units
+                    </label>
+                    <input
+                      inputMode="decimal"
+                      className="dgn-input h-9"
+                      value={electricUnits}
+                      onChange={(e) => setElectricUnits(e.target.value)}
+                      placeholder="Optional"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Other cost (₦)
+                    </label>
+                    <input
+                      inputMode="decimal"
+                      className="dgn-input h-9"
+                      value={otherCost}
+                      onChange={(e) => setOtherCost(e.target.value)}
+                      placeholder="Optional"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Note
+                    </label>
+                    <input
+                      className="dgn-input h-9"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Optional note"
+                    />
+                  </div>
+                </div>
 
-          <div className="pt-1 flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
-            <Button
-              type="submit"
-              size="default"
-              disabled={saving || !colorLines.length}
-              className="w-full sm:w-auto h-9 sm:h-10 px-5 text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center justify-center gap-2 leading-none shadow-xs cursor-pointer"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="size-3.5 sm:size-4 animate-spin" />
-                  <span>{mode === 'return' ? 'Sending…' : 'Moving to Material…'}</span>
-                </>
-              ) : mode === 'return' ? (
-                <>
-                  <Recycle className="size-3.5 sm:size-4 shrink-0" />
-                  <span>Send to Recycling Factory</span>
-                </>
-              ) : (
-                <>
-                  <Warehouse className="size-3.5 sm:size-4 shrink-0" />
-                  <span>Move to Material Store</span>
-                </>
-              )}
-            </Button>
-          </div>
+                {labourTotal > 0 ? (
+                  <p className="text-[11px] text-zinc-500">
+                    Labour total: ₦{labourTotal.toLocaleString()} ({Number(labourRatePerKg).toLocaleString()}/kg × {totalKg.toLocaleString()} kg)
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Recycling factory
+                  </label>
+                  <select
+                    className="h-9 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-900"
+                    value={targetFactoryId || (recyclingFactories[0] ? String(recyclingFactories[0].id) : '')}
+                    onChange={(e) => setTargetFactoryId(e.target.value)}
+                  >
+                    {recyclingFactories.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Price / kg (₦ · optional)
+                  </label>
+                  <input
+                    inputMode="decimal"
+                    className="dgn-input h-9"
+                    placeholder="0"
+                    value={pricePerKg}
+                    onChange={(e) => setPricePerKg(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Note
+                  </label>
+                  <input
+                    className="dgn-input h-9"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Optional note"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1 flex flex-wrap items-center gap-2">
+              <Button
+                type="submit"
+                disabled={saving || !colorLines.length}
+                className="h-9 px-4 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>Saving…</span>
+                  </>
+                ) : mode === 'return' ? (
+                  <>
+                    <Recycle className="size-3.5" />
+                    <span>Send to Recycling Factory</span>
+                  </>
+                ) : targetMode === 'merge_batch' ? (
+                  <>
+                    <GitMerge className="size-3.5" />
+                    <span>Join Batch in Recycle Store</span>
+                  </>
+                ) : (
+                  <>
+                    <Warehouse className="size-3.5" />
+                    <span>{isProductionOnly ? 'Move to Material Store' : 'Move to Recycle Store'}</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </section>
         </form>
+
+        {/* 4. Recent re-crushed damaged batches */}
+        {history.length > 0 ? (
+          <section className="rounded-lg border border-zinc-200 bg-white overflow-hidden">
+            <div className="border-b border-zinc-100 bg-zinc-50/70 px-3.5 py-2 flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-zinc-800">Recent re-crushed damaged batches</h2>
+              <span className="text-[11px] text-zinc-500">{history.length} recent</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-100 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    <th className="py-1.5 pl-3.5 pr-3">Batch</th>
+                    <th className="py-1.5 pr-3">Store</th>
+                    <th className="py-1.5 pr-3">Colours</th>
+                    <th className="py-1.5 pr-3">Date</th>
+                    <th className="py-1.5 pr-3 text-right">Weighed</th>
+                    <th className="py-1.5 pr-3.5 text-right">On hand</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {history.map((h) => (
+                    <tr key={h.id} className="hover:bg-zinc-50/70">
+                      <td className="py-2 pl-3.5 pr-3 font-mono font-semibold">
+                        <Link
+                          to={`/batches/${encodeURIComponent(h.batchNumber)}`}
+                          className="text-zinc-900 hover:underline"
+                        >
+                          {h.batchNumber}
+                        </Link>
+                      </td>
+                      <td className="py-2 pr-3 text-zinc-600">{h.locationName}</td>
+                      <td className="py-2 pr-3 text-zinc-700">
+                        {h.colors.length
+                          ? h.colors.map((c) => `${colorName(c.color)} ${c.qtyKg} kg`).join(' · ')
+                          : h.sortColor || 'Mixed'}
+                      </td>
+                      <td className="py-2 pr-3 text-zinc-500 whitespace-nowrap">
+                        {h.businessDate || (h.createdAt ? new Date(h.createdAt).toLocaleDateString() : '—')}
+                      </td>
+                      <td className="py-2 pr-3 text-right font-mono tabular-nums">{h.qtyKg.toLocaleString()} kg</td>
+                      <td className="py-2 pr-3.5 text-right font-mono font-semibold tabular-nums text-emerald-700">
+                        {h.qtyRemaining.toLocaleString()} kg
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
       </div>
     </PageLayout>
   )

@@ -552,7 +552,6 @@ export function DashboardPage({
   }
 
   const restated = d?.costTruth.marginRestatement
-  const critical = d?.alerts.bySeverity?.CRITICAL || 0
 
   return (
     <PageLayout
@@ -609,52 +608,6 @@ export function DashboardPage({
 
         {d && (
           <>
-            {/* Critical Alerts Banner */}
-            {d.alerts.total > 0 && (
-              <div
-                className={cn(
-                  'flex items-center gap-2 rounded-xl border px-2.5 py-1.5 shadow-2xs sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3',
-                  critical > 0
-                    ? 'border-red-200 bg-red-50/70 text-red-900'
-                    : 'border-amber-200 bg-amber-50/60 text-amber-900',
-                )}
-              >
-                <span
-                  className={cn(
-                    'shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white sm:rounded-lg sm:px-2.5 sm:py-1 sm:text-xs sm:tracking-wider',
-                    critical > 0 ? 'bg-red-600' : 'bg-amber-600',
-                  )}
-                >
-                  {critical > 0 ? `${critical} Critical` : `${d.alerts.total} Alerts`}
-                </span>
-                <div className="min-w-0 flex-1 text-[11px] sm:text-sm">
-                  <Link
-                    to={d.alerts.top[0]?.linkPath || '/alerts'}
-                    className="block truncate font-medium hover:underline hover:text-[var(--accent-strong)] sm:hidden"
-                  >
-                    {d.alerts.top[0]?.title}
-                  </Link>
-                  <div className="hidden min-w-0 flex-wrap gap-x-4 gap-y-1 sm:flex">
-                    {d.alerts.top.slice(0, 3).map((a) => (
-                      <Link
-                        key={a.id}
-                        to={a.linkPath || '/alerts'}
-                        className="truncate font-medium hover:underline hover:text-[var(--accent-strong)]"
-                      >
-                        {a.title}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-                <Button size="sm" variant="ghost" className="h-6 shrink-0 px-1.5 text-[11px] font-semibold sm:h-7 sm:px-3 sm:text-xs" asChild>
-                  <Link to="/alerts">
-                    <span className="sm:hidden">All</span>
-                    <span className="hidden sm:inline">View all ({d.alerts.total}) →</span>
-                  </Link>
-                </Button>
-              </div>
-            )}
-
             {/* 1. OPERATIONAL KPIS (AT THE TOP) */}
             <div className="space-y-4">
              

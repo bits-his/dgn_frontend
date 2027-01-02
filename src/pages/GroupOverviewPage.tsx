@@ -31,6 +31,8 @@ type GroupFactoryCard = {
   metrics: {
     salesCount: number
     salesRevenue: number
+    cogs?: number
+    grossProfit?: number
     receivables: number
     expenses: number
     profit: number
@@ -48,6 +50,8 @@ type GroupOverviewData = {
   totals: {
     factoryCount: number
     salesRevenue: number
+    cogs?: number
+    grossProfit?: number
     interCompanyElimination: number
     interCompanyTransfers?: number
     netRevenue: number
@@ -147,7 +151,7 @@ export function GroupOverviewPage() {
             <KpiTile
               label="Expenses"
               value={formatMoney(t.expenses, currency, { maximumFractionDigits: 0 })}
-              sub="Approved & paid"
+              sub={t.cogs ? `COGS ${formatMoney(t.cogs, currency, { maximumFractionDigits: 0 })}` : 'Approved & paid'}
               icon={Receipt}
             />
             <KpiTile
